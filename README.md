@@ -31,6 +31,15 @@ Invoke `/skill:moonshot <task>` to use Moonshot Engineering without enabling Sup
 
 `/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
 
+With OMP 19.3 or newer, start main-agent sessions with Superstack on by adding this to your OMP **user** config (`~/.omp/agent/config.yml`, or `config.yaml` if that is your active file):
+
+```yaml
+superstack:
+  defaultEnabled: true
+```
+
+The default is off when omitted. Project configuration and `--config` overlays cannot change this default. A saved `/superstack` or `/superstack off` takes precedence on that branch, including after reopening it. Child workers stay off, and `--super-workflows-disabled` suppresses routing even when the user default is on.
+
 The [pstack-derived skills](skills/superstack/references/pstack-catalog.md), including `refactor`, `skill-authoring`, and `trace-forensics`, require Superstack. While it is off, OMP omits them from the command list and refuses their direct commands and skill reads. `/superstack`, SUPER, and independent skills such as `moonshot` are unaffected. This is an OMP access rule, not an OS filesystem sandbox.
 
 For a single turn, use the magic keyword `superstack` inside your prompt, for example `super superstack orchestrate <task>` or `Fix this using superstack`. Superkit highlights it in the OMP terminal composer and honors `magicKeywords.enabled`. The keyword does not make Superstack persistent, change the built-in keywords or take over an explicitly selected workflow. Use backticks to mention it without activating it.

@@ -31,6 +31,15 @@ omp -e ./omp-superkit
 
 `/superstack`만 입력하면 작업을 시작하지 않고 모드만 켭니다. `/superstack <작업>`, 맨 앞의 `superstack <작업>`, OMP의 `/skill:superstack <작업>`으로 모드를 켜면서 작업을 요청할 수 있습니다. 모드는 현재 세션 브랜치의 후속 요청에 계속 적용되며, 대화가 압축되거나 해당 브랜치를 다시 열어도 유지됩니다. 새 세션이나 하위 작업자에게는 물려주지 않습니다. 끄려면 `off`만 인자로 전달하는 `/superstack off`를 사용하세요. SUPER를 끄거나 기존 목표의 일시정지 상태를 변경하지 않습니다.
 
+OMP 19.3 이상에서 메인 에이전트 세션을 시작할 때부터 Superstack을 켜려면 OMP **사용자** 설정(`~/.omp/agent/config.yml`, 또는 사용 중인 `config.yaml`)에 다음 값을 추가하세요.
+
+```yaml
+superstack:
+  defaultEnabled: true
+```
+
+생략하면 기본값은 꺼짐입니다. 프로젝트 설정과 `--config` 오버레이는 이 기본값을 바꿀 수 없습니다. 브랜치에 저장한 `/superstack` 또는 `/superstack off`는 다시 열어도 사용자 기본값보다 우선합니다. 하위 작업자에게는 적용되지 않으며, `--super-workflows-disabled`를 지정하면 사용자 기본값이 켜져 있어도 라우팅하지 않습니다.
+
 `refactor`, `skill-authoring`, `trace-forensics`를 포함한 [pstack 계열 스킬](skills/superstack/references/pstack-catalog.md)은 Superstack이 필요합니다. 꺼져 있으면 OMP 명령 목록에 나오지 않고, 직접 호출하거나 스킬을 읽을 수도 없습니다. `/superstack`, SUPER, `moonshot`처럼 독립적인 스킬은 그대로입니다. 이 제한은 OMP에 적용되며 OS 파일 권한을 바꾸지는 않습니다.
 
 한 턴에만 적용하려면 `super superstack orchestrate <작업>`처럼 요청 문장 안에 매직 키워드 `superstack`을 독립된 단어로 넣으세요. OMP 터미널 입력창에서 강조 표시되며 `magicKeywords.enabled` 설정을 따릅니다. 모드를 계속 켜 두거나 OMP 기본 키워드를 바꾸거나 명시적으로 지정한 워크플로를 덮어쓰지 않습니다. 활성화 없이 언급하려면 백틱으로 감싸세요.
