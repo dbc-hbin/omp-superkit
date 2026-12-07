@@ -11,6 +11,8 @@ const checks: readonly (readonly string[])[] = [
   ["tests/code-mode-host-check.ts", "--js-only"],
   ["tests/code-mode-host-check.ts", "--py-only"],
   ["tests/code-mode-host-check.ts", "--edit-disabled"],
+  ["tests/edit-preset-lifecycle-host-check.ts"],
+  ["tests/edit-preset-responses-host-check.ts"],
   ["tests/code-mode-task-host-check.ts"],
 ];
 const args = process.argv.slice(2);

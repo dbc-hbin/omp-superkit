@@ -415,7 +415,6 @@ try {
           `${current.name}: code mode must not add a catalog or otherwise rewrite native tool descriptions`);
         evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
         editSchema = original.find(tool => tool.function.name === "edit")?.function.parameters;
-        if (editDisabled) assert(!names(original).includes("apply_patch"), "native no-edit must keep the custom patch tool off wire");
       } else {
         assert.equal([...system.matchAll(/<omp-ulw-policy>/g)].length, 1,
           "explicit SUPER Run must deliver the shared policy exactly once in the Google systemInstruction");
@@ -475,7 +474,7 @@ try {
       "unchanged native wire roster and schemas for every request", "no code-mode catalog in role guidance or eval description",
       "kernel-aware guidance for tool calls including task; JS calls use a Bun-specific API",
       "OpenAI-compatible scenarios round-trip the native read sentinel and missing-file error",
-      editDisabled ? "native edit.mode: none keeps both edit wire names unavailable" : "model switches select and execute the forced native apply_patch and replace formats",
+      editDisabled ? "native edit.mode: none keeps the Chat Completions edit function unavailable" : "model switches select and execute the forced native apply_patch and replace formats",
       "global edit preferences remain byte-identical",
       "bracket lookup invokes the directly advertised hyphenated tool",
       "native command inventory and real help discover the off-wire mounted tool; eval calls it alongside native read",

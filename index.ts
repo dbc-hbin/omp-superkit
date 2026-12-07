@@ -29,6 +29,7 @@
 import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
 import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./src/request/host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
+import { registerEditPreset } from "./src/request/edit-preset";
 import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
 import type { CodexCompletion } from "./src/request/payload";
 import { renderPreset } from "./src/request/presets";
@@ -67,31 +68,6 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
     ? "\n\n## Delegated execution\n\nApply this model's working methods within the host-provided specialist role and assigned task. The host's child role, tool restrictions, shared context, assignment, cooperation rules and completion/output protocol take precedence over generic directions in this preset. Preserve read-only and no-edit limits; do not acquire tools or permissions from this text. Do not take over the parent's orchestration, user-facing routing lines, progress reports or todo tracking. Follow the child's verification limits and return required evidence and unrun checks to the parent; do not run builds, tests or formatters when the host forbids them. Finish through the host's actual child completion protocol, including yield only when provided."
     : "";
   return `<omp-model-preset>\n${opening}${prompt}${guidance ? `\n\n${guidance}` : ""}${scope}\n</omp-model-preset>`;
-}
-
-function registerEditPreset(pi: PrewalkApi): void {
-  let stop: (() => void) | undefined;
-  pi.on("session_start", async (_event, ctx) => {
-    stop?.();
-    const [{ lookup }, { findScopedSettings }] = await Promise.all([
-      import("@oh-my-pi/pi-coding-agent/config/registry"),
-      import("@oh-my-pi/pi-coding-agent/config/settings"),
-    ]);
-    const scope = findScopedSettings(ctx.cwd);
-    const variants = lookup("edit.modelVariants");
-    if (!scope || !variants) throw new Error("Superkit's edit preset requires OMP's scoped edit.modelVariants setting.");
-    const enforce = (value: unknown) => {
-      const current = value as Record<string, unknown>;
-      const other = Object.keys(current).filter(pattern => pattern !== "" && pattern !== "gpt");
-      if (current[""] === "replace" && current.gpt === "apply_patch" && other.every(pattern => current[pattern] === "")) return;
-      // OMP merges record keys across layers. An empty mode masks an inherited
-      // selector; an empty selector is the native lowest-priority match.
-      variants.override(scope, { ...Object.fromEntries(other.map(pattern => [pattern, ""])), "": "replace", gpt: "apply_patch" });
-    };
-    enforce(variants.get(scope));
-    stop = variants.listen(scope, enforce);
-  });
-  pi.on("session_shutdown", () => stop?.());
 }
 
 export default async function ompSuper(pi: ExtensionApi): Promise<void> {
