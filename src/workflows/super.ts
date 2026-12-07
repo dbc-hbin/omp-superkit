@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerDecisionSkills } from "./decision-skills";
 import { registerGoalContinuation } from "./goal-continuation";
+import { quoteChillax, registerPositionalChillax } from "./native-keywords";
 import { nativeSkillInvocation, sameSkillPath, skillInvocationHeader } from "./native-skill";
 import { registerContinuationControls } from "./super-control";
 import { createSuperstack, superstackPrefix } from "./superstack";
@@ -238,6 +239,20 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     }
   }, loadRecoveryHost);
 
+  const withoutChillax = (text: string, ctx: SuperContext): Promise<string> | undefined => {
+    if (ctx.agent.kind !== "main" || !text.includes("chillax")) return;
+    const objective = text.replace(/^\s*\/goal\s+/i, "");
+    const superActive = !pi.getFlag("omo-ultrawork-disabled") &&
+      ((armed && !continuation.isStopped(ctx)) || nativeGoalInvocation.test(visibleSuperText(objective)));
+    const workflow = superRequest(objective).workflow;
+    const specialist = !pi.getFlag("omo-ulw-workflows-disabled") &&
+      workflows.some(candidate => candidate.nativeKeyword && candidate.name === workflow);
+    if (!superActive && !specialist) return;
+    return import("@oh-my-pi/pi-coding-agent/session/magic-keywords")
+      .then(({ magicKeywordRanges }) => quoteChillax(text, magicKeywordRanges));
+  };
+  registerPositionalChillax(pi, withoutChillax);
+
   const withNativeKeyword = (text: string, ctx: SuperContext): InputEventResult | undefined => {
     if (ctx.agent.kind !== "main" || pi.getFlag("omo-ulw-workflows-disabled")) return;
     const visible = visibleSuperText(text);
@@ -268,7 +283,7 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     await restored;
   });
   pi.on("session_compact", () => { rearmed = armed; });
-  pi.on("input", (event, ctx) => {
+  const routeInput = (event: InputEvent, ctx: SuperContext) => {
     if (event.source !== "extension") {
       const stackInput = stack.input(event.text, ctx);
       if (stackInput) {
@@ -293,6 +308,12 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
       continuation.expectGoal(ctx, text.trim());
       return { text: `/goal ${text}` };
     }
+  };
+  pi.on("input", (event, ctx) => {
+    const quoted = event.source === "extension" ? undefined : withoutChillax(event.text, ctx);
+    if (!quoted) return routeInput(event, ctx);
+    return quoted.then(text => routeInput({ ...event, text }, ctx) ??
+      (text !== event.text ? { text } : undefined));
   });
   for (const { name } of [{ name: superCommand }, ...workflows]) {
     // OMP owns /browser for headless/visible mode; keep that builtin intact.
@@ -317,7 +338,9 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
           task = `${fence}\n${args}\n${fence}`;
         }
         const text = name === superCommand ? `${name}${task ? ` ${task}` : ""}` : `${name}\n\n${task}`;
-        pi.sendUserMessage(withNativeKeyword(text, ctx)?.text ?? text);
+        const quoted = withoutChillax(text, ctx);
+        const input = quoted ? await quoted : text;
+        pi.sendUserMessage(withNativeKeyword(input, ctx)?.text ?? input);
       },
     });
   }

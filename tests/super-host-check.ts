@@ -1,4 +1,4 @@
-// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only | --loop-continuation-only] (requires installed omp).
+// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only | --loop-continuation-only | --chillax-only] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1550,6 +1550,7 @@ async function checkExistingSuper(): Promise<void> {
     await run(["super-loop exercise RPC prompt delivery"], [], undefined, undefined, "gpt-6-astra", false, ["task", "eval"], streamingBehavior);
     assert.deepEqual(messageTypes.slice(noticeOffset).filter(type => nativeNotices.includes(type)), ["orchestrate-notice"]);
   }
+  await checkSuperChillax();
   const disabledConfigRoot = mkdtempSync(join(tmpdir(), "omo-native-keywords-"));
   try {
     const configPath = join(disabledConfigRoot, "config.yml");
@@ -1670,6 +1671,65 @@ async function checkLoopContinuation(): Promise<void> {
   assert.equal(research.length, 2, "standalone research must resume through its shared goal ledger and stop at completed state");
 }
 
+async function checkSuperChillax(): Promise<void> {
+  const watch = [...nativeNotices, "chillax-notice"];
+  const probe = (cases: readonly (readonly [string, readonly string[], string?, boolean?])[], flags: string[] = []) => {
+    let offset = messageTypes.length;
+    return runRpc(cases.map(([message, expected, literal, superstack]): ControlProbe => ({
+      type: "prompt", message,
+      inspect: ([body]) => {
+        assert.deepEqual(messageTypes.slice(offset).filter(type => watch.includes(type)), expected, message);
+        offset = messageTypes.length;
+        if (literal) {
+          assert(textByRole(body, "user").some(text => text.includes(literal)),
+            `the current input preserves the literal text: ${message}`);
+        }
+        if (superstack) assertStackPolicy(body, true, "Superstack keyword still matches the delivered input");
+      },
+    })), { tools: ["task", "eval"], flags });
+  };
+  await probe([
+    ["chillax explain briefly", ["chillax-notice"]],
+    ["Explain `/super-plan` using chillax", ["chillax-notice"]],
+    ["/super-plan chillax inspect only", ["ultrathink-notice"], "<code>chillax</code> inspect only"],
+    ["/super-run workflowz chillax inspect only", ["workflow-notice"], "<code>chillax</code> inspect only"],
+    ["/super-loop explain `chillax` without invoking it", ["orchestrate-notice"], "explain `chillax` without invoking it"],
+    ["/super-plan chillax` inspect trailing delimiter", ["ultrathink-notice"], "<code>chillax</code>` inspect trailing delimiter"],
+    ["/super-plan `chillax inspect leading delimiter", ["ultrathink-notice"], "`<code>chillax</code> inspect leading delimiter"],
+    ["super-plan preserve ` before chillax then inspect", ["ultrathink-notice"], "preserve ` before <code>chillax</code> then inspect"],
+  ]);
+  await probe([
+    ["super-research chillax compare sources", ["workflow-notice"], "<code>chillax</code> compare sources"],
+  ]);
+  await probe([
+    ["/skill:super-plan chillax inspect as a native skill", [], "<code>chillax</code> inspect as a native skill"],
+  ]);
+  await probe([
+    ["super superstack chillax inspect only", [], "<code>chillax</code> inspect only", true],
+    ["chillax continue in the same active SUPER session", [], "<code>chillax</code> continue in the same active SUPER session"],
+  ]);
+  await probe([
+    ["/super-plan chillax inspect only", ["chillax-notice"]],
+  ], ["--omo-ulw-workflows-disabled"]);
+  for (const [input, chillax] of [
+    ["super-plan chillax direct CLI super check", false],
+    ["chillax direct CLI ordinary check", true],
+  ] as const) {
+    const offset = requests.length;
+    const child = Bun.spawn([
+      "omp", "--print", "--mode", "json", "--no-extensions", "-e", packageRoot, "-e", providerExtension,
+      "--model", `omo-super-probe/${defaultProbeModel}`, "--cwd", root, "--config", config,
+      "--no-session", "--no-lsp", "--tools", "task,eval", input,
+    ], { cwd: root, env: hostEnv, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const [out, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+    assert.equal(code, 0, stderr);
+    assert.equal(out.includes('"customType":"chillax-notice"'), chillax, input);
+    const [body] = requests.slice(offset);
+    const expected = chillax ? input : input.replace("chillax", "<code>chillax</code>");
+    assert(textByRole(body, "user").some(text => text.includes(expected)), input);
+  }
+}
+
 try {
   if (process.argv.includes("--goal-only")) {
     await checkModelGoalInterruptions();
@@ -1677,6 +1737,8 @@ try {
     await checkSuperstackSkillGate();
   } else if (process.argv.includes("--loop-continuation-only")) {
     await checkLoopContinuation();
+  } else if (process.argv.includes("--chillax-only")) {
+    await checkSuperChillax();
   } else {
     if (!process.argv.includes("--superstack-only")) {
       await checkModelGoalInterruptions();

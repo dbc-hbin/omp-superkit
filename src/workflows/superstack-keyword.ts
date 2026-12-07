@@ -1,5 +1,6 @@
 import { superRequest, visibleSuperText } from "./super";
 import type { SuperApi } from "./super";
+import { quoteChillax } from "./native-keywords";
 import { superstackPrefix } from "./superstack";
 
 const word = "superstack";
@@ -16,6 +17,7 @@ function objective(text: string): string {
 
 export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestamp: unknown) => boolean {
   let matches: ((text: string) => boolean) | undefined;
+  let identity = (text: string) => text;
   let removeDecoration: (() => void) | undefined;
   let active: { readonly text: string; readonly timestamp: unknown } | undefined;
   let initial = true;
@@ -26,7 +28,7 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
   };
   const record = (text: string) => {
     const input = objective(text);
-    if (!superstackPrefix(text) && matches?.(input)) submitted.add(input);
+    if (!superstackPrefix(text) && matches?.(input)) submitted.add(identity(input));
   };
 
   pi.on("session_start", async (_event, ctx) => {
@@ -34,6 +36,7 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
     removeDecoration?.();
     removeDecoration = undefined;
     matches = undefined;
+    identity = text => text;
     if (ctx.agent.kind !== "main") return;
     const [{ containsMagicKeyword, magicKeywordRanges }, { lookup }, { findScopedSettings }] = await Promise.all([
       import("@oh-my-pi/pi-coding-agent/session/magic-keywords"),
@@ -45,6 +48,8 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
     if (scope && enabled) {
       const keywordEnabled = () => enabled.get(scope) === true && !pi.getFlag("omo-ulw-workflows-disabled");
       matches = text => keywordEnabled() && containsMagicKeyword(keywordText(text), word);
+      // SUPER can quote a competing keyword between input capture and delivery.
+      identity = text => quoteChillax(text, magicKeywordRanges);
       // Paint the same-width word over the host's typo underline without changing the draft.
       removeDecoration = ctx.ui.composer?.addDecorator(text => {
         if (!keywordEnabled()) return [];
@@ -67,7 +72,7 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
     initial = false;
     // An initial positional CLI prompt can bypass input hooks. Match argv, not revived history.
     if ((ctx.mode === "print" || ctx.mode === "json" || ctx.mode === "tui") &&
-      process.argv.slice(2).includes(event.prompt)) record(event.prompt);
+      process.argv.slice(2).some(arg => identity(arg) === identity(event.prompt))) record(event.prompt);
   });
   pi.on("session_stop", (event, ctx) => {
     active = undefined;
@@ -75,7 +80,7 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
     else if (!ctx.hasPendingMessages?.()) {
       // OMP schedules a newly created native goal outside its normal message queue.
       const native = ctx.sessionModes?.getState().goal;
-      const goalInput = native?.status === "active" && native.objective ? objective(native.objective) : undefined;
+      const goalInput = native?.status === "active" && native.objective ? identity(objective(native.objective)) : undefined;
       for (const input of submitted) if (input !== goalInput) submitted.delete(input);
     }
     return undefined;
@@ -83,7 +88,7 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
 
   return (text, timestamp) => {
     const input = objective(text);
-    if (submitted.delete(input) && matches?.(input)) active = { text, timestamp };
+    if (submitted.delete(identity(input)) && matches?.(input)) active = { text, timestamp };
     return active?.text === text && active.timestamp === timestamp;
   };
 }
