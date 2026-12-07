@@ -25,7 +25,7 @@ export default function probe(pi: ProbeApi): void {
     const kind = process.env.OMO_SUPER_PROBE_CONTINUATION;
     let path: string;
     if (kind === "loop") {
-      const dir = join(ctx.cwd, "doc/ulw-loop", id);
+      const dir = join(ctx.cwd, "doc/super-loop", id);
       mkdirSync(dir, { recursive: true });
       path = join(dir, "goals.json");
       writeFileSync(path, JSON.stringify({ status: "active", goals: [{ status: "pending" }] }));

@@ -58,7 +58,7 @@ For an approved native plan, set `active_plan` to its exact `local://` URI and a
 
 Derive the nonempty task set from all approved Approach steps and Verification obligations; each nonempty `plan_ref` identifies the actual section/step unambiguously. The example references are illustrative. Preserve the plan's dependencies, acceptance and task scope; do not invent scaffold waves or extra final checks. Keep the approved plan unchanged and record progress only here and in the existing evidence ledger. Create Boulder and the ledger after native approval restores write access. Native approval alone does not select SUPER Run: use this state only when the user explicitly selected this execution workflow, including an execution request that invoked prerequisite planning.
 
-The plan, Boulder and `doc/ulw-execute/ledger.jsonl` are authoritative. Record the binding objective once in the ledger: plan path, end state, phase/task counts, delivery mode, acceptance criteria, constraints and WHEN TO STOP. Each plan wave has a phase entry derived from prior verified results, not a competing aggregate goal. Do not open a duplicate native goal or loop ledger. Native todos may mirror plan progress under current OMP rules.
+The plan, Boulder and the run's evidence ledger are authoritative. New runs use `doc/super-run/ledger.jsonl`; an existing run keeps its recorded ledger path, including a legacy `doc/ulw-execute/ledger.jsonl`, and appends there without creating a second ledger. Record the binding objective once in the ledger: plan path, end state, phase/task counts, delivery mode, acceptance criteria, constraints and WHEN TO STOP. Each plan wave has a phase entry derived from prior verified results, not a competing aggregate goal. Do not open a duplicate native goal or loop ledger. Native todos may mirror plan progress under current OMP rules.
 
 ## Task transitions
 
@@ -74,7 +74,7 @@ Use the approved dependencies and write sets to select eligible rows; do not mak
 
 In-scope discoveries become follow-up checkboxes after the open checkpoint; include them in that checkpoint only when its acceptance depends on them. Out-of-scope defects remain findings. Do not use discoveries or final-wave feedback to re-queue `[~]` rows, except the single harness-repair follow-up below.
 
-Append one JSON object per evidence/transition event to `doc/ulw-execute/ledger.jsonl`, with at least `event`, `plan`, `task`, `session_id`, `commands`, `artifact`, `adversarial_classes`, `cleanup`; checkbox entries also carry `attempt` and `checkpoint_opened_at`. Evidence identifies actual results and paths; adversarial entries record observed outcomes or reasons for non-applicability. Keep one state writer.
+Append one JSON object per evidence/transition event to the run's ledger (`doc/super-run/ledger.jsonl` for new runs; the recorded path for an existing run), with at least `event`, `plan`, `task`, `session_id`, `commands`, `artifact`, `adversarial_classes`, `cleanup`; checkbox entries also carry `attempt` and `checkpoint_opened_at`. Evidence identifies actual results and paths; adversarial entries record observed outcomes or reasons for non-applicability. Keep one state writer.
 
 ## Completion receipts and bounded attempts
 

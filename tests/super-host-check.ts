@@ -1,4 +1,4 @@
-// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only] (requires installed omp).
+// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only | --loop-continuation-only] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1572,12 +1572,9 @@ async function checkExistingSuper(): Promise<void> {
   const [combined] = await run(["/super ultrathink orchestrate workflowz jevify exercise native ownership"], [], undefined, undefined, "gpt-6-astra", false, ["task", "eval"]);
   assert.deepEqual(messageTypes.slice(explicitOffset).filter(type => nativeNotices.includes(type)).sort(), nativeNotices.toSorted(), "explicit native modes must retain their own notices exactly once");
   assert.equal(combined.split("<omp-ulw-policy>").length - 1, 1);
-  for (const mode of ["loop", "run"] as const) {
-    const continued = await run([`/super-${mode} exercise owned local state`], [], mode);
-    assert.equal(continued.length, mode === "run" ? 3 : 2, `${mode} must continue through its final gate and stop at completed state`);
-  }
-  const research = await run(["/super-research exercise session-owned research goals"], [], "loop");
-  assert.equal(research.length, 2, "standalone research must resume through its shared goal ledger and stop at completed state");
+  await checkLoopContinuation();
+  const continued = await run(["/super-run exercise owned local state"], [], "run");
+  assert.equal(continued.length, 3, "run must continue through its final gate and stop at completed state");
   const blocked = await run(["/super-run exercise blocked-only state"], [], "run-blocked");
   assert.equal(blocked.length, 1, "blocked-only plans must not automatically reopen");
   const mixed = await run(["/super-run exercise independent work and final verification"], [], "run-mixed");
@@ -1666,11 +1663,20 @@ async function checkExistingSuper(): Promise<void> {
   assert(evalDescription.includes("stdout+stderr") && evalDescription.includes("ShellError"));
 }
 
+async function checkLoopContinuation(): Promise<void> {
+  const loop = await run(["/super-loop exercise owned local state"], [], "loop");
+  assert.equal(loop.length, 2, "loop must continue and stop at completed state");
+  const research = await run(["/super-research exercise session-owned research goals"], [], "loop");
+  assert.equal(research.length, 2, "standalone research must resume through its shared goal ledger and stop at completed state");
+}
+
 try {
   if (process.argv.includes("--goal-only")) {
     await checkModelGoalInterruptions();
   } else if (process.argv.includes("--skill-gate-only")) {
     await checkSuperstackSkillGate();
+  } else if (process.argv.includes("--loop-continuation-only")) {
+    await checkLoopContinuation();
   } else {
     if (!process.argv.includes("--superstack-only")) {
       await checkModelGoalInterruptions();

@@ -91,9 +91,13 @@ export function readContinuation(cwd: string, sessionId: string): Continuation |
       }
     }
   }
-  // SUPER Loop and Research share this persisted namespace with existing sessions.
-  const loopPath = join(cwd, "doc/ulw-loop", sessionId, "goals.json");
-  if (!existsSync(loopPath)) return;
+  // SUPER Loop and standalone Research share a session-owned goals file.
+  // Resume legacy records only when there is no record at the current path.
+  let loopPath = join(cwd, "doc/super-loop", sessionId, "goals.json");
+  if (!existsSync(loopPath)) {
+    loopPath = join(cwd, "doc/ulw-loop", sessionId, "goals.json");
+    if (!existsSync(loopPath)) return;
+  }
   const raw = readFileSync(loopPath, "utf8");
   const loop: unknown = JSON.parse(raw);
   if (typeof loop !== "object" || loop === null || !("status" in loop) || loop.status !== "active" || !("goals" in loop) || !Array.isArray(loop.goals)) return;

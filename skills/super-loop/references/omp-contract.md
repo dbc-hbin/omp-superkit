@@ -14,15 +14,17 @@ OMP 18.16's separate RPC `steer` and `follow_up` requests bypass native keyword 
 
 Plain SUPER uses OMP-native goal continuation. The extension routes explicit interactive `/super` and leading `super` invocations through `/goal` before command dispatch when native goal ownership permits. RPC and programmatic activation only arm the policy; clients create goals through the native goal API. `sendUserMessage()` does not expand a `/goal` command.
 
-Durable workflows retain one owner for each kind of state. Keep the established on-disk locations below so existing runs, receipts and continuation can still find their records; do not create parallel `doc/super-*` state:
+Durable workflows retain one owner for each kind of state. New runs use the SUPER locations below; existing runs keep their recorded directories, ledgers and receipts (including legacy `doc/ulw-*` and `doc/mass-ulw` paths) and are not migrated automatically. Do not create a second ledger or parallel state for one run:
 
 | Workflow | Owned state |
 |---|---|
 | `/super-plan` | Decisions, plan and plan-review status: `doc/drafts/` and `doc/plans/` ordinarily; lead-written `local://<slug>-draft.md` and canonical `local://<slug>-plan.md` in native plan mode |
-| `/super-run` | `doc/boulder.json` and `doc/ulw-execute/ledger.jsonl`: plan selection, session ownership and checkpoints |
-| `/super-loop` | `doc/ulw-loop/<run-id>/`: aggregate objective, goals and evidence checkpoints |
-| `/super-graph` | `doc/mass-ulw/<run-id>/graph.json` and `ledger.jsonl`: dependency nodes, handoffs and recovery |
-| `/super-research` | `doc/ulw-research/<timestamp>/` for claims, observations and deliverables; standalone continuation uses session-owned `doc/ulw-loop/<session-id>/` goals referencing those records |
+| `/super-run` | `doc/boulder.json` and `doc/super-run/ledger.jsonl`: plan selection, session ownership and checkpoints |
+| `/super-loop` | `doc/super-loop/<run-id>/`: aggregate objective, goals and evidence checkpoints |
+| `/super-graph` | `doc/super-graph/<run-id>/graph.json` and `ledger.jsonl`: dependency nodes, handoffs and recovery |
+| `/super-research` | `doc/super-research/<timestamp>/` for claims, observations and deliverables; standalone continuation uses session-owned `doc/super-loop/<session-id>/` goals referencing those records |
+
+For loop and research continuation, match the installed reader: prefer `doc/super-loop/<session-id>/` when this session has `goals.json` there; otherwise reuse the goals and ledger in an existing legacy `doc/ulw-loop/<session-id>/` directory. Existing research journals, graphs and execution ledgers stay at their already recorded paths. The legacy loop path is an explicitly labeled fallback for existing runs, never the default for a new run.
 
 The lead owns shared workflow state. A nested graph uses the enclosing loop or execution objective rather than registering another goal. Planning does not authorize implementation; workflow flags do not bypass OMP approval boundaries.
 

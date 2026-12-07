@@ -1010,13 +1010,18 @@ describe("evidence-bound SUPER continuations", () => {
     const cwd = mkdtempSync(join(tmpdir(), "omo-super-test-"));
     try {
       const host = new Host(cwd);
-      const dir = join(cwd, "doc/ulw-loop/test-session");
+      const dir = join(cwd, "doc/super-loop/test-session");
       mkdirSync(dir, { recursive: true });
       const path = join(dir, "goals.json");
       const state = { status: "active", goals: [{ status: "pending" }], attempt: 1 };
       writeFileSync(path, JSON.stringify(state));
+      const legacy = join(cwd, "doc/ulw-loop/test-session");
+      mkdirSync(legacy, { recursive: true });
+      writeFileSync(join(legacy, "goals.json"), JSON.stringify(state));
       const signal = new AbortController().signal;
-      expect((host.emit("session_stop", { signal }) as Continued).continue).toBe(true);
+      expect(host.emit("session_stop", { signal })).toMatchObject({
+        continue: true, additionalContext: expect.stringContaining(path),
+      });
       expect(host.emit("session_stop", { signal })).toBeUndefined();
       state.attempt++;
       writeFileSync(path, JSON.stringify(state));

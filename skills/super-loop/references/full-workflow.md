@@ -20,7 +20,7 @@ Freeze the evidence-bearing content. Populate the gate from actual main-session 
 
 Browser surface evidence follows `skill://browser` through native Eval under active host routing, with scoped screenshots, semantic assertions and console/network/HAR from `skill://visual-qa/references/browser-setup.md`. Public managed Chromium is project-shared; authenticated criteria require an authorized real-session relay/CDP connection, never a profile clone. Native desktop work uses Eval `computer` under the host's approvals; optional relay setup is not automatic.
 
-Record verification results and any required review in the ledger, binding them to the frozen snapshot.
+Record verification results and any required review in the ledger, binding them to the frozen snapshot. Use this run's recorded directory for artifact and review paths; the example uses a new run's `doc/super-loop/<session-id>/`.
 
 ```json
 {
@@ -40,13 +40,13 @@ Record verification results and any required review in the ledger, binding them 
     "artifactRefs": [{
       "id": "artifact-1",
       "kind": "cli-transcript",
-      "path": "doc/ulw-loop/<session-id>/evidence/scenario.log"
+      "path": "doc/super-loop/<session-id>/evidence/scenario.log"
     }]
   },
   "gateReview": {
     "by": "<actual independent assessor identity>",
     "recommendation": "APPROVE",
-    "reportPath": "doc/ulw-loop/<session-id>/evidence/gate-review.md",
+    "reportPath": "doc/super-loop/<session-id>/evidence/gate-review.md",
     "evidence": "<assessment of goal and evidence>",
     "blockers": []
   },

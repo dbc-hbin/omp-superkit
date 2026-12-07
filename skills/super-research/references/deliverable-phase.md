@@ -28,7 +28,7 @@ format description: none (answered_by: default)
 
 ## 2. Resumable state
 
-`$SKILL_DIR` is the absolute installed directory containing the `SKILL.md` actually read. `$SESSION_DIR` is the research directory with local timestamp basename `YYYYMMDD-HHMMSS`. Always pass it explicitly. Helpers use only Node built-ins, run under Node or Bun, and never launch a browser.
+`$SKILL_DIR` is the absolute installed directory containing the `SKILL.md` actually read. `$SESSION_DIR` is the run's research directory with local timestamp basename `YYYYMMDD-HHMMSS` under `doc/super-research/` for a new run; an existing journal keeps its recorded directory. Always pass it explicitly. Helpers use only Node built-ins, run under Node or Bun, and never launch a browser.
 
 ```bash
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome state --deliverable "$SESSION_DIR/report.md" --session-dir "$SESSION_DIR"
@@ -193,7 +193,7 @@ Run the last three in order, continuing only when verification succeeds. `verify
 After the applicable gates and outcome verification, if this client advertises OMP's `renderEmbeds`, put the **actual verified HTML report** first in the delivery message, before the summary and other artifact links. Use a standalone iframe line with a meaningful title and the real HTML artifact path relative to the session working directory:
 
 ```html
-<iframe src="doc/ulw-research/20261121-103000/report.html" title="Research report: evidence and findings"></iframe>
+<iframe src="doc/super-research/20261121-103000/report.html" title="Research report: evidence and findings"></iframe>
 ```
 
 The example path is `$SESSION_DIR/report.html`, not a demo, printout or chart image. Use the verified delivered HTML path from `outcome.json`, or the complete, verified HTML source linked by the derivative receipt. Use the same bytes inspected in the browser, including citations, figures and source comparison pairs where applicable. Keep the report beside its `assets/` tree: references such as `assets/flow.svg` resolve relative to the HTML file, while the iframe path resolves from the session working directory. If the report or assets change, check the changed report before showing it. A reproduction or its preview never substitutes for the report.

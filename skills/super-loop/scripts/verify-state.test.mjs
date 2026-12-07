@@ -10,9 +10,11 @@ const workspace = mkdtempSync(join(tmpdir(), "workflow-snapshot-"));
 try {
  execFileSync("git", ["clone", "--shared", "--no-checkout", "--quiet", process.cwd(), workspace]);
  const baseline = snapshot(workspace);
- mkdirSync(join(workspace, "doc/evidence"), { recursive: true });
- writeFileSync(join(workspace, "doc/evidence/probe.json"), "{}");
- assert.deepEqual(snapshot(workspace), baseline);
+ for (const dir of ["evidence", "super-loop", "super-run", "super-research", "super-graph", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw"]) {
+  mkdirSync(join(workspace, "doc", dir), { recursive: true });
+  writeFileSync(join(workspace, "doc", dir, "probe.json"), "{}");
+ }
+ assert.deepEqual(snapshot(workspace), baseline, "new and legacy workflow artifacts are not product changes");
  writeFileSync(join(workspace, "doc/guide.md"), "Product documentation");
  assert.notEqual(snapshot(workspace).worktree_diff, baseline.worktree_diff);
 } finally { rmSync(workspace, { recursive: true, force: true }); }

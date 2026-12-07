@@ -22,7 +22,7 @@ ledger when delegating implementation, tests, fixes or QA execution through nati
 
 For delegated browser criteria, follow [delegated page work](../browser/SKILL.md#delegated-page-work). Add the criterion's scoped capture matrix and `skill://visual-qa/references/browser-setup.md` to the brief; record missing access as blocked evidence. Use the [source routes](../browser/SKILL.md#choose-the-connection-from-the-required-state) for source-only assignments.
 
-The run lives under `doc/ulw-loop/<session-id>/` with `brief.md`, `goals.json` and `ledger.jsonl`. The lead alone writes state. Preserve completed records; unrelated work gets a separate identified run.
+New runs live under `doc/super-loop/<session-id>/` with `brief.md`, `goals.json` and `ledger.jsonl`; an existing run keeps its recorded directory and ledger rather than being migrated. For continuation, match the installed reader: prefer `doc/super-loop/<session-id>/` when this session's `goals.json` is there; otherwise reuse the goals and ledger in an existing explicitly labeled legacy `doc/ulw-loop/<session-id>/` directory. Do not create a second ledger. The lead alone writes state. Preserve completed records; unrelated work gets a separate identified run.
 
 Acquire the existing `in_progress` goal, otherwise a pending goal whose dependencies are complete. Record criterion results with actual artifacts, capture fingerprints and cleanup receipts. Non-final checkpoints require essential criteria; final completion requires every criterion plus `quality-gate.json`. The [checkpoint and steering reference](references/full-workflow.md) specifies transitions and final verifier inputs.
 
