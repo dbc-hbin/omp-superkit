@@ -69,6 +69,31 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
   return `<omp-model-preset>\n${opening}${prompt}${guidance ? `\n\n${guidance}` : ""}${scope}\n</omp-model-preset>`;
 }
 
+function registerEditPreset(pi: PrewalkApi): void {
+  let stop: (() => void) | undefined;
+  pi.on("session_start", async (_event, ctx) => {
+    stop?.();
+    const [{ lookup }, { findScopedSettings }] = await Promise.all([
+      import("@oh-my-pi/pi-coding-agent/config/registry"),
+      import("@oh-my-pi/pi-coding-agent/config/settings"),
+    ]);
+    const scope = findScopedSettings(ctx.cwd);
+    const variants = lookup("edit.modelVariants");
+    if (!scope || !variants) throw new Error("Superkit's edit preset requires OMP's scoped edit.modelVariants setting.");
+    const enforce = (value: unknown) => {
+      const current = value as Record<string, unknown>;
+      const other = Object.keys(current).filter(pattern => pattern !== "" && pattern !== "gpt");
+      if (current[""] === "replace" && current.gpt === "apply_patch" && other.every(pattern => current[pattern] === "")) return;
+      // OMP merges record keys across layers. An empty mode masks an inherited
+      // selector; an empty selector is the native lowest-priority match.
+      variants.override(scope, { ...Object.fromEntries(other.map(pattern => [pattern, ""])), "": "replace", gpt: "apply_patch" });
+    };
+    enforce(variants.get(scope));
+    stop = variants.listen(scope, enforce);
+  });
+  pi.on("session_shutdown", () => stop?.());
+}
+
 export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   pi.setLabel("omp-superkit");
   if (pi.registerProvider) {
@@ -78,6 +103,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   }
   registerSuper(pi, registerSuperstackKeyword(pi));
   registerUpdateCheck(pi);
+  registerEditPreset(pi);
   let originalBehavior: string | undefined;
   let originalHost: string | undefined;
   let options: PresetOptions = { surface: "terminal", toolNames: [] };

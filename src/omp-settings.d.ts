@@ -4,6 +4,7 @@ declare module "@oh-my-pi/pi-coding-agent/config/registry" {
   export interface Setting {
     get(scope: object): unknown;
     provenance(scope: object): string;
+    listen(scope: object, onChange: (value: unknown) => void): () => void;
     override(scope: object, value: unknown): void;
     clearOverride(scope: object): void;
   }

@@ -76,7 +76,9 @@ Bundled skills are not advertised in the startup prompt. Use an admitted skillâ€
 
 ## Prompts and code mode
 
-Superkit ships its own model profiles and applies them independently to main and supported child sessions. Specialist roles, project instructions, permissions and completion protocols remain intact. Custom templates and unsupported models retain native behavior. Explicit investigation and planning-only requests temporarily suppress prewalk; implementation requests restore only overrides owned by this extension.
+Superkit ships its own model profiles and applies them independently to main and supported child sessions. Specialist roles, project instructions, permissions and completion protocols remain intact. Custom templates and unsupported models retain native prompt behavior. Explicit investigation and planning-only requests temporarily suppress prewalk; implementation requests restore only overrides owned by this extension.
+
+Loading Superkit forces the native edit variant for the session: model selectors containing `gpt` (case-insensitive) use `apply_patch`; all other models use `replace`. This takes precedence over edit-format preferences without writing configuration files. OMP's `edit.mode: none`, tool restrictions and approvals still apply.
 
 Models with `gemini` anywhere in their display name, model ID name segment, or logical model ID name segment use the shared [`gemini-4-argon` preset](prompts/models/gemini.js), regardless of letter case. A provider or gateway name alone does not select the preset. The preset adapts Senpi's Argon prompt and OMO's Gemini workflow guidance to Superkit, without changing the selected model.
 

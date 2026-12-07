@@ -1,4 +1,4 @@
-// Run with: bun tests/code-mode-host-check.ts [--gemini-only | --js-only | --py-only] (requires installed omp).
+// Run with: bun tests/code-mode-host-check.ts [--gemini-only | --js-only | --py-only | --edit-disabled] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,7 +31,8 @@ const present = "native-code-mode-present.txt";
 const missing = "native-code-mode-missing-47a9.txt";
 const googlePresent = "native-google-present.txt";
 const googleSentinel = randomUUID();
-const onlyKernel = process.argv.includes("--js-only") ? "js" : process.argv.includes("--py-only") ? "py" : undefined;
+const editDisabled = process.argv.includes("--edit-disabled");
+const onlyKernel = editDisabled || process.argv.includes("--js-only") ? "js" : process.argv.includes("--py-only") ? "py" : undefined;
 const onlyGemini = process.argv.includes("--gemini-only");
 const googleScenario = { name: "google-native", model: geminiModel, provider: googleProvider, language: "js" } as const;
 const scenarios = onlyKernel ? [
@@ -137,8 +138,10 @@ const server = Bun.serve({
         const mounted = `tool[${JSON.stringify(mountedName)}]`;
         const helpCommand = `${mountedName} --help`;
         const patchFile = `${turn.evalCall}.txt`;
-        const patchValue = `NATIVE_PATCH:${turn.evalCall}`;
-        const patch = `*** Begin Patch\n*** Add File: ${patchFile}\n+${patchValue}\n*** End Patch\n`;
+        const editedValue = `NATIVE_EDIT:${turn.evalCall}`;
+        const editArgs = turn.model === models[0]
+          ? { input: `*** Begin Patch\n*** Add File: ${patchFile}\n+${editedValue}\n*** End Patch\n` }
+          : { path: patchFile, old_string: "original", new_string: editedValue };
         return stream({ name: "eval", id: turn.evalCall, args: {
           language: turn.language, title: "Reading native code-mode fixtures",
           code: (turn.language === "py" ? [
@@ -159,10 +162,12 @@ const server = Bun.serve({
             `mounted = await asyncio.gather(${mounted}({"value": ${JSON.stringify(`${mountedName}:${turn.evalCall}`)}}), tool.read({"path": ${JSON.stringify(present)}}), return_exceptions=True)`,
             "for item in mounted:",
             "    print(str(item) if isinstance(item, BaseException) else item if isinstance(item, str) else item['text'])",
-            `patch_result = await tool.edit({"input": ${JSON.stringify(patch)}})`,
-            "print(patch_result if isinstance(patch_result, str) else patch_result['text'])",
-            `patched = await tool.read({"path": ${JSON.stringify(patchFile)}})`,
-            "print(patched if isinstance(patched, str) else patched['text'])",
+            ...(!editDisabled ? [
+              `edit_result = await tool.edit(${JSON.stringify(editArgs)})`,
+              "print(edit_result if isinstance(edit_result, str) else edit_result['text'])",
+              `edited = await tool.read({"path": ${JSON.stringify(patchFile)}})`,
+              "print(edited if isinstance(edited, str) else edited['text'])",
+            ] : []),
             `await tool.todo({"op": "done", "task": ${JSON.stringify(turn.name)}})`,
             'checklist = await tool.todo({"op": "view"})',
             "print(checklist if isinstance(checklist, str) else checklist['text'])",
@@ -181,10 +186,12 @@ const server = Bun.serve({
             'print(typeof docs === "string" ? docs : docs.text);',
             `const mounted = await Promise.allSettled([${mounted}({ value: ${JSON.stringify(`${mountedName}:${turn.evalCall}`)} }), tool.read({ path: ${JSON.stringify(present)} })]);`,
             'for (const item of mounted) print(item.status === "fulfilled" ? item.value : String(item.reason));',
-            `const patchResult = await tool.edit({ input: ${JSON.stringify(patch)} });`,
-            'print(typeof patchResult === "string" ? patchResult : patchResult.text);',
-            `const patched = await tool.read({ path: ${JSON.stringify(patchFile)} });`,
-            'print(typeof patched === "string" ? patched : patched.text);',
+            ...(!editDisabled ? [
+              `const editResult = await tool.edit(${JSON.stringify(editArgs)});`,
+              'print(typeof editResult === "string" ? editResult : editResult.text);',
+              `const edited = await tool.read({ path: ${JSON.stringify(patchFile)} });`,
+              'print(typeof edited === "string" ? edited : edited.text);',
+            ] : []),
             `await tool.todo({ op: "done", task: ${JSON.stringify(turn.name)} });`,
             'const checklist = await tool.todo({ op: "view" }); print(checklist);',
           ]).join("\n"),
@@ -201,7 +208,7 @@ const server = Bun.serve({
         assert(text.includes(`${bridgeProbe.name}:${turn.evalCall}`), "bracket lookup of the advertised name must reach the actual native tool");
         assert(text.includes(`${mountedProbe.name}:${turn.evalCall}`), "the discoverable accessor must reach the actual mounted tool");
         assert(text.includes(mountedProbe.description) && text.includes("--value"), "native command help must supply the discoverable tool description and arguments");
-        assert(text.includes(`NATIVE_PATCH:${turn.evalCall}`), "native edit must apply the patch and read back its contents");
+        if (!editDisabled) assert(text.includes(`NATIVE_EDIT:${turn.evalCall}`), "native edit must change the file and read back its contents");
         assert(text.includes(`[X] ${turn.name}`), "native todo must retain the completed checklist");
         assert(!text.includes("[Some lines truncated"), `${turn.name}: native batch evidence must remain untruncated`);
         assert(/ENOENT|no such file|not found|does not exist/i.test(text), `${turn.name}: native missing-file diagnostic must survive eval: ${text}`);
@@ -246,10 +253,18 @@ async function rpc(command: Record<string, unknown> & { id: string }): Promise<v
 try {
   const home = join(root, "home");
   const cwd = join(root, "workspace");
-  mkdirSync(home);
+  const agentDir = join(home, "agent");
+  mkdirSync(agentDir, { recursive: true });
   mkdirSync(cwd);
   writeFileSync(join(cwd, present), `${sentinel}\n`);
   writeFileSync(join(cwd, googlePresent), `${googleSentinel}\n`);
+  const globalConfig = join(agentDir, "config.yml");
+  const editConfig = [
+    "edit:", "  mode: sloppy", "  modelVariants:",
+    `    ${provider}/${models[0]}: replace`,
+    `    ${provider}/${models[1]}: apply_patch`, "",
+  ].join("\n");
+  writeFileSync(globalConfig, editConfig);
   const config = join(root, "config.yml");
   writeFileSync(config, [
     ...(onlyKernel ? ["eval:", `  js: ${onlyKernel === "js"}`, `  py: ${onlyKernel === "py"}`] : []),
@@ -272,8 +287,8 @@ try {
     "--no-skills", "--no-rules", "--no-title", "--no-session", "--no-lsp", "--no-prewalk",
   ], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
     PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
-    HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"),
-    PI_EDIT_VARIANT: "apply_patch",
+    HOME: home, PI_CODING_AGENT_DIR: agentDir,
+    PI_EDIT_VARIANT: editDisabled ? "none" : "hashline",
     OMP_CODE_MODE_PROBE_BASE: `http://127.0.0.1:${server.port}`,
   } });
   assert(child.stdout && typeof child.stdout !== "number");
@@ -323,6 +338,9 @@ try {
       ...scenario, evalCall: `native_eval_read_47a9_${index}`,
       calls: [], observations: [], finalSent: false, finalObserved: false,
     };
+    if (!editDisabled && scenario.provider === provider && scenario.model !== models[0]) {
+      writeFileSync(join(cwd, `${turn.evalCall}.txt`), "original\n");
+    }
     turns.push(turn);
     ended = Promise.withResolvers<void>();
     const request = `Code-mode deterministic host contract: ${scenario.name}.`;
@@ -331,14 +349,17 @@ try {
     if (scenario.provider === googleProvider) {
       assert.equal(turn.calls.length, 2, "native Google must complete the Eval exchange");
     } else {
-      assert.equal(readFileSync(join(cwd, `${turn.evalCall}.txt`), "utf8"), `NATIVE_PATCH:${turn.evalCall}\n`, "native patch must reach the scratch filesystem");
+      if (!editDisabled) {
+        assert.equal(readFileSync(join(cwd, `${turn.evalCall}.txt`), "utf8"), `NATIVE_EDIT:${turn.evalCall}\n`, "native edit must reach the scratch filesystem");
+      }
       assert.equal(turn.calls.length, 2 + directProbeNames.length, `${scenario.name}: every code-mode model must complete eval and direct tool round trips`);
     }
   }
   let presetRegions = 0;
   const baseline = turns[0]!.observations.find(item => item.stage === "provider" && item.phase === "before")!;
   assert(baseline?.tools, "must observe native pre-plugin schemas");
-  for (const name of ["read", "grep", "bash", "edit", "write", "eval", "task", bridgeProbe.name, ...directProbeNames]) {
+  assert.equal(readFileSync(globalConfig, "utf8"), editConfig, "the forced preset must not persist to user settings");
+  for (const name of ["read", "grep", "bash", ...(!editDisabled ? ["edit"] : []), "write", "eval", "task", bridgeProbe.name, ...directProbeNames]) {
     assert(baseline.activeTools.includes(name), `native activation must enable ${name}`);
     assert(names(baseline.tools).includes(name), `native request must originally expose ${name}`);
   }
@@ -383,6 +404,7 @@ try {
       presetRegions++;
       const workerSelectionInSystem = system.includes(taskWorkerSelection);
       let evalSchema: Record<string, unknown> | undefined;
+      let editSchema: Record<string, unknown> | undefined;
       if (isChat) {
         const original = before.tools;
         assert(original, "OpenAI-compatible transport must expose native chat schemas before projection");
@@ -392,6 +414,8 @@ try {
         assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", role, { workerSelectionInSystem }),
           `${current.name}: code mode must not add a catalog or otherwise rewrite native tool descriptions`);
         evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
+        editSchema = original.find(tool => tool.function.name === "edit")?.function.parameters;
+        if (editDisabled) assert(!names(original).includes("apply_patch"), "native no-edit must keep the custom patch tool off wire");
       } else {
         assert.equal([...system.matchAll(/<omp-ulw-policy>/g)].length, 1,
           "explicit SUPER Run must deliver the shared policy exactly once in the Google systemInstruction");
@@ -409,6 +433,15 @@ try {
           originalDeclarations.map(({ description: _, ...definition }) => definition), "Google declaration schemas must stay intact");
         assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", role, { workerSelectionInSystem }));
         evalSchema = wireDeclarations.find(tool => tool.name === "eval")?.parametersJsonSchema;
+        editSchema = wireDeclarations.find(tool => tool.name === "edit")?.parametersJsonSchema;
+      }
+      if (editDisabled) {
+        assert.equal(editSchema, undefined, "native no-edit must keep the edit tool off wire");
+        assert(!before.activeTools.includes("edit"), "native no-edit must keep the edit tool inactive");
+      } else {
+        const required = current.model === models[0] ? ["input"] : ["new_string", "old_string", "path"];
+        assert(Array.isArray(editSchema?.required), `${current.name}: a native editor must be advertised`);
+        assert.deepEqual([...editSchema.required].sort(), required, `${current.name}: Superkit must select the native editor schema`);
       }
       const properties = evalSchema?.properties;
       assert(properties && typeof properties === "object" && "language" in properties, "host must supply the native eval language schema");
@@ -441,7 +474,9 @@ try {
         "native Google generateContent SSE carries the SUPER Run policy and pointer and round-trips Eval output in a functionResponse"]),
       "unchanged native wire roster and schemas for every request", "no code-mode catalog in role guidance or eval description",
       "kernel-aware guidance for tool calls including task; JS calls use a Bun-specific API",
-      "OpenAI-compatible scenarios round-trip the native read sentinel, missing-file error and applied patch",
+      "OpenAI-compatible scenarios round-trip the native read sentinel and missing-file error",
+      editDisabled ? "native edit.mode: none keeps both edit wire names unavailable" : "model switches select and execute the forced native apply_patch and replace formats",
+      "global edit preferences remain byte-identical",
       "bracket lookup invokes the directly advertised hyphenated tool",
       "native command inventory and real help discover the off-wire mounted tool; eval calls it alongside native read",
       "defined, undefine and result_attach invoke registered tools directly, never eval-local helpers",
