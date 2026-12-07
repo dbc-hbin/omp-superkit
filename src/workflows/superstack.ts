@@ -32,6 +32,12 @@ const isUser = (message: Message) => message.role === "user"
   ? message.attribution !== "agent" && message.synthetic !== true
   : message.role === "custom" && message.customType === "skill-prompt" && message.attribution === "user";
 
+function savedChoice(ctx: SuperContext): boolean | undefined {
+  const state = ctx.sessionManager.getBranch().findLast(entry =>
+    entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data;
+  return typeof state === "boolean" ? state : undefined;
+}
+
 export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultEnabled }: {
   readonly keyword?: (text: string, timestamp: unknown) => boolean;
   readonly defaultEnabled?: (ctx: SuperContext) => boolean;
@@ -53,7 +59,10 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   let catalogChanged = false;
   const active = (ctx: SuperContext) => ctx.agent.kind === "main" && !disabled() &&
     ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordActive);
-  const skills = registerSuperstackSkillGate(pi, dirname(directory), active);
+  const skills = registerSuperstackSkillGate(pi, dirname(directory), {
+    active,
+    initial: ctx => ctx.agent.kind === "main" && !disabled() && (savedChoice(ctx) ?? defaultEnabled?.(ctx) ?? false),
+  });
 
   const refreshCatalog = async (ctx: SuperContext) => {
     if (!catalogChanged) return;
@@ -81,9 +90,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     const previous = enabled();
     sessionId = ctx.sessionManager.getSessionId();
     const main = ctx.agent.kind === "main";
-    const state = main ? ctx.sessionManager.getBranch().findLast(entry =>
-      entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data : undefined;
-    branchChoice = typeof state === "boolean" ? state : undefined;
+    branchChoice = main ? savedChoice(ctx) : undefined;
     userDefault = main && branchChoice === undefined && (defaultEnabled?.(ctx) ?? false);
     pending = undefined;
     specialist = false;

@@ -824,6 +824,48 @@ async function checkSavedStack(): Promise<void> {
   ], { saved, flags: [...flags, "--super-workflows-disabled"], loadSkills: true });
 }
 
+async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, flags: readonly string[]): Promise<void> {
+  const { cwd, configPath, sessionPath } = saved;
+  const observed = Promise.withResolvers<void>();
+  const decoder = new TextDecoder();
+  let output = "";
+  let typed = false;
+  const terminal = new Bun.Terminal({
+    cols: 120, rows: 32,
+    data(term, bytes) {
+      output += decoder.decode(bytes, { stream: true });
+      const screen = Bun.stripANSI(output);
+      if (!typed && screen.includes("╰─") && screen.includes(defaultProbeModel)) {
+        typed = true;
+        term.write("/skill:");
+      }
+      if (typed && /skill:superstack +Explicit Superstack mode/.test(screen)) observed.resolve();
+    },
+  });
+  const offset = requests.length;
+  const child = Bun.spawn([
+    "omp", "--no-extensions", "-e", packageRoot, "-e", providerExtension,
+    "--model", `omp-super-probe/${defaultProbeModel}`, "--cwd", cwd, "--config", configPath,
+    "--no-rules", "--no-title", "--no-lsp", "--no-prewalk", "--prepaint", "off",
+    ...(sessionPath ? ["--session", sessionPath] : ["--no-session"]), ...flags,
+  ], { cwd, terminal, env: { ...hostEnv, TERM: "xterm-256color" } });
+  const screen = () => Bun.stripANSI(output).slice(-2200);
+  const timer = setTimeout(() => observed.reject(new Error(`No startup skill picker:\n${screen()}`)), 6000);
+  try {
+    await Promise.race([observed.promise, child.exited.then(code => {
+      throw new Error(`TUI exited (${code}) before showing its startup picker:\n${screen()}`);
+    })]);
+    assert.equal(/skill:arena +Run and cross-judge/.test(screen()), expected,
+      `Initial TUI picker must reflect Superstack ${expected ? "opt-in" : "opt-out"}:\n${screen()}`);
+    assert.equal(requests.length, offset, "autocomplete must not submit a model request");
+  } finally {
+    clearTimeout(timer);
+    child.kill();
+    await child.exited;
+    terminal.close();
+  }
+}
+
 async function checkStackStartupDefault(): Promise<void> {
   const cwd = mkdtempSync(join(root, "superstack-default-"));
   const project = join(cwd, ".omp");
@@ -836,7 +878,10 @@ async function checkStackStartupDefault(): Promise<void> {
   writeFileSync(join(project, "config.yml"), on);
   writeFileSync(overlay, readFileSync(config, "utf8") + on);
   const saved = { cwd, configPath: overlay };
+  const pickerConfig = "startup:\n  setupWizard: false\n  quiet: true\ncomposer:\n  predictions: false\n";
+  writeFileSync(userConfig, pickerConfig);
   await runRpc([stackTurn("Project and overlay settings cannot enable routing.", false)], { saved, flags, loadSkills: true });
+  await checkStackStartupPicker(false, saved, flags);
 
   let stoppedPath = "";
   const savedChoice = (remember: (path: string) => void, expected: readonly boolean[]): ControlProbe => ({
@@ -860,9 +905,12 @@ async function checkStackStartupDefault(): Promise<void> {
 
   writeFileSync(join(project, "config.yml"), off);
   writeFileSync(overlay, readFileSync(config, "utf8") + off);
-  writeFileSync(userConfig, on);
+  writeFileSync(userConfig, pickerConfig + on);
   let pathAfterOn = "";
   try {
+    await checkStackStartupPicker(true, saved, flags);
+    await checkStackStartupPicker(false, { ...saved, sessionPath: stoppedPath }, flags);
+    await checkStackStartupPicker(false, saved, [...flags, "--super-workflows-disabled"]);
     let pathAfterOff = "";
     await runRpc([
       { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
@@ -905,10 +953,12 @@ async function checkStackStartupDefault(): Promise<void> {
       assertStackPolicy(requests[offset], true, `${mode} startup`);
     }
   } finally {
-    rmSync(userConfig);
+    writeFileSync(userConfig, pickerConfig);
   }
   await runRpc([stackTurn("Saved opt-in beats the absent user default after reopening.", true)],
     { saved: { ...saved, sessionPath: pathAfterOn }, flags, loadSkills: true });
+  await checkStackStartupPicker(true, { ...saved, sessionPath: pathAfterOn }, flags);
+  rmSync(userConfig);
   const userYaml = join(agentDir, "config.yaml");
   writeFileSync(userYaml, on);
   try {

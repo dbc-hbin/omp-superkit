@@ -11,13 +11,18 @@ type Registry = {
 };
 type Session = {
   sessionManager: Manager;
+  readonly extensionRunner?: Runner;
   skills: readonly NativeSkill[];
   refreshSkillsAndCommands(): Promise<void>;
 };
 type Command = { name: string; extensionPath: string };
 type Runner = {
   createContext(): SuperContext;
-  readonly extensions: readonly { readonly commands: ReadonlyMap<string, Command> }[];
+  runScoped<T>(callback: () => T): T;
+  readonly extensions: readonly {
+    readonly commands: ReadonlyMap<string, Command>;
+    readonly handlers: ReadonlyMap<string, readonly ((...args: never[]) => unknown)[]>;
+  }[];
 };
 
 export type SkillGateHost = {
@@ -50,6 +55,7 @@ type SkillPolicy = {
 function installHostGate(host: SkillGateHost) {
   const policies = new Map<string, SkillPolicy>();
   const admissions = new WeakMap<Manager, () => boolean>();
+  const startup = new WeakMap<(...args: never[]) => unknown, (ctx: SuperContext) => boolean>();
   const sessions = new WeakMap<Manager, Session>();
   let mainManager: Manager | undefined;
   let completion: Promise<void> | undefined;
@@ -62,23 +68,37 @@ function installHostGate(host: SkillGateHost) {
   if (!rawSkills || !rawPromptSkills) throw new Error("Unsupported OMP session skill registry");
 
   const closed = (manager?: Manager) => !(manager && admissions.get(manager)?.());
-  const denied = (file: string, manager?: Manager) =>
-    closed(manager) && [...policies.values()].some(policy => policy.owns(file));
-  const visible = (skills: readonly NativeSkill[], manager?: Manager) =>
-    skills.some(skill => denied(skill.filePath, manager)) ? skills.filter(skill => !denied(skill.filePath, manager)) : skills;
-  const commandVisible = (command: Command, manager?: Manager) =>
-    !closed(manager) || ![...policies.values()].some(policy => policy.ownsCommand(command));
+  const owned = (file: string) => [...policies.values()].some(policy => policy.owns(file));
+  const denied = (file: string, manager?: Manager) => closed(manager) && owned(file);
+  const visible = (skills: readonly NativeSkill[], open: boolean) =>
+    !open && skills.some(skill => owned(skill.filePath)) ? skills.filter(skill => !owned(skill.filePath)) : skills;
+  const commandVisible = (command: Command, open: boolean) =>
+    open || ![...policies.values()].some(policy => policy.ownsCommand(command));
+  // The TUI snapshots its picker before session_start. Use its own runner's
+  // branch and settings without publishing an admission or writing state.
+  const catalogOpen = (runner: Runner | undefined, manager: Manager) => {
+    const admission = admissions.get(manager);
+    if (admission) return admission();
+    if (!runner) return false;
+    for (const extension of runner.extensions) {
+      for (const handler of extension.handlers.get("session_start") ?? []) {
+        const initial = startup.get(handler);
+        if (initial) return runner.runScoped(() => initial(runner.createContext()));
+      }
+    }
+    return false;
+  };
 
   // OMP 19.4.5's hideSkill only affects prompt presentation. Filter the live
   // session registry shared by the command catalog, dispatch, and skill://.
   Object.defineProperty(sessionProto, "skills", {
     ...skillProperty, get(this: Session) {
       if (this.sessionManager) sessions.set(this.sessionManager, this);
-      return visible(rawSkills.call(this), this.sessionManager);
+      return visible(rawSkills.call(this), catalogOpen(this.extensionRunner, this.sessionManager));
     },
   });
   Object.defineProperty(sessionProto, "promptSkills", {
-    ...promptProperty, get(this: Session) { return visible(rawPromptSkills.call(this), this.sessionManager); },
+    ...promptProperty, get(this: Session) { return visible(rawPromptSkills.call(this), !closed(this.sessionManager)); },
   });
 
   const rediscovery = sessionProto.skillRediscoveryHost;
@@ -86,7 +106,7 @@ function installHostGate(host: SkillGateHost) {
     const registry = rediscovery.call(this);
     const refresh = registry.refreshSkills?.bind(registry);
     const unknown = registry.rediscoverForUnknownName?.bind(registry);
-    const filter = (skills: readonly NativeSkill[]) => visible(skills, this.sessionManager);
+    const filter = (skills: readonly NativeSkill[]) => visible(skills, !closed(this.sessionManager));
     // A name missing from the filtered registry can trigger native rediscovery.
     return {
       ...registry,
@@ -102,22 +122,22 @@ function installHostGate(host: SkillGateHost) {
 
   const listCommands = runnerProto.getRegisteredCommands;
   const findCommand = runnerProto.getCommand;
-  const visibleCommand = (runner: Runner, command: Command, manager: Manager) => {
-    if (commandVisible(command, manager)) return command;
+  const visibleCommand = (runner: Runner, command: Command, open: boolean) => {
+    if (commandVisible(command, open)) return command;
     // Native command registration is last-wins. If that winner is gated,
     // preserve the same order among the remaining owners.
     for (let i = runner.extensions.length - 1; i >= 0; i--) {
       const candidate = runner.extensions[i]?.commands.get(command.name);
-      if (candidate && commandVisible(candidate, manager)) return candidate;
+      if (candidate && commandVisible(candidate, open)) return candidate;
     }
   };
   runnerProto.getRegisteredCommands = function (...args) {
-    const manager = this.createContext().sessionManager;
-    return listCommands.apply(this, args).flatMap(command => visibleCommand(this, command, manager) ?? []);
+    const open = catalogOpen(this, this.createContext().sessionManager);
+    return listCommands.apply(this, args).flatMap(command => visibleCommand(this, command, open) ?? []);
   };
   runnerProto.getCommand = function (name) {
     const command = findCommand.call(this, name);
-    return command && visibleCommand(this, command, this.createContext().sessionManager);
+    return command && visibleCommand(this, command, !closed(this.createContext().sessionManager));
   };
 
   function publish(ctx: SuperContext) {
@@ -125,12 +145,13 @@ function installHostGate(host: SkillGateHost) {
     mainManager = ctx.sessionManager;
     const session = sessions.get(ctx.sessionManager);
     const source = session && rawSkills ? rawSkills.call(session) : host.getActiveSkills();
-    const filtered = visible(source, ctx.sessionManager);
+    const filtered = visible(source, !closed(ctx.sessionManager));
     if (filtered !== host.getActiveSkills()) host.setActiveSkills(filtered);
   }
   return {
     policies,
     admissions,
+    startup,
     publish,
     installCompletion() {
       // Native rediscovery republishes the process registry without going
@@ -140,7 +161,7 @@ function installHostGate(host: SkillGateHost) {
         const complete = prototype.complete;
         prototype.complete = async function () {
           const candidates = await complete.call(this);
-          const admitted = new Set(visible(host.getActiveSkills(), mainManager).map(skill => skill.name));
+          const admitted = new Set(visible(host.getActiveSkills(), !closed(mainManager)).map(skill => skill.name));
           return candidates.filter(candidate => admitted.has(candidate.value));
         };
       });
@@ -167,7 +188,10 @@ function realPath(path: string): string {
   catch { return path; }
 }
 
-export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, active: (ctx: SuperContext) => boolean) {
+export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { active, initial }: {
+  readonly active: (ctx: SuperContext) => boolean;
+  readonly initial: (ctx: SuperContext) => boolean;
+}) {
   const catalog = readFileSync(join(skillRoot, "superstack/references/pstack-catalog.md"), "utf8");
   const names = new Set(Array.from(catalog.matchAll(/^- \[`([\w-]+)`\]\(\.\.\/\.\.\/\1\/SKILL\.md\)/gm), match => match[1]));
   const root = realPath(skillRoot);
@@ -200,7 +224,11 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, act
     ownName(name) && !active(ctx) &&
     !ctx.skills?.some(skill => skill.name === name && !owns(skill.filePath));
   const installedGate = gate;
-  if (installedGate) pi.on("session_start", () => installedGate.installCompletion());
+  if (installedGate) {
+    const initialize = () => installedGate.installCompletion();
+    installedGate.startup.set(initialize, initial);
+    pi.on("session_start", initialize);
+  }
   pi.on("tool_call", async (event, ctx) => {
     if (!installedGate || active(ctx) || event.toolName !== "read" || typeof event.input.path !== "string") return;
     const [paths, urls] = await loadNativePaths();
