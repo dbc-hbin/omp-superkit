@@ -40,7 +40,7 @@ export function projectHostGuidance(text: string, source: string, modelGuidance:
       );
       return `${gates.trimEnd()}\n\n${taskWorkerSelection}\n`;
     });
-    const profile = region[2];
+    const profile = region[1];
     if (embed) policy += `\n# Inline HTML\n${embed.trimStart()}\n`;
     workflow = workflow?.replace(/(^|\n)# (?:2\. Verify|3\. Cleanup)\n[\s\S]*?(?=\n# \d\. |$)/g, "$1");
     // Recognize coverage in the active profile, never a model-name allowlist.

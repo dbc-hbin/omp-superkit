@@ -16,4 +16,4 @@ Record the exact input, expected and observed semantic result, runtime/backend a
 
 Use the [applicable capture matrix](../../../visual-qa/references/browser-setup.md#applicable-web-matrix) for affected layout states. For frame-local failures, collect the semantic state and computed style of the actual frame; follow [frame targeting](../../../browser/references/interaction.md#frames-and-shadow-roots).
 
-Source: OMO `42d5746e72bfcfb782db6b5182b70a3e9c55f1cc`, `packages/shared-skills/skills/debugging/references/tools/browser-qa.md`. Re-ports the flight evidence, response-before-click, authenticated reproduction and device/headed guidance to OMP's native Eval browser; no OmOWright runtime or BrowserSkill installer is imported.
+Source: Oh My OpenAgent `42d5746e72bfcfb782db6b5182b70a3e9c55f1cc`, `packages/shared-skills/skills/debugging/references/tools/browser-qa.md`. Re-ports the flight evidence, response-before-click, authenticated reproduction and device/headed guidance to OMP's native Eval browser; no OmOWright runtime or BrowserSkill installer is imported.

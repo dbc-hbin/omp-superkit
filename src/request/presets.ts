@@ -166,7 +166,7 @@ Never invent evidence or claim unperformed checks passed.`,
       .replaceAll("Prefer them for locating symbols, files, and patterns", "Use them for literal text and known filename patterns, following each tool's contract")
       .replaceAll("Use it for symbols, files, and patterns", "Use it for literal text and known filename patterns, following each tool's contract");
   }
-  // OMO refusal rule: generic "try another approach" guidance never applies to a denial.
+  // Generic "try another approach" guidance never applies to a denial.
   prompt += "\n\n" + refusals;
   return { name: preset.name, prompt };
 }

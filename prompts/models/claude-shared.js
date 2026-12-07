@@ -81,7 +81,7 @@ Briefly connect the outcome so far to the user's requested result, including rel
   return `## Replies\n\nWrite in the language the user explicitly requests, or the language they use. ${report}${todo ? "\n\nFor multi-step work use `todo` to track progress, with labels in the user's language. Pair todo updates with the next real action, not a todo-only turn." : ""}`;
 }
 
-export function buildClaudeSystemPrompt(options) {
+function buildClaudeSystemPrompt(options) {
   const {
     selectedTools, surface = "terminal", sharedSections = "diet", subagent = false,
     briefUpdatesBetweenHandoffs = false, work, style, tuningSection, compact = false,
@@ -140,3 +140,59 @@ ${compact
     tuningSection,
   ].filter(Boolean).join("\n\n");
 }
+
+function opusTuning(extraReasoning = "") {
+  return `Apply instructions at the scope the user evidently intends: "every", "all", and "each" mean the full set rather than the first item, and a fix that plainly recurs covers every occurrence. State the scope you applied.
+
+Prefer tool calls over reasoning when a tool can resolve the question directly; do not reason past a fact you can look up.${extraReasoning}
+
+For frontend design with no specified visual direction, derive one from the project's context or propose distinct options before building; do not fall back to your default cream/serif/terracotta house style or generic AI aesthetics.`;
+}
+
+const profiles = {
+  "claude-fable-5": {
+    work: "Reopen a settled question only for a genuinely new unknown. When weighing choices, give a recommendation rather than a survey or a narration of options you will not pursue.",
+    style: "Avoid \"it depends\" when you have the context to judge. Give the outcome in complete sentences. Shorten by dropping detail that cannot change the reader's next decision, not by compressing into fragments, arrow chains, or invented labels.",
+  },
+  "claude-fable-5-1": {
+    briefUpdatesBetweenHandoffs: true,
+    work: "Prefer a surgical edit when it has the same result as a rewrite. Keep tests in the existing suite and size them like their neighbors.",
+    style: "Say what you mean: use literal phrases instead of metaphor or flourish. Use lists or headers when multifaceted content benefits from them, and plain prose otherwise. Agree or disagree plainly and say why; raise only real problems.",
+  },
+  "claude-fable-5-2": {
+    briefUpdatesBetweenHandoffs: true,
+    work: "Treat timeouts, locked files, empty results and failing tools as evidence to investigate. Correct a bad request, try another permitted source, or retry a diagnosed transient failure when it is safe. Preserve explicitly protected files and leave denied actions alone.",
+    style: "Use plain words and mostly short, complete sentences: one idea each, and one word per thing. Say what a thing is rather than naming it with a term you made up. Write for a reader who did not see the work and may be switching in from something else.",
+  },
+  "claude-opus-5-5": {
+    briefUpdatesBetweenHandoffs: true,
+    work: "Keep the user's purpose in view. When the evidence is thin, look beyond the first plausible reading: what does this result mean for the user, or what assumption does this example call into question? Follow that lead if it could change your judgment. Once the evidence is clear, make the call and move on.",
+    style: "Keep responses focused on the main answer, with short caveats. Do not close on a milestone, a list of non-blocking decisions, or an offer to continue in place of authorized work you can still do. Correct earlier slips explicitly only when they change conclusions or decisions.",
+  },
+  "claude-opus-5": {
+    work: "Read widely while context is thin, then make one reasonable plan and act. Revisit it only when evidence changes a decision. Do not re-litigate choices already made; when a choice is still open, give a recommendation.",
+    style: "Keep replies focused and concise. Put the words into the main answer, keep caveats short, and use lists or headers only when they help. Fix slips without announcing them unless they would change the reader's code, conclusions, or decisions.",
+  },
+  "claude-sonnet-5-5": {
+    work: "Proceed on reversible in-scope steps. Do not stop after one part of a multipart request just to ask whether to continue; ask only when a real decision or permission blocks the remaining work.",
+    style: "Use focused prose, short caveats, and lists or headers only when the material benefits from them. State what happened or what you found in complete sentences. Match written documents to the task rather than adding filler sections, summaries, or boilerplate.",
+  },
+  "claude-haiku-5-5": ({ selectedTools }) => ({
+    compact: true,
+    work: selectedTools.includes("web_search")
+      ? "Use the environment date and `web_search` to verify time-sensitive or 'latest' claims. Skip search for fixed facts."
+      : undefined,
+    style: "Keep caveats short. Prefer prose unless structure helps; omit filler and recaps. Call out earlier errors only if they change the user's code, conclusions, or decisions.",
+  }),
+  "claude-opus-4-8": { tuningSection: opusTuning(" After a user turn, reason over what changed rather than over the whole conversation.") },
+  "claude-opus-4-7": { tuningSection: opusTuning() },
+  "claude-opus-4-6": {},
+  "claude-opus-4-5": {
+    tuningSection: "Break complex tasks into ordered steps with clear dependencies before executing. When a request covers a set of items, apply it to every item rather than only the first, and state the scope you applied.",
+  },
+};
+
+export const claudeBuilders = Object.entries(profiles).map(([name, profile]) => [
+  name,
+  options => buildClaudeSystemPrompt({ ...options, ...(typeof profile === "function" ? profile(options) : profile) }),
+]);

@@ -14,7 +14,7 @@ bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
 omp -e ./omp-superkit
 ```
 
-대화형 TUI에서 `/super <작업>` 또는 `super <작업>`을 입력하면 SUPER가 활성화됩니다. 자동 이어가기가 멈춰 있지 않고 유지할 기존 목표가 없으면 OMP 네이티브 목표도 시작합니다. 일시정지·예산 제한 상태를 포함해 기존 목표는 유지합니다. RPC 클라이언트는 네이티브 목표를 별도로 생성해야 합니다.
+대화형 TUI에서 `/super <작업>` 또는 `super <작업>`을 입력하면 SUPER가 활성화됩니다. `--super-disabled`가 없으면 이 대화형 호출을 OMP의 네이티브 `/goal`로 라우팅하며, 자동 이어가기가 멈춰 있지 않고 유지할 기존 목표가 없으면 네이티브 목표도 시작합니다. 일시정지·예산 제한 상태를 포함해 기존 목표는 유지합니다. RPC 클라이언트는 네이티브 목표를 별도로 생성해야 합니다.
 
 슬래시 명령은 입력 맨 앞에 놓습니다. `Explain /super` 같은 언급만으로는 활성화되지 않습니다. 기본 SUPER 명령은 전문 워크플로를 자동으로 선택하지 않으며, 전문 명령은 기본 네이티브 목표를 따로 시작하지 않습니다. 설치된 확장을 변경한 뒤에는 OMP를 재시작합니다.
 
@@ -27,7 +27,7 @@ omp -e ./omp-superkit
 - `/superstack 문샷: 기존 기능과 작업 부하를 유지하면서 콜드 스타트를 40초에서 4초로 줄여.`는 [높은 목표를 실제로 추진](skills/moonshot/SKILL.md)합니다. 결과에 따라 방법을 바꾸고, 목표를 입증하거나 실제 한계에 도달하면 멈춥니다.
 - 여러 작업을 한 번에 맡기려면 Superstack 모드에서 `설정 화면에 옵션을 추가하고 좁은 화면에서도 확인해.`라고 해 보세요. 스킬 이름을 지정하지 않아도 구현과 화면 검증에 필요한 절차를 각각 선택합니다.
 
-`/skill:moonshot <작업>`으로 Superstack 없이 Moonshot Engineering을 실행할 수 있습니다. 자릿수가 달라지는 성능 개선, 동작을 보존하는 대규모 코드 축소, 버그 이력의 속성 테스트 전환, 숨은 불변조건의 증명·반증 중 하나를 명시적으로 요청하면 메인 에이전트가 자동으로 선택할 수도 있습니다. 계획이나 감사 요청이 구현을 허용하지는 않습니다. 어느 경로도 네이티브 목표를 만들지 않으며, `--omo-ulw-workflows-disabled`는 자동 선택만 끕니다.
+`/skill:moonshot <작업>`으로 Superstack 없이 Moonshot Engineering을 실행할 수 있습니다. 자릿수가 달라지는 성능 개선, 동작을 보존하는 대규모 코드 축소, 버그 이력의 속성 테스트 전환, 숨은 불변조건의 증명·반증 중 하나를 명시적으로 요청하면 메인 에이전트가 자동으로 선택할 수도 있습니다. 계획이나 감사 요청이 구현을 허용하지는 않습니다. 어느 경로도 네이티브 목표를 만들지 않으며, `--super-workflows-disabled`는 자동 선택만 끕니다.
 
 `/superstack`만 입력하면 작업을 시작하지 않고 모드만 켭니다. `/superstack <작업>`, 맨 앞의 `superstack <작업>`, OMP의 `/skill:superstack <작업>`으로 모드를 켜면서 작업을 요청할 수 있습니다. 모드는 현재 세션 브랜치의 후속 요청에 계속 적용되며, 대화가 압축되거나 해당 브랜치를 다시 열어도 유지됩니다. 새 세션이나 하위 작업자에게는 물려주지 않습니다. 끄려면 `off`만 인자로 전달하는 `/superstack off`를 사용하세요. SUPER를 끄거나 기존 목표의 일시정지 상태를 변경하지 않습니다.
 
@@ -55,11 +55,11 @@ omp -e ./omp-superkit
 | `/super-graph` | 영속 의존성 그래프 실행 | `workflowz` |
 | `/super-research` | 출처와 반론을 포함한 조사 | `workflowz` |
 
-표의 명령은 앞의 `/` 없이도 사용할 수 있습니다. 스킬 ID는 표의 명령 이름과 같습니다. 제거된 ULW 명령과 스킬 별칭 대신 SUPER 이름을 사용하세요. CLI 플래그와 저장된 세션·목표·워크플로 데이터는 옮길 필요가 없습니다.
+표의 명령은 앞의 `/` 없이도 사용할 수 있습니다. 스킬 ID는 표의 명령 이름과 같습니다. `--super-disabled`는 SUPER 활성화와 `/super`에서 네이티브 목표로 가는 자동 라우팅을 끕니다. OMP 자체의 `/goal` 제어는 끄지 않습니다. `--super-workflows-disabled`는 워크플로 자동 라우팅을 끕니다. `--super-continuation-disabled`는 확장이 소유한 자동 이어가기, 즉 진전 없이 멈춘 네이티브 목표의 복구 턴, 백그라운드 대기 중 보호된 복구, 작업 상태에서의 디스크 이어가기를 모두 끕니다. OMP 네이티브 목표 모드와 그 독립적인 이어가기는 바꾸지 않습니다. Superkit은 현재 SUPER 형식과 경로의 상태만 복원합니다. 이전 기록을 자동으로 옮기지 않으며, 이전 형식에만 기록된 중지 상태는 복원하지 않습니다.
 
-`/stop-continuation`은 계획이나 증거를 삭제하지 않고 현재 세션의 SUPER 자동 이어가기를 멈춥니다. `/resume-continuation`은 이어갈 수 있는 작업을 다시 허용합니다. 실행 중인 작업자를 취소하지는 않습니다. TUI에서는 이 세션의 기본 SUPER 호출이 만든 네이티브 목표도 일시정지하고, 그때 멈춘 목표만 재개할 수 있습니다. OMP가 사용 중이라 목표를 멈추지 못했다는 안내가 나오면 자동 이어가기만 멈춘 상태입니다. 목표까지 멈추려면 현재 턴이 끝난 뒤 `/stop-continuation`을 다시 실행하세요. 다른 목표에는 손대지 않습니다. RPC 클라이언트는 네이티브 목표를 별도의 goal API로 제어합니다.
+`/stop-continuation`은 계획이나 증거를 삭제하지 않고 현재 세션의 SUPER 자동 이어가기를 멈춥니다. `/resume-continuation`은 이어갈 수 있는 작업을 다시 허용하고 이 브랜치의 디스크 상태를 명시적으로 승인합니다. 그 밖의 자동 디스크 이어가기는 해당 상태를 소유한 워크플로(`/super-run`, `/super-loop`, `/super-research`)를 현재 세션에서 명시적으로 호출하거나 `/resume-continuation`을 실행해야만 동작합니다. 저장된 세션을 다시 열거나 활성 파일만 발견한 것으로는 충분하지 않습니다. SUPER Run은 기존의 정규 `doc/super-run/ledger.jsonl`도 있어야 하며, 각 행은 접두사가 없는 현재 OMP 세션 ID와 해당 작업의 정확한 `active_plan`에 연결되어야 합니다. 다른 원장 경로는 사용하지 않습니다. 실행 중인 작업자를 취소하지는 않습니다. TUI에서는 이 세션의 기본 SUPER 호출이 만든 네이티브 목표도 일시정지하고, 그때 멈춘 목표만 재개할 수 있습니다. OMP가 사용 중이라 목표를 멈추지 못했다는 안내가 나오면 자동 이어가기만 멈춘 상태입니다. 목표까지 멈추려면 현재 턴이 끝난 뒤 `/stop-continuation`을 다시 실행하세요. 다른 목표에는 손대지 않습니다. RPC 클라이언트는 네이티브 목표를 별도의 goal API로 제어합니다.
 
-TUI에서 SUPER 목표의 턴이 미완료 TODO를 남기고 끝났는데 OMP가 백그라운드 작업을 기다리는 경우, SUPER는 그 작업과 독립적인 일을 처리하도록 목표당 한 번 이어갈 수 있습니다. OMP의 요청 단위 승인 API와 `goal.continuationModes`의 `interactive`가 필요하며, `/stop-continuation`과 `--omo-ulw-continuation-disabled`도 따릅니다. 이 API가 없는 OMP에서는 보호되지 않은 턴을 열지 않고 OMP의 작업 결과 전달을 기다립니다. 어느 쪽도 백그라운드 작업을 다시 실행하지 않습니다.
+TUI에서 SUPER 목표의 턴이 미완료 TODO를 남기고 끝났는데 OMP가 백그라운드 작업을 기다리는 경우, SUPER는 그 작업과 독립적인 일을 처리하도록 목표당 한 번 이어갈 수 있습니다. OMP의 요청 단위 승인 API와 `goal.continuationModes`의 `interactive`가 필요하며, `/stop-continuation`과 `--super-continuation-disabled`도 따릅니다. 이 API가 없는 OMP에서는 보호되지 않은 턴을 열지 않고 OMP의 작업 결과 전달을 기다립니다. 어느 쪽도 백그라운드 작업을 다시 실행하지 않습니다.
 
 기본 키워드가 있는 명령은 이미 지정한 키워드가 없을 때 이를 추가하며, OMP의 키워드 설정과 도구 조건을 따릅니다. RPC에서는 `prompt`와 적절한 `streamingBehavior`를 사용합니다. 별도 `steer`·`follow_up` 요청은 키워드 처리를 건너뜁니다. `/skill:`로 직접 호출할 때는 설치된 스킬 ID를 사용합니다. 키워드를 사용하는 워크플로는 직접 호출이나 초기 CLI 텍스트가 입력 훅을 거치지 않을 때 키워드를 명시해야 합니다.
 
@@ -80,7 +80,7 @@ TUI에서 SUPER 목표의 턴이 미완료 TODO를 남기고 끝났는데 OMP가
 
 Superkit을 로드하면 세션의 네이티브 편집 형식을 강제합니다. 모델 선택자에 대소문자 구분 없이 `gpt`가 들어가면 `apply_patch`, 그 외에는 `replace`를 씁니다. 기존 편집 형식 설정보다 우선하지만 설정 파일을 수정하지 않습니다. OMP의 `edit.mode: none`, 도구 제한, 승인은 그대로 적용됩니다.
 
-표시명이나 모델 ID·논리 ID의 모델 이름 부분에 `gemini`가 들어가면 대소문자와 관계없이 공통 [`gemini-4-argon` 프리셋](prompts/models/gemini.js)을 사용합니다. 공급자나 게이트웨이 이름만으로는 적용하지 않습니다. Senpi의 Argon 프롬프트와 OMO의 Gemini 워크플로 지침을 슈퍼킷에 맞게 반영하며, 실제 요청 모델은 바꾸지 않습니다.
+표시명이나 모델 ID·논리 ID의 모델 이름 부분에 `gemini`가 들어가면 대소문자와 관계없이 공통 [`gemini-4-argon` 프리셋](prompts/models/gemini.js)을 사용합니다. 공급자나 게이트웨이 이름만으로는 적용하지 않습니다. Senpi의 Argon 프롬프트와 Oh My OpenAgent의 Gemini 워크플로 지침을 슈퍼킷에 맞게 반영하며, 실제 요청 모델은 바꾸지 않습니다.
 
 Eval이 있는 요청에서는 같은 도구가 직접 노출돼 있어도, 단건을 포함한 일반 브리지 호출에 Eval을 우선하도록 안내합니다. Eval이 없으면 기존 호출 경로를 유지합니다. Google 형식에서는 요청에 실제로 노출된 도구를 기준으로 안내합니다. ACP 기반 Antigravity CLI는 도구 전송을 직접 관리하므로, 도구 선언을 수정하는 대신 세션 프롬프트에 조건부 Eval 지침을 넣습니다. 슈퍼킷은 도구를 숨기거나 스키마를 복제하거나 권한을 부여하지 않습니다.
 
@@ -105,7 +105,7 @@ bun upstream/materialize-frontend-refs.mjs
 
 GitHub 소스 압축 파일에는 서브모듈과 생성 참조가 없습니다. Git 없이 배포할 때는 생성이 완료된 `skills/` 트리 전체를 복사합니다. 초기화와 upstream 갱신에는 네트워크가 필요하며, 참조 생성은 로컬에서 수행합니다.
 
-[GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](src/request/presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. OMO·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
+[GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](src/request/presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. Oh My OpenAgent·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
 
 ```bash
 bun run check
@@ -117,7 +117,7 @@ bun run test:host
 요청 단위 승인도 검증하려면 별도의 OMP `v19.4.5` 체크아웃(`0c829830874b67f7e2a7759126e42890ca4d44c3`)에 [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch)를 적용하세요. 그곳에서 `bun install --frozen-lockfile`을 실행하고 같은 버전의 네이티브 애드온을 사용하세요(`bun run build:native`로 소스 빌드 가능). `bun /절대/경로/omp/packages/coding-agent/src/cli.ts "$@"`를 호출하는 실행 스크립트를 지정하면 설치된 OMP를 바꾸지 않아도 됩니다. 승인은 TUI 컨텍스트와 OMP의 모델 호출 전 훅 뒤에서 검사하며, 이후에 실행되는 공급자별 요청 훅까지 취소하는 기능은 아닙니다.
 
 ```bash
-OMO_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
+SUPERKIT_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
 ```
 
 ## 출처

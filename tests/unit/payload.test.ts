@@ -387,11 +387,8 @@ const realisticShapes: { api: string; payload: unknown; expected: unknown }[] = 
 ];
 
 describe("rewritePresetPayload", () => {
-	test("legacy OMO markers refresh only in system fields and mismatched tags stay untouched", () => {
-		const previous = "<omo-model-preset>old profile</omo-model-preset>";
-		const payload = { instructions: previous, input: [{ role: "user", content: previous }] };
-		expect(rewritePresetPayload(payload, "openai-responses", newPreset)).toEqual({ ...payload, instructions: newPreset });
-		const malformed = { instructions: "<omo-model-preset>old profile</omp-model-preset>" };
+	test("mismatched preset tags stay untouched", () => {
+		const malformed = { instructions: "<omp-model-preset>old profile</omp-system-preset>" };
 		expect(rewritePresetPayload(malformed, "openai-responses", newPreset)).toBe(malformed);
 	});
 

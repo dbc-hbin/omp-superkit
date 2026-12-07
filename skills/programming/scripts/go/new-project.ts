@@ -18,8 +18,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseArgs } from "node:util";
 import { assertNever, runTool } from "../shared/run-tool.ts";
+import { runProject, scaffoldArgs, ScaffoldError } from "../shared/scaffold-cli.ts";
 
 const USAGE = `Usage: bun run new-project.ts <name> [--path <dir>] [--module <path>] [--purpose <text>]
 
@@ -67,54 +67,15 @@ type ProjectOptions = {
   readonly purpose: string;
 };
 
-type Cli =
-  | { readonly kind: "run"; readonly options: ProjectOptions }
-  | { readonly kind: "help" }
-  | { readonly kind: "usage"; readonly problem: string };
-
-class ScaffoldError extends Error {
-  constructor(
-    readonly kind: "exists" | "template",
-    message: string,
-  ) {
-    super(message);
-    this.name = "ScaffoldError";
-  }
-}
-
-function parseCli(): Cli {
-  try {
-    const { values, positionals } = parseArgs({
-      args: Bun.argv.slice(2),
-      options: {
-        path: { type: "string", default: "." },
-        module: { type: "string", default: "" },
-        purpose: { type: "string", default: "HTTP" },
-        help: { type: "boolean", short: "h", default: false },
-      },
-      allowPositionals: true,
-      strict: true,
-    });
-    if (values.help) return { kind: "help" };
-    const [name, ...extra] = positionals;
-    if (name === undefined || extra.length > 0) return { kind: "usage", problem: "expected exactly one project name" };
-    const options = { name, path: values.path, module: values.module || name, purpose: values.purpose };
-    return { kind: "run", options };
-  } catch (error) {
-    if (error instanceof TypeError) return { kind: "usage", problem: error.message };
-    throw error;
-  }
-}
-
 function substitute(template: string, file: string, values: ReadonlyMap<string, string>): string {
   return template.replace(
     PLACEHOLDER,
     (match: string, escaped: string | undefined, named: string | undefined, braced: string | undefined) => {
       if (escaped !== undefined) return "$";
       const key = named ?? braced;
-      if (key === undefined) throw new ScaffoldError("template", `${file}: invalid placeholder near "${match}"`);
+      if (key === undefined) throw new ScaffoldError(`${file}: invalid placeholder near "${match}"`);
       const value = values.get(key);
-      if (value === undefined) throw new ScaffoldError("template", `${file}: unknown placeholder $${key}`);
+      if (value === undefined) throw new ScaffoldError(`${file}: unknown placeholder $${key}`);
       return value;
     },
   );
@@ -156,7 +117,7 @@ function writeFiles(projectDir: string, { name, module, purpose }: ProjectOption
 
 function scaffold(options: ProjectOptions): void {
   const projectDir = join(options.path, options.name);
-  if (existsSync(projectDir)) throw new ScaffoldError("exists", `✗ ${projectDir} already exists`);
+  if (existsSync(projectDir)) throw new ScaffoldError(`✗ ${projectDir} already exists`);
 
   mkdirSync(projectDir, { recursive: true });
   for (const dir of LAYOUT) mkdirSync(join(projectDir, dir), { recursive: true });
@@ -168,30 +129,9 @@ function scaffold(options: ProjectOptions): void {
   console.error("  task        # fmt + lint + test");
 }
 
-function main(): number {
-  const cli = parseCli();
-  switch (cli.kind) {
-    case "help":
-      console.log(USAGE);
-      return 0;
-    case "usage":
-      console.error(`Error: ${cli.problem}\n\n${USAGE}`);
-      return 2;
-    case "run":
-      break;
-    default:
-      return assertNever(cli);
-  }
-  try {
-    scaffold(cli.options);
-    return 0;
-  } catch (error) {
-    if (error instanceof ScaffoldError) {
-      console.error(error.message);
-      return 1;
-    }
-    throw error;
-  }
-}
-
-process.exit(main());
+const { name, values } = scaffoldArgs(USAGE, "project", {
+  path: { type: "string", default: "." },
+  module: { type: "string", default: "" },
+  purpose: { type: "string", default: "HTTP" },
+});
+runProject(() => scaffold({ ...values, name, module: values.module || name }), "");

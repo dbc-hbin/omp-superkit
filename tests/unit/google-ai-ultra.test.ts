@@ -330,34 +330,32 @@ test("a payload hook returning null sends the four bytes null, as pi does", asyn
   expect(bodies).toEqual(["null"]);
 });
 
-test("fragmented signatures replay as AB and the start summary is dropped, as in pi", async () => {
-  const sse = [
-    'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"thought","signature":"A","summary":[{"type":"text","text":"why"}]}}\n\n',
-    'event: step.delta\ndata: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"B"}}\n\n',
-    'event: step.stop\ndata: {"event_type":"step.stop","index":0}\n\n',
-    'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":3}}}\n\n',
-  ].join("");
-  const fetchImpl = (async () =>
-    new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) as never;
+async function replayThoughtDeltas(frames: readonly string[]) {
+  const completed = 'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":3}}}\n\n';
   const stream = streamPiInteractions(
     model,
     { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
-    { apiKey: "token", fetch: fetchImpl } as never,
+    { apiKey: "token", fetch: async () => new Response(frames.join("") + completed, { headers: { "content-type": "text/event-stream" } }) },
   );
-  const events = [];
-  for await (const event of stream) events.push(event);
-  const done = events.find(event => event.type === "done");
-  expect(done?.type).toBe("done");
-  if (done?.type === "done") {
-    // pi starts a thought empty and ignores the start's summary text.
-    expect(done.message.content[0]).toMatchObject({ type: "thinking", thinking: "", thinkingSignature: "AB" });
-    const next = buildPiInteractionsRequest(model, { messages: [done.message] }, { maxTokens: 100 });
-    expect(next.input).toEqual([{ type: "thought", signature: "AB" }]);
-  }
+  const done = (await Array.fromAsync(stream)).find(event => event.type === "done");
+  if (!done) throw new Error("expected a done event");
+  return done.message;
+}
+
+test("fragmented signatures replay as AB and the start summary is dropped, as in pi", async () => {
+  const message = await replayThoughtDeltas([
+    'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"thought","signature":"A","summary":[{"type":"text","text":"why"}]}}\n\n',
+    'event: step.delta\ndata: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"B"}}\n\n',
+    'event: step.stop\ndata: {"event_type":"step.stop","index":0}\n\n',
+  ]);
+  // pi starts a thought empty and ignores the start's summary text.
+  expect(message.content[0]).toMatchObject({ type: "thinking", thinking: "", thinkingSignature: "AB" });
+  const next = buildPiInteractionsRequest(model, { messages: [message] }, { maxTokens: 100 });
+  expect(next.input).toEqual([{ type: "thought", signature: "AB" }]);
 });
 
 test("a function call's signature does not shift the thought it precedes", async () => {
-  const sse = [
+  const message = await replayThoughtDeltas([
     'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"function_call","id":"call_1","name":"read","arguments":{}}}\n\n',
     'event: step.delta\ndata: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"X"}}\n\n',
     'event: step.stop\ndata: {"event_type":"step.stop","index":0}\n\n',
@@ -365,47 +363,23 @@ test("a function call's signature does not shift the thought it precedes", async
     'event: step.delta\ndata: {"event_type":"step.delta","index":1,"delta":{"type":"thought_summary","content":{"type":"text","text":"why"}}}\n\n',
     'event: step.delta\ndata: {"event_type":"step.delta","index":1,"delta":{"type":"thought_signature","signature":"B"}}\n\n',
     'event: step.stop\ndata: {"event_type":"step.stop","index":1}\n\n',
-    'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":3}}}\n\n',
-  ].join("");
-  const fetchImpl = (async () =>
-    new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) as never;
-  const stream = streamPiInteractions(
-    model,
-    { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
-    { apiKey: "token", fetch: fetchImpl } as never,
-  );
-  const events = [];
-  for await (const event of stream) events.push(event);
-  const done = events.find(event => event.type === "done");
-  if (done?.type !== "done") throw new Error("expected a done event");
-  const thinking = done.message.content.find(block => block.type === "thinking");
+  ]);
+  const thinking = message.content.find(block => block.type === "thinking");
   expect(thinking).toMatchObject({ type: "thinking", thinking: "why", thinkingSignature: "AB" });
-  const next = buildPiInteractionsRequest(model, { messages: [done.message] }, { maxTokens: 100 });
+  const next = buildPiInteractionsRequest(model, { messages: [message] }, { maxTokens: 100 });
   expect(next.input.find(step => step.type === "thought" && step.signature === "AB"))
     .toEqual({ type: "thought", signature: "AB", summary: [{ type: "text", text: "why" }] });
 });
 
 test("a signed thought after an unsigned one keeps its own signature", async () => {
-  const sse = [
+  const message = await replayThoughtDeltas([
     'event: step.start\ndata: {"event_type":"step.start","index":0,"step":{"type":"thought","summary":[{"type":"text","text":"first"}]}}\n\n',
     'event: step.stop\ndata: {"event_type":"step.stop","index":0}\n\n',
     'event: step.start\ndata: {"event_type":"step.start","index":1,"step":{"type":"thought","signature":"A","summary":[{"type":"text","text":"second"}]}}\n\n',
     'event: step.delta\ndata: {"event_type":"step.delta","index":1,"delta":{"type":"thought_signature","signature":"B"}}\n\n',
     'event: step.stop\ndata: {"event_type":"step.stop","index":1}\n\n',
-    'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed","usage":{"total_tokens":3}}}\n\n',
-  ].join("");
-  const fetchImpl = (async () =>
-    new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) as never;
-  const stream = streamPiInteractions(
-    model,
-    { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
-    { apiKey: "token", fetch: fetchImpl } as never,
-  );
-  const events = [];
-  for await (const event of stream) events.push(event);
-  const done = events.find(event => event.type === "done");
-  if (done?.type !== "done") throw new Error("expected a done event");
-  const [first, second] = done.message.content;
+  ]);
+  const [first, second] = message.content;
   expect(first?.type).toBe("thinking");
   if (first?.type === "thinking") expect(first.thinkingSignature).toBeUndefined();
   expect(second).toMatchObject({ type: "thinking", thinkingSignature: "AB" });

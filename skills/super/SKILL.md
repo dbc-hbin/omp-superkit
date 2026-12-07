@@ -4,7 +4,7 @@ description: "Explicit SUPER mode activation with OMP-native goal ownership and 
 disable-model-invocation: true
 ---
 
-<ultrawork-mode>
+<super-mode>
 
 # SUPER mode
 
@@ -34,4 +34,4 @@ Read a specialised skill only when that workflow is requested or its specific ar
 
 Load `skill://browser` for page interaction and `skill://browser/references/source-evidence.md` for blocked, incomplete, historical or platform-specific sources. Native GUI work follows `help://eval/computer`. Pass applicable references explicitly to workers rather than assuming they inherit access or evidence requirements.
 
-</ultrawork-mode>
+</super-mode>

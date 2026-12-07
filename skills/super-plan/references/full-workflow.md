@@ -109,7 +109,7 @@ Append task batches within the Todos region without replacing script-produced he
 
 In native plan mode, record the write sets and edge reasons in Approach, and the proof in Verification; do not import scaffold headers or force a separate wave section.
 
-Adapted from [OMO v5.1.79 planning and self-review](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/shared-skills/skills/ulw-plan/references/full-workflow.md) and its [plan template](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/shared-skills/skills/ulw-plan/scripts/plan-templates.mjs).
+Adapted from [Oh My OpenAgent v5.1.79 planning and self-review](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/shared-skills/skills/ulw-plan/references/full-workflow.md) and its [plan template](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/shared-skills/skills/ulw-plan/scripts/plan-templates.mjs).
 
 ## Gap analysis and adversarial PLAN review
 
@@ -140,7 +140,7 @@ Reject duplicate, late, stale and mismatched completions. After compaction, resu
 
 ### Convergence
 
-<!-- ulw-plan-review-convergence-contract -->
+<!-- super-plan-review-convergence-contract -->
 ```json
 {
   "max_rounds": null,

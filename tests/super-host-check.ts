@@ -1,4 +1,4 @@
-// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only | --loop-continuation-only | --chillax-only] (requires installed omp).
+// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only | --loop-continuation-only | --run-continuation-only | --chillax-only] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -140,7 +140,7 @@ const server = Bun.serve({
       writeFileSync(continuationState.path, JSON.stringify(boulder));
     }
     if (continuationState && ["loop", "run"].includes(continuationState.kind) && scenarioRequests === 2) writeFileSync(continuationState.path, continuationState.kind === "loop"
-      ? JSON.stringify({ status: "complete", goals: [{ status: "complete" }] }) : "- [x] 1. Local hook probe\n");
+      ? JSON.stringify({ status: "complete", goals: [{ status: "complete" }] }) : "## Todos\n- [x] 1. Local hook probe\n");
     if (continuationState?.kind === "run" && scenarioRequests === 3) {
       const path = resolve(continuationState.path, "../../boulder.json");
       const boulder: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -248,7 +248,7 @@ const server = Bun.serve({
   },
 });
 const root = mkdtempSync(join(tmpdir(), "omp-super-host-"));
-const packageRoot = resolve(process.env.OMO_SUPER_PROBE_PACKAGE ?? ".");
+const packageRoot = resolve(process.env.SUPERKIT_SUPER_PROBE_PACKAGE ?? ".");
 const providerExtension = resolve("tests/fixtures/super-provider.ts");
 const home = join(root, "home");
 const configDirName = ".omp";
@@ -259,7 +259,7 @@ writeFileSync(config, "goal:\n  enabled: true\n  continuationModes: [interactive
 const hostEnv = {
   PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
   HOME: home, USERPROFILE: home, PI_CONFIG_DIR: configDirName, PI_CODING_AGENT_DIR: agentDir,
-  OMO_SUPER_PROBE_BASE_URL: `http://127.0.0.1:${server.port}/v1`,
+  SUPERKIT_SUPER_PROBE_BASE_URL: `http://127.0.0.1:${server.port}/v1`,
 };
 type ToolReceipt = {
   readonly toolName: string;
@@ -305,20 +305,20 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
   const offset = requests.length;
   continuationState = undefined;
   scenarioRequests = 0;
-  servingModel = provider ? "deepseek-v4-flash-omo-local-probe" : model;
+  servingModel = provider ? "deepseek-v4-flash-superkit-local-probe" : model;
   const cwd = saved?.cwd ?? mkdtempSync(join(root, "workspace-"));
   // An empty --tools allowlist keeps the extensions loaded; --no-tools forbids them.
   const toolSelection = tools?.join(",") ?? (loadSkills === true ? "read" : "");
   const child = Bun.spawn([
     // rpc-ui binds native tool dialogs. A headless run could hide an unintended ask.
     "omp", "--mode", forbidDialogs ? "rpc-ui" : "rpc", ...(forbidDialogs || prompts.some(prompt => typeof prompt !== "string") ? [] : ["--no-ui"]), "--no-extensions", "-e", extensionPath,
-    "-e", providerExtension, "--model", `${provider ?? "omo-super-probe"}/${servingModel}`,
+    "-e", providerExtension, "--model", `${provider ?? "omp-super-probe"}/${servingModel}`,
     "--cwd", cwd, "--config", saved?.configPath ?? config, "--no-prewalk",
     "--tools", toolSelection, ...(!tools && loadSkills === false ? ["--no-skills"] : []),
     "--no-rules", "--no-title", "--no-lsp",
     ...(saved ? saved.sessionPath ? ["--session", saved.sessionPath] : [] : ["--no-session"]), ...flags,
   ], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
-    ...hostEnv, OMO_SUPER_PROBE_CONTINUATION: continuation ?? "", OMO_SUPER_PROBE_PROVIDER: provider ?? "", OMO_SUPER_PROBE_MODEL: model,
+    ...hostEnv, SUPERKIT_SUPER_PROBE_CONTINUATION: continuation ?? "", SUPERKIT_SUPER_PROBE_PROVIDER: provider ?? "", SUPERKIT_SUPER_PROBE_MODEL: model,
   } });
   const stderr = new Response(child.stderr).text();
   let signal = Promise.withResolvers<void>();
@@ -333,7 +333,7 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
   let failure: unknown;
   const abort = AbortSignal.timeout(60000);
   abort.addEventListener("abort", () => {
-    failure = new Error(`OMP host deadline: provider=${provider ?? "omo-super-probe"}, mode=${continuation ?? "ordinary"}, event=${expected}, requests=${scenarioRequests}/${expectedRequests ?? "unchecked"}; prompts=${JSON.stringify(prompts)}`);
+    failure = new Error(`OMP host deadline: provider=${provider ?? "omp-super-probe"}, mode=${continuation ?? "ordinary"}, event=${expected}, requests=${scenarioRequests}/${expectedRequests ?? "unchecked"}; prompts=${JSON.stringify(prompts)}`);
     signal.reject(failure);
   }, { once: true });
   const output = (async () => {
@@ -587,7 +587,7 @@ function localTurn(message: string): ControlProbe {
 
 async function checkStackTransport(): Promise<void> {
   const flags = ["--offline", "--skills", "superstack"];
-  const options = { flags: [...flags, "--omo-ultrawork-disabled"], loadSkills: "without-reader", model: "gemini-4-argon" } as const;
+  const options = { flags: [...flags, "--super-disabled"], loadSkills: "without-reader", model: "gemini-4-argon" } as const;
   const nativeArgs = "SUPERSTACK-NATIVE-ARGUMENT";
   const nativeStackHeader = '[IMPORTANT: User invoked the "superstack" skill; follow its instructions. Full skill below.]';
   const nativeBody = (body: unknown) => {
@@ -619,7 +619,7 @@ async function checkStackTransport(): Promise<void> {
     localTurn("/superstack"),
     stackTurn("SUPERSTACK-REGISTERED-FOLLOWUP", true, body => {
       assert.deepEqual(offeredTools(body), tools, "mode activation must not grant tools");
-      assert(!textByRole(body).join("\n").includes("<omp-ulw-policy>"), "stack must not arm SUPER");
+      assert(!textByRole(body).join("\n").includes("<omp-super-policy>"), "stack must not arm SUPER");
     }),
     localTurn("/superstack off"),
     stackTurn("SUPERSTACK-OFF-FOLLOWUP", false),
@@ -665,7 +665,7 @@ async function checkStackTransport(): Promise<void> {
     stackTurn("superstack SUPERSTACK-DISABLED-BARE", false),
     stackTurn(`/skill:superstack ${nativeArgs}`, false, nativeBody),
     stackTurn("SUPERSTACK-DISABLED-FOLLOWUP", false),
-  ], { flags: [...flags, "--omo-ulw-workflows-disabled"], loadSkills: "without-reader" });
+  ], { flags: [...flags, "--super-workflows-disabled"], loadSkills: "without-reader" });
 
   const alias = join(root, "superkit-link");
   symlinkSync(packageRoot, alias, "dir");
@@ -821,7 +821,7 @@ async function checkSavedStack(): Promise<void> {
     { type: "rpc", command: () => ({ type: "navigate_tree", entryId: whileOn }) },
     stackTurn("SUPERSTACK-SAVED-ON-BUT-DISABLED", false),
     { type: "goal", op: "get", status: "paused", inspect: sameGoal },
-  ], { saved, flags: [...flags, "--omo-ulw-workflows-disabled"], loadSkills: true });
+  ], { saved, flags: [...flags, "--super-workflows-disabled"], loadSkills: true });
 }
 
 async function checkStackChild(): Promise<void> {
@@ -831,7 +831,7 @@ async function checkStackChild(): Promise<void> {
     "task:", "  batch: true", "  isolation:", "    enabled: false", "  completionProbe: false",
     "  speculativeLaunch: false", "  prewalk: false", "  enableLsp: false", "  maxRecursionDepth: 1",
     "  agentPrewalk: {}", "  agentAdvisor: {}", "  agentModelOverrides:",
-    `    scout: omo-super-probe/${defaultProbeModel}`, `    moonshot-task: omo-super-probe/${defaultProbeModel}`,
+    `    scout: omp-super-probe/${defaultProbeModel}`, `    moonshot-task: omp-super-probe/${defaultProbeModel}`,
     "compaction:", "  enabled: false", "memory:", "  backend: off", "",
   ].join("\n"));
   for (const message of [childTrigger, moonshotWorkerTrigger]) {
@@ -961,6 +961,30 @@ async function checkSuperstackSkillGate(): Promise<void> {
   await runRpc([read("SUFFIX", 29, false, 2)], {
     flags: ["--offline"], loadSkills: true, saved: { cwd: packageRoot, configPath: config },
   });
+
+  const saved = { cwd, configPath: config };
+  const flags = ["--offline", "--session-dir", cwd];
+  let sessionPath = "";
+  await runRpc([
+    localTurn("/superstack"),
+    stackTurn("/refactor Inspect the fixture without changing it.", false, body => {
+      assert(textByRole(body).join("\n").includes("Follow the full procedure below"), "a readerless turn must deliver the full skill");
+    }),
+    localTurn("/superstack off"),
+    { type: "rpc", command: () => ({ type: "get_state" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "sessionFile" in data && typeof data.sessionFile === "string");
+      assert(!relative(cwd, data.sessionFile).startsWith(".."));
+      sessionPath = data.sessionFile;
+    } },
+  ], { flags, saved, loadSkills: "without-reader" });
+  const journal = readFileSync(sessionPath, "utf8");
+  assert(journal.includes('"customType":"omp-super:directive"') && journal.includes("<omp-refactor-pointer>"));
+  writeFileSync(sessionPath, journal.replaceAll('"customType":"omp-super:directive"', '"customType":"historical-extension-instruction"'));
+  await runRpc([stackTurn("Answer this unrelated question without tools.", false, body => {
+    const delivered = textByRole(body).join("\n");
+    assert(!delivered.includes("<omp-refactor-pointer>") && !delivered.includes("Follow the full procedure below"),
+      "a closed skill's historical directive must not reach the provider");
+  })], { flags, saved: { ...saved, sessionPath }, loadSkills: "without-reader" });
 }
 
 async function checkSuperstack(): Promise<void> {
@@ -1138,7 +1162,7 @@ async function checkMoonshot(): Promise<void> {
       assert(textByRole(body, "user").some(text => text.includes(shipped)), "disabling auto-selection must not disable explicit invocation");
     }),
     { type: "goal", op: "get", status: null },
-  ], { flags: [...flags, "--omo-ulw-workflows-disabled"], loadSkills: "without-reader" });
+  ], { flags: [...flags, "--super-workflows-disabled"], loadSkills: "without-reader" });
 }
 
 async function checkDecisionSkills(): Promise<void> {
@@ -1237,7 +1261,7 @@ async function checkStandaloneWorkflows(): Promise<void> {
       const delivered = textByRole(body).join("\n");
       assert(!delivered.includes(`<omp-${name}-pointer>`), `native ${name} delivery must not add a second skill pointer`);
       assert(!delivered.includes("<omp-super-plan-pointer>"), "literal prompt arguments may not route another workflow");
-      assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-ulw-policy>"));
+      assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-super-policy>"));
     }));
   for (const name of ["unslop", "refactor"] as const) {
     const file = join(packageRoot, "skills", name, "SKILL.md");
@@ -1273,11 +1297,11 @@ async function checkStandaloneWorkflows(): Promise<void> {
         assert.equal(delivered.split(`<omp-${name}-pointer>`).length - 1, 1, "the slash command must point to the skill once");
         assert(delivered.includes(join(packageRoot, "skills", name, "SKILL.md")));
         assert(textByRole(body, "user").some(text => text.includes(tasks[name])), "the slash command preserves the task");
-        assert(!delivered.includes("<omp-super-plan-pointer>") && !delivered.includes("<omp-ulw-policy>"));
+        assert(!delivered.includes("<omp-super-plan-pointer>") && !delivered.includes("<omp-super-policy>"));
         assert.deepEqual(offeredTools(body), ordinaryTools, "the slash command does not grant tools");
       })),
     stackTurn("Continue with an unrelated explanation.", true, body => {
-      assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-ulw-policy>"), "a rewrite must not arm later turns");
+      assert(!textByRole(body, "system", "developer").join("\n").includes("<omp-super-policy>"), "a rewrite must not arm later turns");
     }),
   ], { flags: ["--offline", "--skills", Object.keys(tasks).join(",")], loadSkills: "without-reader" });
 }
@@ -1373,22 +1397,22 @@ async function checkExistingSuper(): Promise<void> {
   const rejectionOffset = requests.length;
   const rejected = Bun.spawn([
     "omp", "--mode", "json", "--no-tools", "--no-extensions", "-e", packageRoot, "-e", providerExtension,
-    "--model", "omo-super-probe/gpt-6.1-sol", "--cwd", root, "--no-session", "Must not start a model turn",
+    "--model", "omp-super-probe/gpt-6.1-sol", "--cwd", root, "--no-session", "Must not start a model turn",
   ], { cwd: root, env: hostEnv, stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: 10000 });
   const [rejectedExit, rejectedError] = await Promise.all([rejected.exited, new Response(rejected.stderr).text()]);
   assert.equal(rejectedExit, 2, rejectedError);
   assert.match(rejectedError, /--no-tools cannot be combined with --extension, -e/);
   assert.equal(requests.length, rejectionOffset, "the CLI must reject explicit extensions before a model turn");
 
-  const directive = readFileSync(new URL("../skills/super/SKILL.md", import.meta.url), "utf8").split("<ultrawork-mode>")[1].split("</ultrawork-mode>")[0];
+  const directive = readFileSync(new URL("../skills/super/SKILL.md", import.meta.url), "utf8").split("<super-mode>")[1].split("</super-mode>")[0];
   for (const model of ["gpt-6-astra", "gpt-6-astra-fast", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna-fast", "claude-haiku-5.5", "gemini-4-argon"]) {
     const [prompt] = await run(["/super validate the shared directive"], [], undefined, undefined, model);
-    assert(prompt.includes(`<ultrawork-mode>${directive}</ultrawork-mode>`));
+    assert(prompt.includes(`<super-mode>${directive}</super-mode>`));
   }
   for (const model of ["claude-haiku-5.5", "claude-fable-5.2", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "swe-2-1"]) {
     const [prompt] = await run(["verify the selected model profile"], [], undefined, undefined, model);
     const request = requests.at(-1);
-    const profile = renderPreset({ provider: "omo-super-probe", id: model, name: model }, { surface: "app", toolNames: offeredTools(request) });
+    const profile = renderPreset({ provider: "omp-super-probe", id: model, name: model }, { surface: "app", toolNames: offeredTools(request) });
     assert(profile);
     if (model === "swe-2-1") assert.equal(profile.name, "kimi-k3");
     assert(prompt.includes(`<omp-model-preset>\n${profile.prompt}\n</omp-model-preset>`), `actual provider request must contain the shipped ${model} profile`);
@@ -1440,7 +1464,7 @@ async function checkExistingSuper(): Promise<void> {
     const body = JSON.stringify(requests.at(-1));
     assert(body.includes(`<omp-${name}-pointer>`), `real command must resolve its skill pointer: ${name}`);
     assert(body.includes(join(packageRoot, "skills", name, "SKILL.md")));
-    assert(!prompt.includes("<omp-ulw-policy>"));
+    assert(!prompt.includes("<omp-super-policy>"));
   }
   {
     const name = "review-work";
@@ -1452,7 +1476,7 @@ async function checkExistingSuper(): Promise<void> {
       assert.equal(prompts.length, 2);
       assert.equal(messageTypes.slice(messageOffset).filter(type => type === "skill-prompt").length, 1,
         `${name} must use native skill dispatch`);
-      for (const prompt of prompts) assert.equal(prompt.includes("<omp-ulw-policy>"), args !== "", `native skill body must not activate SUPER: ${name}`);
+      for (const prompt of prompts) assert.equal(prompt.includes("<omp-super-policy>"), args !== "", `native skill body must not activate SUPER: ${name}`);
       assert.equal(JSON.stringify(requests[offset]).includes("<omp-super-plan-pointer>"), args.startsWith("super-plan"), `only explicit arguments select planning: ${name}`);
       assert(!JSON.stringify(requests[offset]).includes(`<omp-${name}-pointer>`), "already-expanded native skill must not receive a duplicate pointer");
     }
@@ -1489,14 +1513,14 @@ async function checkExistingSuper(): Promise<void> {
     assert.equal(user.split(directoryMarker).length - 1, 1, `${skill} must resolve its shipped directory once`);
     assert(user.includes(`User: ${nativeArgs}`), `${skill} must preserve its original arguments`);
     assert(!textByRole(request).join("\n").includes(`<omp-${skill}-pointer>`), `native skill must not receive a duplicate pointer: ${skill}`);
-    assert(prompts.every(prompt => !prompt.includes("<omp-ulw-policy>")), `${skill} must not arm SUPER by itself`);
+    assert(prompts.every(prompt => !prompt.includes("<omp-super-policy>")), `${skill} must not arm SUPER by itself`);
   }
 
   const armed = await run(["/super verify this local probe", "continue"]);
   assert.equal(armed.length, 2);
   for (const prompt of armed) {
-    assert(prompt.includes(`<ultrawork-mode>${directive}</ultrawork-mode>`), "actual provider request must contain the shared shipped directive");
-    assert.equal(prompt.split("<omp-ulw-policy>").length - 1, 1, "policy must not duplicate on follow-up");
+    assert(prompt.includes(`<super-mode>${directive}</super-mode>`), "actual provider request must contain the shared shipped directive");
+    assert.equal(prompt.split("<omp-super-policy>").length - 1, 1, "policy must not duplicate on follow-up");
     assert.equal(prompt.split("<omp-model-preset>").length - 1, 1, "model preset must coexist with SUPER");
   }
   for (const text of [
@@ -1506,22 +1530,22 @@ async function checkExistingSuper(): Promise<void> {
     "> super-plan the old task", "[REPORT] worker mentioned super-loop", "see https://example.com/search?q=super",
   ]) {
     const [prompt] = await run([text]);
-    assert(!prompt.includes("<omp-ulw-policy>"), `reference must not arm: ${text}`);
+    assert(!prompt.includes("<omp-super-policy>"), `reference must not arm: ${text}`);
     assert(!JSON.stringify(requests.at(-1)).includes("-pointer>"), `reference must not inject a skill pointer: ${text}`);
   }
   const [graph] = await run(['/super-graph plan the migration of `<skill name="super-graph">`']);
-  assert(!graph.includes("<omp-ulw-policy>"), "graph must not arm SUPER");
+  assert(!graph.includes("<omp-super-policy>"), "graph must not arm SUPER");
   assert(JSON.stringify(requests.at(-1)).includes("<omp-super-graph-pointer>"), "a quoted tag must not suppress a real graph invocation");
   const [contrast] = await run(["/super Do not use tmux, but verify this local probe"]);
-  assert(contrast.includes("<omp-ulw-policy>"));
-  const disabled = await run(["super verify this probe"], ["--omo-ultrawork-disabled"]);
+  assert(contrast.includes("<omp-super-policy>"));
+  const disabled = await run(["super verify this probe"], ["--super-disabled"]);
   assert.equal(disabled.length, 1);
-  assert(!disabled[0].includes("<omp-ulw-policy>"));
+  assert(!disabled[0].includes("<omp-super-policy>"));
   for (const [command, notice] of workflows) {
     const noticeOffset = messageTypes.length;
     const specialised = await runRpc([`/${command} exercise this local probe`], { model: "gemini-4-argon", tools: ["task", "eval"] });
     assert.equal(specialised.length, 1);
-    assert.equal(specialised[0].includes("<omp-ulw-policy>"), command !== "super-graph");
+    assert.equal(specialised[0].includes("<omp-super-policy>"), command !== "super-graph");
     const request = JSON.stringify(requests.at(-1));
     assert(request.includes(`<omp-${command}-pointer>`), `${command} must use its canonical workflow marker`);
     assert(request.includes(join(packageRoot, "skills", command, "SKILL.md")), `${command} must route to the canonical workflow`);
@@ -1551,7 +1575,7 @@ async function checkExistingSuper(): Promise<void> {
     assert.deepEqual(messageTypes.slice(noticeOffset).filter(type => nativeNotices.includes(type)), ["orchestrate-notice"]);
   }
   await checkSuperChillax();
-  const disabledConfigRoot = mkdtempSync(join(tmpdir(), "omo-native-keywords-"));
+  const disabledConfigRoot = mkdtempSync(join(tmpdir(), "omp-native-keywords-"));
   try {
     const configPath = join(disabledConfigRoot, "config.yml");
     for (const config of ["magicKeywords:\n  enabled: false\n", "magicKeywords:\n  workflow: false\n"]) {
@@ -1561,7 +1585,7 @@ async function checkExistingSuper(): Promise<void> {
       assert.deepEqual(messageTypes.slice(noticeOffset).filter(type => nativeNotices.includes(type)), []);
     }
   } finally { rmSync(disabledConfigRoot, { recursive: true, force: true }); }
-  for (const [flags, tools] of [[["--omo-ulw-workflows-disabled"], ["task", "eval"]], [[], ["read"]]]) {
+  for (const [flags, tools] of [[["--super-workflows-disabled"], ["task", "eval"]], [[], ["read"]]]) {
     const noticeOffset = messageTypes.length;
     await run(["/super-research exercise unavailable native workflow"], flags, undefined, undefined, "gpt-6-astra", false, tools);
     assert.deepEqual(messageTypes.slice(noticeOffset).filter(type => nativeNotices.includes(type)), []);
@@ -1572,23 +1596,16 @@ async function checkExistingSuper(): Promise<void> {
   const explicitOffset = messageTypes.length;
   const [combined] = await run(["/super ultrathink orchestrate workflowz jevify exercise native ownership"], [], undefined, undefined, "gpt-6-astra", false, ["task", "eval"]);
   assert.deepEqual(messageTypes.slice(explicitOffset).filter(type => nativeNotices.includes(type)).sort(), nativeNotices.toSorted(), "explicit native modes must retain their own notices exactly once");
-  assert.equal(combined.split("<omp-ulw-policy>").length - 1, 1);
+  assert.equal(combined.split("<omp-super-policy>").length - 1, 1);
   await checkLoopContinuation();
-  const continued = await run(["/super-run exercise owned local state"], [], "run");
-  assert.equal(continued.length, 3, "run must continue through its final gate and stop at completed state");
-  const blocked = await run(["/super-run exercise blocked-only state"], [], "run-blocked");
-  assert.equal(blocked.length, 1, "blocked-only plans must not automatically reopen");
-  const mixed = await run(["/super-run exercise independent work and final verification"], [], "run-mixed");
-  assert.equal(mixed.length, 3, "mixed plans must finish pending work and verification without reopening blocked rows");
-  const nativePlan = await run(["/super-run local://approved-plan.md"], [], "run-native");
-  assert.equal(nativePlan.length, 3, "native plans must continue through approved task progress and settle after completion");
+  await checkRunContinuation();
   const offset = requests.length;
   const [held] = await run([
     { type: "prompt", message: "/stop-continuation", requests: 0, local: true, notice: "continuation stopped for this session" },
     { type: "prompt", message: "Ordinary follow-up while held", requests: 1 },
     { type: "prompt", message: "/resume-continuation", requests: 2, notice: "Requested resumption" },
   ], [], "loop");
-  assert(held.includes("<omp-ulw-continuation-paused>"));
+  assert(held.includes("<omp-super-continuation-paused>"));
   assert(!JSON.stringify(requests[offset]).includes("Resume the owning workflow from"));
   assert(JSON.stringify(requests[offset + 1]).includes("Resume the owning workflow from"));
   const rpcGoal = await run([
@@ -1600,9 +1617,9 @@ async function checkExistingSuper(): Promise<void> {
     { type: "goal", op: "get", status: "paused" },
   ], ["--no-skills"], undefined, undefined, "gpt-6.1-sol", false, ["goal"]);
   assert.equal(rpcGoal.length, 0);
-  for (const provider of ["deepseek", "omo-third-party-probe"]) {
+  for (const provider of ["deepseek", "omp-third-party-probe"]) {
     const [prompt] = await run(["verify the selected model profile"], [], undefined, provider);
-    const profile = renderPreset({ provider, id: "deepseek-v4-flash-omo-local-probe", name: "DeepSeek V4 Flash" }, { surface: "app", toolNames: offeredTools(requests.at(-1)) });
+    const profile = renderPreset({ provider, id: "deepseek-v4-flash-superkit-local-probe", name: "DeepSeek V4 Flash" }, { surface: "app", toolNames: offeredTools(requests.at(-1)) });
     assert(profile);
     assert(prompt.includes(`<omp-model-preset>\n${profile.prompt}\n</omp-model-preset>`), "actual provider request must contain the provider-specific shipped profile");
   }
@@ -1669,6 +1686,57 @@ async function checkLoopContinuation(): Promise<void> {
   assert.equal(loop.length, 2, "loop must continue and stop at completed state");
   const research = await run(["/super-research exercise session-owned research goals"], [], "loop");
   assert.equal(research.length, 2, "standalone research must resume through its shared goal ledger and stop at completed state");
+
+  const cwd = mkdtempSync(join(root, "saved-continuation-"));
+  const saved = { cwd, configPath: config };
+  const flags = ["--offline", "--session-dir", cwd];
+  let sessionPath = "";
+  let sessionId = "";
+  await runRpc([
+    { type: "prompt", message: "/stop-continuation", local: true, requests: 0 },
+    { type: "rpc", command: () => ({ type: "get_state" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "sessionFile" in data && typeof data.sessionFile === "string");
+      assert("sessionId" in data && typeof data.sessionId === "string");
+      assert(!relative(cwd, data.sessionFile).startsWith(".."), "session must stay in the isolated fixture");
+      sessionPath = data.sessionFile;
+      sessionId = data.sessionId;
+    } },
+  ], { saved, flags });
+  const assertPaused = (paused: boolean) => ([body]: readonly unknown[]) => {
+    const system = textByRole(body, "system").join("\n");
+    assert.equal(system.includes("<omp-super-continuation-paused>"), paused);
+  };
+  const resume = { type: "prompt", message: "/resume-continuation", local: true } as const;
+  const reopened = { ...saved, sessionPath };
+  await runRpc([{ type: "prompt", message: "Confirm receipt of the pending work note.", inspect: assertPaused(true) },
+    { ...resume, notice: "disabled by --super-continuation-disabled" }],
+    { saved: reopened, flags: [...flags, "--super-continuation-disabled"] });
+  await runRpc([{ type: "prompt", message: "Confirm the previous note.", inspect: assertPaused(true) },
+    { ...resume, notice: "No eligible work was queued" }], { saved: reopened, flags });
+  await runRpc([{ type: "prompt", message: "Confirm the updated note.", inspect: assertPaused(false) }],
+    { saved: reopened, flags });
+
+  const loopDirectory = join(cwd, "doc/super-loop", sessionId);
+  mkdirSync(loopDirectory, { recursive: true });
+  writeFileSync(join(loopDirectory, "goals.json"), JSON.stringify({ status: "active", goals: [{ status: "pending" }] }));
+  await runRpc([
+    { type: "prompt", message: "Confirm this unrelated note.", requests: 1 },
+    { type: "prompt", message: "/resume-continuation", requests: 2, inspect: ([body]) => {
+      assert(textByRole(body, "user").some(text => text.includes("Resume the owning workflow from")));
+    } },
+    { ...resume, notice: "already authorized" },
+  ], { saved: reopened, flags });
+}
+
+async function checkRunContinuation(): Promise<void> {
+  const continued = await run(["/super-run exercise owned local state"], [], "run");
+  assert.equal(continued.length, 3, "run must continue through its final gate and stop at completed state");
+  const blocked = await run(["/super-run exercise blocked-only state"], [], "run-blocked");
+  assert.equal(blocked.length, 1, "blocked-only plans must not automatically reopen");
+  const mixed = await run(["/super-run exercise independent work and final verification"], [], "run-mixed");
+  assert.equal(mixed.length, 3, "mixed plans must finish pending work and verification without reopening blocked rows");
+  const nativePlan = await run(["/super-run local://approved-plan.md"], [], "run-native");
+  assert.equal(nativePlan.length, 3, "native plans must continue through approved task progress and settle after completion");
 }
 
 async function checkSuperChillax(): Promise<void> {
@@ -1710,7 +1778,7 @@ async function checkSuperChillax(): Promise<void> {
   ]);
   await probe([
     ["/super-plan chillax inspect only", ["chillax-notice"]],
-  ], ["--omo-ulw-workflows-disabled"]);
+  ], ["--super-workflows-disabled"]);
   for (const [input, chillax] of [
     ["super-plan chillax direct CLI super check", false],
     ["chillax direct CLI ordinary check", true],
@@ -1718,7 +1786,7 @@ async function checkSuperChillax(): Promise<void> {
     const offset = requests.length;
     const child = Bun.spawn([
       "omp", "--print", "--mode", "json", "--no-extensions", "-e", packageRoot, "-e", providerExtension,
-      "--model", `omo-super-probe/${defaultProbeModel}`, "--cwd", root, "--config", config,
+      "--model", `omp-super-probe/${defaultProbeModel}`, "--cwd", root, "--config", config,
       "--no-session", "--no-lsp", "--tools", "task,eval", input,
     ], { cwd: root, env: hostEnv, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     const [out, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
@@ -1737,6 +1805,8 @@ try {
     await checkSuperstackSkillGate();
   } else if (process.argv.includes("--loop-continuation-only")) {
     await checkLoopContinuation();
+  } else if (process.argv.includes("--run-continuation-only")) {
+    await checkRunContinuation();
   } else if (process.argv.includes("--chillax-only")) {
     await checkSuperChillax();
   } else {

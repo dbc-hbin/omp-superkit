@@ -306,19 +306,19 @@ the layout verification matrix and `tests/pattern-runtime.spec.mjs` of StyleGall
 
 ## OMP port modifications (2026-11-24)
 
-The scoped state table and its visual QA handoff adapt [OMO v5.1.83 frontend](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/frontend/SKILL.md)
+The scoped state table and its visual QA handoff adapt [Oh My OpenAgent v5.1.83 frontend](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/frontend/SKILL.md)
 and the [pinned state-and-flow reference](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/frontend/references/perfection/state-and-flow.md).
 The modified OMP reference is tracked at `references/perfection/state-and-flow.md`; it is not a generated reference.
 It limits the table to affected paths, leaves copy and styling changes under the existing rendered
 QA scope, and routes runtime evidence through the actual web or native surface.
-The repository-original upstream prose is under [OMO's pinned Sustainable Use License 1.0](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/LICENSE.md);
+The repository-original upstream prose is under [Oh My OpenAgent's pinned Sustainable Use License 1.0](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/LICENSE.md);
 the complete matching [terms are included in the skills package](../browser/LICENSE.md).
 Keep those terms with this adaptation if distributing the skill separately.
 
 ## OMP port modifications (2026-11-11)
 
 The frontend browser routing, runtime, computed-style reproduction and detect reference guidance
-are re-ported from OMO `42d5746e72bfcfb782db6b5182b70a3e9c55f1cc` to the native Eval browser skill.
+are re-ported from Oh My OpenAgent `42d5746e72bfcfb782db6b5182b70a3e9c55f1cc` to the native Eval browser skill.
 The materialized third-party source bodies and their pinned revisions are unchanged. Public versus
 authenticated state, current capabilities and actual screenshot/DOM/network evidence remain explicit;
 OmOWright loaders and BrowserSkill setup are not runtime dependencies.
@@ -327,13 +327,13 @@ The integration audit additionally connects planning/grounding workers, native H
 and explicit performance audits. `perfection/README.md` and `react-perf-tooling.md` no longer present
 a standalone Playwright launcher, guessed debugging port or assumed React event schema as the OMP
 browser path. Existing project Lighthouse/instrumentation APIs remain prerequisites, and the actual
-browser bundle must initialize before the app. These are OMP adaptations of the same pinned OMO
+browser bundle must initialize before the app. These are OMP adaptations of the same pinned Oh My OpenAgent
 instruction sources, not changes to materialized third-party code or dependencies.
 
 ## OMP port modifications (2026-11-09)
 
 The simple chart/table/diagram artifact exception in `frontend/SKILL.md` is adapted from
-the [OMO chart correctness change `0472192d549b861abfc5c1d6f1c3f12caf6c12c8`](https://github.com/code-yeongyu/oh-my-openagent/commit/0472192d549b861abfc5c1d6f1c3f12caf6c12c8),
+the [Oh My OpenAgent chart correctness change `0472192d549b861abfc5c1d6f1c3f12caf6c12c8`](https://github.com/code-yeongyu/oh-my-openagent/commit/0472192d549b861abfc5c1d6f1c3f12caf6c12c8),
 reconciled with [`frontend/SKILL.md` at pinned final revision `adddd17004076e799c2de18ccfdee29e12525ace`](https://github.com/code-yeongyu/oh-my-openagent/blob/adddd17004076e799c2de18ccfdee29e12525ace/packages/shared-skills/skills/frontend/SKILL.md).
 OMP uses actual browser display and file artifacts rather than upstream inline HTML APIs.
 The exception preserves applicable build rules, draft/rendered lint, accessibility,
@@ -341,16 +341,16 @@ behavior and visual QA, and does not override explicit user or project audit req
 No new third-party files or runtime APIs are introduced by this policy port.
 
 The single-primary-action accent rule in `references/design/design-system-architecture.md`
-follows the [OMO skill audit `e313b72ba1901544453e529ecbf9a22eec2ea4d7`](https://github.com/code-yeongyu/oh-my-openagent/commit/e313b72ba1901544453e529ecbf9a22eec2ea4d7).
+follows the [Oh My OpenAgent skill audit `e313b72ba1901544453e529ecbf9a22eec2ea4d7`](https://github.com/code-yeongyu/oh-my-openagent/commit/e313b72ba1901544453e529ecbf9a22eec2ea4d7).
 
 ## OMP port modifications (2026-11-01)
 
-The craft-floor, grounding, detect SDK and draft-guard files are copied from OMO
+The craft-floor, grounding, detect SDK and draft-guard files are copied from Oh My OpenAgent
 `code-yeongyu/oh-my-openagent` `dev` at `8bda141bcd911337623b357b863be0da13cf4d74`
 (`packages/shared-skills/skills/frontend`). Upstream unit tests, test-only fixtures, the
 development parity scripts and the Python Lighthouse wrapper are not shipped. OMP adaptations:
-`SKILL_DIR` resolution notes, native `task`/skill routing in place of OMO slash workflows,
-and browser-tool wording in place of OMO's browser driver.
+`SKILL_DIR` resolution notes, native `task`/skill routing in place of Oh My OpenAgent slash workflows,
+and browser-tool wording in place of Oh My OpenAgent's browser driver.
 
 ## OMP port modifications (2026-10-08)
 

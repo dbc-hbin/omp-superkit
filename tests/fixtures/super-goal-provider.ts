@@ -15,7 +15,7 @@ type ProbeApi = Parameters<typeof registerProvider>[0] & {
 // Observe the real host and optionally veto a wait through its native tool gate.
 export default function probe(pi: ProbeApi): void {
   registerProvider(pi);
-  const endpoint = process.env.OMO_SUPER_GOAL_EVENTS_URL;
+  const endpoint = process.env.SUPERKIT_SUPER_GOAL_EVENTS_URL;
   if (!endpoint) throw new Error("Missing local goal probe event endpoint");
   const url = new URL(endpoint);
   if (url.hostname !== "127.0.0.1" || url.protocol !== "http:") throw new Error("Goal probe requires a loopback endpoint");
@@ -35,19 +35,19 @@ export default function probe(pi: ProbeApi): void {
   pi.on("goal_updated", report);
   pi.on("message_update", report);
   pi.on("message_end", report);
-  if (process.env.OMO_SUPER_ASYNC_WAKE_PROBE) {
+  if (process.env.SUPERKIT_SUPER_ASYNC_WAKE_PROBE) {
     pi.on("agent_end", (event, ctx) => report({ type: "probe_agent_end", awaitingAsyncWork: event.awaitingAsyncWork }, ctx));
     pi.on("session_stop", (_event, ctx) => report({ type: "probe_session_stop" }, ctx));
   }
-  if (process.env.OMO_SUPER_GOAL_HOLD_CONTEXT) {
+  if (process.env.SUPERKIT_SUPER_GOAL_HOLD_CONTEXT) {
     let reached = false;
     pi.on("context", async (event, ctx) => {
-      if (reached || !event.messages.some(message => message.customType === "omo-ultrawork:goal-async-recovery")) return;
+      if (reached || !event.messages.some(message => message.customType === "omp-super:goal-async-recovery")) return;
       reached = true;
       await report({ type: "probe_recovery_context" }, ctx);
     });
   }
-  const rejectWait = process.env.OMO_SUPER_GOAL_REJECT_WAIT;
+  const rejectWait = process.env.SUPERKIT_SUPER_GOAL_REJECT_WAIT;
   if (rejectWait) pi.on("tool_call", event => {
     if (event.toolName === "wait") return { block: true, reason: rejectWait };
   });

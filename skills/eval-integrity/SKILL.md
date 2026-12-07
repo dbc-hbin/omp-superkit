@@ -113,7 +113,7 @@ recompute results, or approve deployment.
 
 ## Source
 
-Ported from [OMO eval-integrity at 42d5746e](https://github.com/code-yeongyu/oh-my-openagent/blob/42d5746e72bfcfb782db6b5182b70a3e9c55f1cc/packages/shared-skills/skills/eval-integrity/SKILL.md),
+Ported from [Oh My OpenAgent eval-integrity at 42d5746e](https://github.com/code-yeongyu/oh-my-openagent/blob/42d5746e72bfcfb782db6b5182b70a3e9c55f1cc/packages/shared-skills/skills/eval-integrity/SKILL.md),
 introduced by [d2e92101](https://github.com/code-yeongyu/oh-my-openagent/commit/d2e921010ad8bd59445b2aa0bcd7c8894eb73e5e).
 The read-only audit, independence checks and verdict contract are preserved; local skill links and
 OMP authority boundaries replace implicit host assumptions.

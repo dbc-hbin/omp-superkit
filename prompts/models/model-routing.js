@@ -43,6 +43,23 @@ function claudePresetName(identity) {
   if (CLAUDE_PRESET_VERSIONS.has(base)) return `claude-${base}`;
 }
 
+// First match wins: the 0731 snapshot and the official 4.1 alias both
+// overlap the generic DeepSeek V4 Flash matcher.
+const FAMILY_PRESETS = [
+  { matches: isKimiK28Model, preset: "kimi-k2-8" },
+  { matches: isKimiK27Model, preset: "kimi-k2-7" },
+  { matches: isKimiK26Model, preset: "kimi-k2-6" },
+  { matches: usesGlm53Preset, preset: "glm-5.3" },
+  { matches: isGlm52Model, preset: "glm-5.2" },
+  { matches: isDeepseekV4Flash0731Model, preset: "deepseek-v4-flash-0731" },
+  { matches: isDeepseekV41FlashModel, preset: "deepseek-v4-1-flash" },
+  { matches: isDeepseekV4FlashModel, preset: "deepseek-v4-flash" },
+  { matches: isDeepseekV4ProModel, preset: "deepseek-v4-pro" },
+  { matches: isGrok47Model, preset: "grok-4.7" },
+  { matches: isGrok46Model, preset: "grok-4.6" },
+  { matches: isGrok45Model, preset: "grok-4.5" },
+];
+
 // undefined is unrecognized; null is recognized but must not fall back to metadata.
 function resolveModelAlias(model, claudeCorroboration) {
   const swe = resolveSWEPreset(model.id);
@@ -63,41 +80,8 @@ function resolveModelAlias(model, claudeCorroboration) {
   if (kimiK3Version !== undefined) {
     return kimiK3Version;
   }
-  if (isKimiK28Model(model)) {
-    return "kimi-k2-8";
-  }
-  if (isKimiK27Model(model)) {
-    return "kimi-k2-7";
-  }
-  if (isKimiK26Model(model)) {
-    return "kimi-k2-6";
-  }
-  if (usesGlm53Preset(model)) {
-    return "glm-5.3";
-  }
-  if (isGlm52Model(model)) {
-    return "glm-5.2";
-  }
-  if (isDeepseekV4Flash0731Model(model)) {
-    return "deepseek-v4-flash-0731";
-  }
-  if (isDeepseekV41FlashModel(model)) {
-    return "deepseek-v4-1-flash";
-  }
-  if (isDeepseekV4FlashModel(model)) {
-    return "deepseek-v4-flash";
-  }
-  if (isDeepseekV4ProModel(model)) {
-    return "deepseek-v4-pro";
-  }
-  if (isGrok47Model(model)) {
-    return "grok-4.7";
-  }
-  if (isGrok46Model(model)) {
-    return "grok-4.6";
-  }
-  if (isGrok45Model(model)) {
-    return "grok-4.5";
+  for (const { matches, preset } of FAMILY_PRESETS) {
+    if (matches(model)) return preset;
   }
 }
 

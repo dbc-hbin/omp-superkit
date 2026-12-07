@@ -1,10 +1,10 @@
-import { readContinuation } from "./super-continuation";
+import { readContinuation, type DiskWorkflow } from "./super-continuation";
 import { createInterruptionGuard } from "./goal-interruption";
 import type { SuperApi, SuperContext, SuperGoalEvent } from "./super";
 
-const controlType = "omo-ultrawork:continuation";
-export const goalOwnerType = "omo-ultrawork:goal-owner";
-const disabledFlag = "omo-ulw-continuation-disabled";
+const controlType = "omp-super:continuation";
+export const goalOwnerType = "omp-super:goal-owner";
+const disabledFlag = "super-continuation-disabled";
 type Control = { readonly sessionId: string; readonly stopped: boolean; readonly pausedGoalId?: string };
 type Goal = NonNullable<SuperGoalEvent["goal"]>;
 
@@ -29,6 +29,7 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
   let nativeGoal: Goal | undefined;
   let ownedGoalId: string | undefined;
   let expectedObjective: string | undefined;
+  let diskAuthorization: { readonly workflow: DiskWorkflow; readonly key?: string } | undefined;
 
   const restoreSession = (ctx: SuperContext) => {
     const id = ctx.sessionManager.getSessionId();
@@ -37,6 +38,7 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
     nativeGoal = undefined;
     ownedGoalId = undefined;
     expectedObjective = undefined;
+    diskAuthorization = undefined;
     const branch = ctx.sessionManager.getBranch();
     // A stop is session-wide, not tied to the leaf selected in the history tree.
     // A copied transcript can contain another session's records, which never apply here.
@@ -93,9 +95,9 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
     resetProgress();
     await ctx.sessionManager.ensureOnDisk?.();
   };
-  const read = (ctx: SuperContext) => {
+  const read = (ctx: SuperContext, authorization?: typeof diskAuthorization) => {
     try {
-      return readContinuation(ctx.cwd, ctx.sessionManager.getSessionId());
+      return readContinuation(ctx.cwd, ctx.sessionManager.getSessionId(), authorization?.workflow, authorization?.key);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       ctx.ui.notify(`SUPER continuation: state could not be read: ${error.message}`, "warning");
@@ -116,6 +118,7 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
     description: "Stop automatic SUPER continuation in this session without discarding its work",
     handler: async (args, ctx) => {
       if (!canControl(args, ctx, "stop-continuation")) return;
+      diskAuthorization = undefined;
       const id = ctx.sessionManager.getSessionId();
       if (!control?.stopped) await save(ctx, { sessionId: id, stopped: true });
       if (sessionId !== id || id !== ctx.sessionManager.getSessionId()) return;
@@ -144,22 +147,18 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
   });
 
   pi.registerCommand("resume-continuation", {
-    description: "Explicitly resume this session's stopped SUPER continuation",
+    description: "Explicitly resume eligible SUPER work owned by this session",
     handler: async (args, ctx) => {
       if (!canControl(args, ctx, "resume-continuation")) return;
       if (pi.getFlag(disabledFlag)) {
         ctx.ui.notify(`SUPER continuation is disabled by --${disabledFlag}; no work was resumed.`, "warning");
         return;
       }
-      if (!control?.stopped) {
-        ctx.ui.notify("No explicit SUPER continuation stop is recorded for this session.", "info");
-        return;
-      }
       const id = ctx.sessionManager.getSessionId();
       const goal = nativeGoal;
       const modes = ctx.sessionModes;
       const hostGoal = modes?.getState().goal;
-      if (modes && isGoal(goal) && goal.status === "paused" && goal.id === control.pausedGoalId &&
+      if (modes && isGoal(goal) && goal.status === "paused" && goal.id === control?.pausedGoalId &&
         hostGoal?.status === "paused" && hostGoal.objective === goal.objective) {
         const result = await modes.set({ mode: "goal", action: "resume" });
         if (sessionId !== id || id !== ctx.sessionManager.getSessionId()) return;
@@ -173,20 +172,26 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
         return;
       }
       if (hostGoal?.status === "active" || goal?.status === "active") {
-        await save(ctx, { sessionId: id, stopped: false });
-        ctx.ui.notify("SUPER continuation re-enabled for this session. The active native goal was unchanged and no SUPER turn was queued.", "info");
+        if (control?.stopped) await save(ctx, { sessionId: id, stopped: false });
+        ctx.ui.notify("The active native goal was unchanged and no SUPER turn was queued.", "info");
+        return;
+      }
+      if (diskAuthorization && !control?.stopped) {
+        ctx.ui.notify("SUPER disk continuation is already authorized for this branch.", "info");
         return;
       }
       const work = read(ctx);
       if (work === null) return;
+      const authorization = work && { workflow: work.workflow, key: work.key };
+      diskAuthorization = authorization;
+      if (control?.stopped) await save(ctx, { sessionId: id, stopped: false });
+      if (sessionId !== id || id !== ctx.sessionManager.getSessionId() ||
+        control?.stopped || diskAuthorization !== authorization) return;
       if (!work) {
         const guidance = goal?.status === "paused" || hostGoal?.status === "paused" ? ` ${nativeHint(ctx, "resume")}` : "";
-        await save(ctx, { sessionId: id, stopped: false });
-        ctx.ui.notify(`SUPER continuation re-enabled for this session. No eligible work was queued.${guidance}`, "info");
+        ctx.ui.notify(`No eligible work was queued.${guidance}`, "info");
         return;
       }
-      await save(ctx, { sessionId: id, stopped: false });
-      if (sessionId !== id || id !== ctx.sessionManager.getSessionId() || control?.stopped) return;
       resetProgress(work.fingerprint);
       pi.sendUserMessage(work.reason);
       ctx.ui.notify("Requested resumption of this session's SUPER work.", "info");
@@ -194,12 +199,24 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
   });
 
   return {
-    read,
+    authorizeDisk(ctx: SuperContext, workflow: DiskWorkflow) {
+      syncSession(ctx);
+      if (!control?.stopped) diskAuthorization = { workflow };
+    },
+    readAuthorizedDisk(ctx: SuperContext) {
+      syncSession(ctx);
+      if (!diskAuthorization) return;
+      const work = read(ctx, diskAuthorization);
+      if (work) diskAuthorization = { workflow: work.workflow, key: work.key };
+      return work;
+    },
     restore(ctx: SuperContext, event: "session_start" | "session_switch" | "session_branch" | "session_tree") {
       // A tree move changes the transcript leaf, not OMP's live goal. The
       // selected branch may predate that goal or contain an obsolete one.
-      if (event === "session_tree") syncSession(ctx);
-      else restoreSession(ctx);
+      if (event === "session_tree") {
+        syncSession(ctx);
+        diskAuthorization = undefined;
+      } else restoreSession(ctx);
     },
     isEnabled: () => !pi.getFlag(disabledFlag),
     isStopped(ctx: SuperContext): boolean {

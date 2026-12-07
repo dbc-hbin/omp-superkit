@@ -88,4 +88,4 @@ and the chart actually shows the finding the title claims. A failed check means 
 re-render, not ship with a caveat. This one pass catches nearly every chart defect;
 skipping it is how tofu titles reach users.
 
-Source: [OMO chart correctness policy, `0472192d549b861abfc5c1d6f1c3f12caf6c12c8`](https://github.com/code-yeongyu/oh-my-openagent/commit/0472192d549b861abfc5c1d6f1c3f12caf6c12c8), reconciled with [pinned final visualization reference](https://github.com/code-yeongyu/oh-my-openagent/blob/adddd17004076e799c2de18ccfdee29e12525ace/packages/shared-skills/skills/data-scientist/references/visualization.md); adapted for actual OMP browser artifacts and installed engines.
+Source: [Oh My OpenAgent chart correctness policy, `0472192d549b861abfc5c1d6f1c3f12caf6c12c8`](https://github.com/code-yeongyu/oh-my-openagent/commit/0472192d549b861abfc5c1d6f1c3f12caf6c12c8), reconciled with [pinned final visualization reference](https://github.com/code-yeongyu/oh-my-openagent/blob/adddd17004076e799c2de18ccfdee29e12525ace/packages/shared-skills/skills/data-scientist/references/visualization.md); adapted for actual OMP browser artifacts and installed engines.

@@ -17,8 +17,8 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { assertNever, runTool } from "../shared/run-tool.ts";
+import { runProject, scaffoldArgs, ScaffoldError } from "../shared/scaffold-cli.ts";
 
 const USAGE = `Usage: bun run new-project.ts <name> [--path <dir>]
 
@@ -109,51 +109,15 @@ const EDITION_LINE = 'edition = "2024"\n';
 
 type ProjectOptions = { readonly name: string; readonly path: string };
 
-type Cli =
-  | { readonly kind: "run"; readonly options: ProjectOptions }
-  | { readonly kind: "help" }
-  | { readonly kind: "usage"; readonly problem: string };
-
-class ScaffoldError extends Error {
-  constructor(
-    readonly kind: "cargo-unavailable" | "cargo-init-failed" | "edition-too-old",
-    message: string,
-  ) {
-    super(message);
-    this.name = "ScaffoldError";
-  }
-}
-
-function parseCli(): Cli {
-  try {
-    const { values, positionals } = parseArgs({
-      args: Bun.argv.slice(2),
-      options: {
-        path: { type: "string", short: "p", default: process.cwd() },
-        help: { type: "boolean", short: "h", default: false },
-      },
-      allowPositionals: true,
-      strict: true,
-    });
-    if (values.help) return { kind: "help" };
-    const [name, ...extra] = positionals;
-    if (name === undefined || extra.length > 0) return { kind: "usage", problem: "expected exactly one project name" };
-    return { kind: "run", options: { name, path: values.path } };
-  } catch (error) {
-    if (error instanceof TypeError) return { kind: "usage", problem: error.message };
-    throw error;
-  }
-}
-
 function cargoInit(projectDir: string, name: string): void {
   const init = runTool("cargo", ["init", projectDir, "--name", name]);
   switch (init.kind) {
     case "ok":
       return;
     case "unavailable":
-      throw new ScaffoldError("cargo-unavailable", `cargo not found (${init.reason}). Install Rust via https://rustup.rs`);
+      throw new ScaffoldError(`cargo not found (${init.reason}). Install Rust via https://rustup.rs`);
     case "failed":
-      throw new ScaffoldError("cargo-init-failed", `cargo init failed:\n${init.stderr}`);
+      throw new ScaffoldError(`cargo init failed:\n${init.stderr}`);
     default:
       return assertNever(init);
   }
@@ -170,7 +134,7 @@ function scaffold({ name, path }: ProjectOptions): void {
   const cargoToml = join(projectDir, "Cargo.toml");
   const manifest = readFileSync(cargoToml, "utf8");
   if (!manifest.includes(EDITION_LINE)) {
-    throw new ScaffoldError("edition-too-old", "cargo did not create an edition 2024 package; install Rust >= 1.85");
+    throw new ScaffoldError("cargo did not create an edition 2024 package; install Rust >= 1.85");
   }
   const withMsrv = manifest.replace(EDITION_LINE, `${EDITION_LINE}rust-version = "1.85"\npublish = false\n`);
   writeFileSync(cargoToml, withMsrv + CARGO_TOML_LINTS);
@@ -186,30 +150,7 @@ function scaffold({ name, path }: ProjectOptions): void {
   console.error(`\nDone! cd ${projectDir} && cargo check`);
 }
 
-function main(): number {
-  const cli = parseCli();
-  switch (cli.kind) {
-    case "help":
-      console.log(USAGE);
-      return 0;
-    case "usage":
-      console.error(`Error: ${cli.problem}\n\n${USAGE}`);
-      return 2;
-    case "run":
-      break;
-    default:
-      return assertNever(cli);
-  }
-  try {
-    scaffold(cli.options);
-    return 0;
-  } catch (error) {
-    if (error instanceof ScaffoldError) {
-      console.error(`Error: ${error.message}`);
-      return 1;
-    }
-    throw error;
-  }
-}
-
-process.exit(main());
+const { name, values } = scaffoldArgs(USAGE, "project", {
+  path: { type: "string", short: "p", default: process.cwd() },
+});
+runProject(() => scaffold({ name, ...values }));

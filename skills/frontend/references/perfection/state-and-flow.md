@@ -1,6 +1,6 @@
 # State and flow
 
-**Modified for OMP** from [OMO v5.1.83's state-and-flow reference](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/frontend/references/perfection/state-and-flow.md).
+**Modified for OMP** from [Oh My OpenAgent v5.1.83's state-and-flow reference](https://github.com/code-yeongyu/oh-my-openagent/blob/69a1863a457da06fb64ae788e335bf272f1df406/packages/shared-skills/skills/frontend/references/perfection/state-and-flow.md).
 The matching [Sustainable Use License 1.0 terms](../../../browser/LICENSE.md) ship in the skills package; see [attribution](../../ATTRIBUTION.md).
 
 Use this on the part of a rendered UI that changes a read, write, precondition, saved or restored state, or multi-step flow. Include affected entry points and shared consumers of that path, not every state on every screen. Static copy, color or spacing alone does not need this table, but still needs rendered QA. These rules apply to the real platform; a native app does not need a browser reconstruction to prove its behavior.

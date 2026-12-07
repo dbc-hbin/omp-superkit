@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { taskWorkerSelection } from "../../src/request/host";
 import installPreset from "../../index";
 
-export const provider = "omo-child-preset-probe";
+export const provider = "omp-child-preset-probe";
 export const childModels = { task: "gpt-6.1-terra", sonic: "claude-haiku-5.5", scout: "gemini-4-hydrogen" } as const;
 export const parentModel = "gpt-6.1-sol";
 type ToolSchema = { properties?: Record<string, ToolSchema>; items?: ToolSchema; required?: string[] };
@@ -22,7 +22,7 @@ export function systemText(body: Payload): string {
 
 export function assertParentRouting(request: Payload): void {
   const system = systemText(request);
-  assert(system.includes("<omp-ulw-policy>"), "parent must actually activate SUPER for the inheritance test");
+  assert(system.includes("<omp-super-policy>"), "parent must actually activate SUPER for the inheritance test");
   const delegationPolicy = /(?:^|\n)# Delegation\n[\s\S]*?(?=\n(?:# |[§⁂] )|$)/.exec(system)?.[0];
   assert(delegationPolicy?.includes(taskWorkerSelection), "worker selection must reach the parent in the system delegation policy, not only in tool help");
   const taskDescription = request.tools?.find(tool => tool.function.name === "task")?.function.description;
@@ -55,7 +55,7 @@ interface FixtureApi {
 // One factory brackets the real extension in registration order, in every native session.
 // No production role, tool, or prompt is overridden by the fixture.
 export default function childPresetFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): void {
-  const base = process.env.OMO_CHILD_PRESET_BASE_URL;
+  const base = process.env.SUPERKIT_CHILD_PRESET_BASE_URL;
   if (!base || new URL(base).hostname !== "127.0.0.1") throw new Error("Child probe requires its loopback provider");
   api.registerProvider(provider, {
     baseUrl: `${base}/v1`, apiKey: "local-test-only", api: "openai-completions",

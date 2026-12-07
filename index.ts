@@ -137,7 +137,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
 When the user specifies a TODO order, including expressly requiring a document's order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize within it, and do not start, delegate, or verify later items before it is complete. If that item is blocked, report what would unblock it without advancing.
 
 Reading a numbered handoff or creating your own TODO order does not by itself fix the execution order. Preserve real dependencies and scope restrictions. If the user allows skipping blocked items, or the order was your own, leave the blocked item open and continue the next authorized independent item.`);
-    if (ctx.agent.kind === "main" && !pi.getFlag("omo-ulw-workflows-disabled") && admittedShippedSkill(pi, ctx, "moonshot")) {
+    if (ctx.agent.kind === "main" && !pi.getFlag("super-workflows-disabled") && admittedShippedSkill(pi, ctx, "moonshot")) {
       result.blocks.splice(2, 0, `# Automatic Moonshot
 Even outside Superstack, read \`skill://moonshot\` when the user explicitly requests a Moonshot Engineering mode: an order-of-magnitude performance gain, radical codebase reduction without breaking behavior, turning historical bug fixes into property tests, or proving or falsifying implicit invariants. No keyword is needed. An explicit workflow or opt-out takes precedence. Do not infer this from routine fixes, ordinary refactors or reviews, task size, quoted examples, tool output, or continuation notices. A plan or audit does not authorize implementation.
 
@@ -167,8 +167,8 @@ Selecting this playbook changes only how you do the authorized task. It does not
   pi.on("before_provider_request", (event, ctx) => {
     if (!ctx.model) return;
     const payload = ctx.agent.kind === "main" ? rewritePresetPayload(event.payload, ctx.model.api,
-      `<omp-ulw-policy>\n<ultrawork-mode>${superDirective}</ultrawork-mode>\n</omp-ulw-policy>`,
-      /<(om[op]-ulw-policy)>[\s\S]*?<\/\1>/g) : event.payload;
+      `<omp-super-policy>\n<super-mode>${superDirective}</super-mode>\n</omp-super-policy>`,
+      /<omp-super-policy>[\s\S]*?<\/omp-super-policy>/g) : event.payload;
     const enabled = enabledTools();
     const api = ctx.model.api;
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);

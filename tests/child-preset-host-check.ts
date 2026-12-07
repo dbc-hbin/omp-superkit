@@ -115,7 +115,7 @@ const server = Bun.serve({
     }
   },
 });
-const root = mkdtempSync(join(tmpdir(), "omo-child-preset-host-"));
+const root = mkdtempSync(join(tmpdir(), "omp-child-preset-host-"));
 let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined;
 let output: Promise<void> | undefined;
 let stderr: Promise<string> | undefined;
@@ -144,7 +144,7 @@ try {
   ], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
     PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
     HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"),
-    OMO_CHILD_PRESET_BASE_URL: `http://127.0.0.1:${server.port}`,
+    SUPERKIT_CHILD_PRESET_BASE_URL: `http://127.0.0.1:${server.port}`,
   } });
   assert(child.stdin && typeof child.stdin !== "number");
   assert(child.stdout && typeof child.stdout !== "number");
@@ -215,8 +215,8 @@ try {
       assert.equal(system.split("</omp-model-preset>").length - 1, 1);
       const shipped = /<omp-model-preset>\n[^\n]+\n\n([\s\S]*?)\n<\/omp-model-preset>/.exec(system)?.[1];
       assert(shipped?.startsWith(`${profile.prompt}\n\n`), `${role}: the complete shipped profile must follow the child opening`);
-      assert(!system.includes("<omp-ulw-policy>"), `${role}: no inherited parent SUPER policy`);
-      assert(!system.includes("<ultrawork-mode>"), `${role}: no inherited parent SUPER directive`);
+      assert(!system.includes("<omp-super-policy>"), `${role}: no inherited parent SUPER policy`);
+      assert(!system.includes("<super-mode>"), `${role}: no inherited parent SUPER directive`);
       for (const block of injected.blocks.slice(1)) assert(system.includes(block), `${role}: outbound payload must retain each trailing block`);
       assert(JSON.stringify(body.messages).includes(assignment(role)), `${role}: outbound assignment retained`);
       const native = original.blocks.join("\n\n");

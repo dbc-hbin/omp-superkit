@@ -164,9 +164,9 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
   const source = fs.readFileSync(filePath, "utf-8")
   const violations: Violation[] = []
 
-  function pos(node: tsTypes.Node): { line: number; column: number } {
+  function report(node: tsTypes.Node, ruleId: string, message: string): void {
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-    return { line: line + 1, column: character + 1 }
+    violations.push({ ruleId, filePath, line: line + 1, column: character + 1, message })
   }
 
   function lineHasOptOut(node: tsTypes.Node): boolean {
@@ -179,37 +179,31 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
     if (ts.isAsExpression(node)) {
       const typeText = node.type.getText(sourceFile)
       if (typeText === "any") {
-        const p = pos(node)
-        violations.push({ ruleId: "no-any-assertion", filePath, ...p, message: "`as any`: narrow with type guards or redesign the types" })
+        report(node, "no-any-assertion", "`as any`: narrow with type guards or redesign the types")
       }
       if (typeText === "unknown") {
-        const p = pos(node)
-        violations.push({ ruleId: "no-unknown-assertion", filePath, ...p, message: "`as unknown`: redesign the types" })
+        report(node, "no-unknown-assertion", "`as unknown`: redesign the types")
       }
     }
 
     // ── enum ──
     if (ts.isEnumDeclaration(node)) {
-      const p = pos(node)
-      violations.push({ ruleId: "no-enum", filePath, ...p, message: "`enum`: use `as const` object + literal union type" })
+      report(node, "no-enum", "`enum`: use `as const` object + literal union type")
     }
 
     // ── x! non-null assertion ──
     if (ts.isNonNullExpression(node)) {
-      const p = pos(node)
-      violations.push({ ruleId: "no-non-null-assertion", filePath, ...p, message: "`x!`: use narrowing or optional chaining" })
+      report(node, "no-non-null-assertion", "`x!`: use narrowing or optional chaining")
     }
 
     // ── throw "literal" ──
     if (ts.isThrowStatement(node) && node.expression) {
       const expr = node.expression
       if (ts.isStringLiteral(expr) || ts.isNumericLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-        const p = pos(node)
-        violations.push({ ruleId: "no-throw-literal", filePath, ...p, message: "`throw literal`: throw an Error subclass" })
+        report(node, "no-throw-literal", "`throw literal`: throw an Error subclass")
       }
       if (ts.isTemplateExpression(expr)) {
-        const p = pos(node)
-        violations.push({ ruleId: "no-throw-literal", filePath, ...p, message: "`throw template`: throw an Error subclass" })
+        report(node, "no-throw-literal", "`throw template`: throw an Error subclass")
       }
     }
 
@@ -219,8 +213,7 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
       if (hasExport) {
         const flags = node.declarationList.flags
         if (!(flags & ts.NodeFlags.Const)) {
-          const p = pos(node)
-          violations.push({ ruleId: "no-mutable-export", filePath, ...p, message: "`export let/var`: use `export const`" })
+          report(node, "no-mutable-export", "`export let/var`: use `export const`")
         }
       }
     }
@@ -238,16 +231,14 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
           ts.isPropertyDeclaration(parent) ||
           ts.isPropertySignatureDeclaration(parent)
         )) {
-          const p = pos(node)
-          violations.push({ ruleId: "no-any-annotation", filePath, ...p, message: "`: any` annotation: use `unknown` and narrow" })
+          report(node, "no-any-annotation", "`: any` annotation: use `unknown` and narrow")
         } else if (parent && (
           ts.isFunctionDeclaration(parent) ||
           ts.isMethodDeclaration(parent) ||
           ts.isArrowFunction(parent) ||
           ts.isFunctionExpression(parent)
         )) {
-          const p = pos(node)
-          violations.push({ ruleId: "no-explicit-any-return", filePath, ...p, message: "`(): any` return: use a specific type" })
+          report(node, "no-explicit-any-return", "`(): any` return: use a specific type")
         }
       }
     }
@@ -262,8 +253,7 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
 
         if (stmts.length === 0) {
           // Empty catch — swallows everything silently
-          const p = pos(node)
-          violations.push({ ruleId: "empty-catch", filePath, ...p, message: "empty `catch` block: handle, re-throw, or remove the try/catch" })
+          report(node, "empty-catch", "empty `catch` block: handle, re-throw, or remove the try/catch")
         } else if (node.variableDeclaration) {
           // Has a bound variable — check if it's narrowed with instanceof
           const varName = node.variableDeclaration.name.getText(sourceFile)
@@ -271,8 +261,7 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
           const hasInstanceof = blockText.includes(`instanceof`)
           const hasRethrow = blockText.includes(`throw ${varName}`) || blockText.includes(`throw new`)
           if (!hasInstanceof && !hasRethrow) {
-            const p = pos(node)
-            violations.push({ ruleId: "catch-without-narrowing", filePath, ...p, message: "`catch` without `instanceof` narrowing or re-throw: narrow the error type or re-throw" })
+            report(node, "catch-without-narrowing", "`catch` without `instanceof` narrowing or re-throw: narrow the error type or re-throw")
           }
         }
       }
@@ -284,9 +273,6 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
   visit(sourceFile)
 
   // ── @ts-ignore / @ts-expect-error in comments ──
-  const commentRanges = [
-    ...(ts.getLeadingCommentRanges(source, 0) ?? []),
-  ]
   // Scan all comments via regex for reliability
   const commentRegex = /\/\/\s*@ts-(ignore|expect-error)/g
   let match: RegExpExecArray | null

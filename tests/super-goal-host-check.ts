@@ -1,7 +1,7 @@
 // Run: bun tests/super-goal-host-check.ts [--async-wake | --async-wake-stock | --async-wake-baseline |
 //   --async-wake-stopped | --async-wake-delayed-stop | --async-wake-stale-dispatch | --async-wake-late-stop |
 //   --async-wake-benign-command | --async-wake-native-disabled | --async-wake-existing-todo | --async-wake-rejected-wait]
-// Requires Bun with POSIX Terminal support and omp (or set OMO_SUPER_GOAL_OMP to its path).
+// Requires Bun with POSIX Terminal support and omp (or set SUPERKIT_SUPER_GOAL_OMP to its path).
 // Exercises the editor, not RPC prompt text or a programmatic sendUserMessage.
 import { strict as assert } from "node:assert";
 import { EventEmitter } from "node:events";
@@ -47,7 +47,7 @@ const wakeMarker = "SUPER-ASYNC-WAKE-RESULT";
 const independentFile = "independent.txt";
 const todoItems = ["Collect the local job output", "Verify the fixture"];
 const rejectedWaitMarker = "SUPER-PROBE-NATIVE-WAIT-REJECTED";
-const recoveryType = "omo-ultrawork:goal-async-recovery";
+const recoveryType = "omp-super:goal-async-recovery";
 const stopCommand = "/stop-continuation";
 const superstackState = "omp-superstack:state";
 const jobRelease = Promise.withResolvers<void>();
@@ -86,7 +86,7 @@ function goalRecords(rows: RecordValue[]): RecordValue[] {
   return rows.filter(row => row.type === "mode_change" && (row.mode === "goal" || row.mode === "goal_paused") && row.data?.goal);
 }
 function isSavedStop(row: RecordValue): boolean {
-  return row.customType === "omo-ultrawork:continuation" && row.data?.stopped === true;
+  return row.customType === "omp-super:continuation" && row.data?.stopped === true;
 }
 function assertOpenTodoSnapshot(message: RecordValue, operation: "init" | "view"): void {
   assert.equal(message.isError, false, `the native TODO ${operation} must succeed`);
@@ -225,7 +225,7 @@ async function checkAsyncWake(goalRequest: RecordValue, goalId: string, cwd: str
   assert.equal(receipts.length, expectRecovery ? 1 : 0);
   if (wakeExistingTodo) {
     const todo = rows.findIndex(row => row.message?.role === "toolResult" && row.message.toolName === "todo" && row.message.details?.op === "init");
-    const owner = rows.findIndex(row => row.customType === "omo-ultrawork:goal-owner" && row.data?.goalId === goalId);
+    const owner = rows.findIndex(row => row.customType === "omp-super:goal-owner" && row.data?.goalId === goalId);
     assert(todo !== -1 && todo < owner, "the native TODO commit must predate SUPER's ownership record");
   }
   console.log(JSON.stringify({ status: "PASS", scenario: wakeBenignCommand ? "bare /superstack enabled routing without pausing the goal; native job woke without recovery" :
@@ -240,7 +240,7 @@ async function checkAsyncWake(goalRequest: RecordValue, goalId: string, cwd: str
     wakeStock ? "stock OMP without guarded admission woke only for native job delivery" : "flag-disabled SUPER left native OMP to deliver the job",
     stopHooks, nativeContinuations, recoveryTurns: receipts.length, requests: requestCount }));
 }
-const root = mkdtempSync(join(tmpdir(), "omo-super-goal-tui-"));
+const root = mkdtempSync(join(tmpdir(), "omp-super-goal-tui-"));
 let terminal: Bun.Terminal | undefined;
 let child: Bun.Subprocess | undefined;
 let server: Bun.Server<undefined> | undefined;
@@ -347,35 +347,35 @@ try {
     },
   });
   child = Bun.spawn([
-    process.env.OMO_SUPER_GOAL_OMP ?? "omp", "--offline", "--no-extensions",
+    process.env.SUPERKIT_SUPER_GOAL_OMP ?? "omp", "--offline", "--no-extensions",
     // Late stop holds model context after Superkit has already projected it.
     ...((wakeDelayedStop || wakeStaleDispatch || wakeBenignCommand)
       ? ["-e", join(repo, "tests/fixtures/super-goal-provider.ts"), "-e", join(repo, "index.ts")]
       : ["-e", join(repo, "index.ts"), "-e", join(repo, "tests/fixtures/super-goal-provider.ts")]),
-    "--model", `omo-super-probe/${model}`, "--cwd", cwd, "--session-dir", sessions,
+    "--model", `omp-super-probe/${model}`, "--cwd", cwd, "--session-dir", sessions,
     // Register the native goal tool and, for the wake scenario, real TODO and job tools.
     "--config", config, "--tools", wakeRejectedWait ? "goal,todo,bash,wait" : wakeProbe ? "goal,todo,bash" : "goal", "--no-skills", "--no-rules", "--no-title", "--no-lsp", "--no-prewalk",
     ...(wakeProbe ? ["--approval-mode", "yolo"] : []),
-    ...(wakeBaseline ? ["--omo-ulw-continuation-disabled"] : []),
+    ...(wakeBaseline ? ["--super-continuation-disabled"] : []),
     "Keep this local model stream open for the terminal input regression.",
   ], {
     cwd, terminal, timeout: 65000, killSignal: "SIGKILL",
     env: {
       PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
       HOME: home, USERPROFILE: home, PI_CONFIG_DIR: configDirName, PI_CODING_AGENT_DIR: agentDir, TERM: "xterm-256color",
-      OMO_SUPER_PROBE_BASE_URL: `http://127.0.0.1:${server.port}/v1`,
-      OMO_SUPER_GOAL_EVENTS_URL: `http://127.0.0.1:${server.port}/events`,
-      OMO_SUPER_ASYNC_WAKE_PROBE: wakeProbe ? "1" : "",
-      OMO_SUPER_GOAL_REJECT_WAIT: wakeRejectedWait ? rejectedWaitMarker : "",
-      OMO_SUPER_GOAL_HOLD_CONTEXT: holdRecoveryContext ? "1" : "",
-      OMO_SUPER_PROBE_PROVIDER: "", OMO_SUPER_PROBE_MODEL: model, OMO_SUPER_PROBE_CONTINUATION: "",
+      SUPERKIT_SUPER_PROBE_BASE_URL: `http://127.0.0.1:${server.port}/v1`,
+      SUPERKIT_SUPER_GOAL_EVENTS_URL: `http://127.0.0.1:${server.port}/events`,
+      SUPERKIT_SUPER_ASYNC_WAKE_PROBE: wakeProbe ? "1" : "",
+      SUPERKIT_SUPER_GOAL_REJECT_WAIT: wakeRejectedWait ? rejectedWaitMarker : "",
+      SUPERKIT_SUPER_GOAL_HOLD_CONTEXT: holdRecoveryContext ? "1" : "",
+      SUPERKIT_SUPER_PROBE_PROVIDER: "", SUPERKIT_SUPER_PROBE_MODEL: model, SUPERKIT_SUPER_PROBE_CONTINUATION: "",
     },
     onExit(_child, code, signal, error) { if (!stopping) fail(error ?? new Error(`TUI exited early: ${code}/${signal}`)); },
   });
   const startup = await started;
   if (wakeStock) assert.equal(startup.guardedMessage, false, "select stock omp without guarded admission for --async-wake-stock");
   if (expectRecovery || holdRecoveryContext) {
-    assert.equal(startup.guardedMessage, true, "set OMO_SUPER_GOAL_OMP to an omp with guarded admission for this scenario");
+    assert.equal(startup.guardedMessage, true, "set SUPERKIT_SUPER_GOAL_OMP to an omp with guarded admission for this scenario");
   }
   await streaming; // Actual decoded model delta: startup/editor initialization has finished.
   assert.equal(requestCount, 1);
@@ -510,7 +510,7 @@ async function checkGoalControls(next: RecordValue, creation: RecordValue, initi
   const ordinary = expectEvent("provider", event => JSON.stringify(event.body).includes("TUI-ORDINARY-STOPPED"));
   terminal.write("TUI-ORDINARY-STOPPED\r");
   const ordinaryRequest = await ordinary;
-  assert(JSON.stringify(ordinaryRequest.body).includes("<omp-ulw-continuation-paused>"));
+  assert(JSON.stringify(ordinaryRequest.body).includes("<omp-super-continuation-paused>"));
   const ordinaryIdle = expectEvent("probe_idle", event => event.label === "ordinary");
   terminal.write("/super-probe-wait-idle ordinary\r");
   streams.get(ordinaryRequest.number)?.();
@@ -524,7 +524,7 @@ async function checkGoalControls(next: RecordValue, creation: RecordValue, initi
   assert.equal((await resumed).goal.id, creation.goal.id);
   await resumeFinished;
   const rows = journal();
-  assert.equal(rows.findLast(row => row.customType === "omo-ultrawork:continuation")?.data?.stopped, false, "resume must lift the journaled stop");
+  assert.equal(rows.findLast(row => row.customType === "omp-super:continuation")?.data?.stopped, false, "resume must lift the journaled stop");
   const afterControls = goalRecords(rows);
   for (const row of afterControls) {
     assert.equal(row.data.goal.id, creation.goal.id, "controls must preserve goal ID");

@@ -17,8 +17,8 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { assertNever, runTool } from "../shared/run-tool.ts";
+import { runProject, scaffoldArgs, ScaffoldError } from "../shared/scaffold-cli.ts";
 
 const USAGE = `Usage: bun run new-project.ts <name> [--path <dir>] [--lib]
 
@@ -95,43 +95,6 @@ htmlcov/
 
 type ProjectOptions = { readonly name: string; readonly path: string; readonly lib: boolean };
 
-type Cli =
-  | { readonly kind: "run"; readonly options: ProjectOptions }
-  | { readonly kind: "help" }
-  | { readonly kind: "usage"; readonly problem: string };
-
-class ScaffoldError extends Error {
-  constructor(
-    readonly kind: "exists" | "uv-unavailable" | "uv-init-failed",
-    message: string,
-  ) {
-    super(message);
-    this.name = "ScaffoldError";
-  }
-}
-
-function parseCli(): Cli {
-  try {
-    const { values, positionals } = parseArgs({
-      args: Bun.argv.slice(2),
-      options: {
-        path: { type: "string", short: "p", default: "." },
-        lib: { type: "boolean", default: false },
-        help: { type: "boolean", short: "h", default: false },
-      },
-      allowPositionals: true,
-      strict: true,
-    });
-    if (values.help) return { kind: "help" };
-    const [name, ...extra] = positionals;
-    if (name === undefined || extra.length > 0) return { kind: "usage", problem: "expected exactly one project name" };
-    return { kind: "run", options: { name, path: values.path, lib: values.lib } };
-  } catch (error) {
-    if (error instanceof TypeError) return { kind: "usage", problem: error.message };
-    throw error;
-  }
-}
-
 function withoutDependencyGroups(pyproject: string): string {
   const kept: string[] = [];
   let skipping = false;
@@ -154,11 +117,10 @@ function initProject(projectDir: string, lib: boolean): void {
       return;
     case "unavailable":
       throw new ScaffoldError(
-        "uv-unavailable",
         `uv could not be started (${init.reason}); install it: curl -LsSf https://astral.sh/uv/install.sh | sh`,
       );
     case "failed":
-      throw new ScaffoldError("uv-init-failed", `uv init failed: ${init.stderr}`);
+      throw new ScaffoldError(`uv init failed: ${init.stderr}`);
     default:
       return assertNever(init);
   }
@@ -182,7 +144,7 @@ function addDevTools(projectDir: string): void {
 
 function scaffold({ name, path, lib }: ProjectOptions): void {
   const projectDir = join(path, name);
-  if (existsSync(projectDir)) throw new ScaffoldError("exists", `${projectDir} already exists`);
+  if (existsSync(projectDir)) throw new ScaffoldError(`${projectDir} already exists`);
   initProject(projectDir, lib);
 
   const pyprojectPath = join(projectDir, "pyproject.toml");
@@ -200,30 +162,8 @@ function scaffold({ name, path, lib }: ProjectOptions): void {
   console.log(`  cd ${name} && uv sync && uv run basedpyright . && uv run ruff check .`);
 }
 
-function main(): number {
-  const cli = parseCli();
-  switch (cli.kind) {
-    case "help":
-      console.log(USAGE);
-      return 0;
-    case "usage":
-      console.error(`Error: ${cli.problem}\n\n${USAGE}`);
-      return 2;
-    case "run":
-      break;
-    default:
-      return assertNever(cli);
-  }
-  try {
-    scaffold(cli.options);
-    return 0;
-  } catch (error) {
-    if (error instanceof ScaffoldError) {
-      console.error(`Error: ${error.message}`);
-      return 1;
-    }
-    throw error;
-  }
-}
-
-process.exit(main());
+const { name, values } = scaffoldArgs(USAGE, "project", {
+  path: { type: "string", short: "p", default: "." },
+  lib: { type: "boolean", default: false },
+});
+runProject(() => scaffold({ name, ...values }));

@@ -20,8 +20,7 @@
 import { chmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { parseArgs } from "node:util";
-import { assertNever } from "../shared/run-tool.ts";
+import { scaffoldArgs } from "../shared/scaffold-cli.ts";
 
 const USAGE = `Usage: bun run new-script.ts <name> [--output <path>] [--deps <dep>]... [--py <version>]
 
@@ -36,38 +35,10 @@ Options:
 
 type ScriptOptions = {
   readonly name: string;
-  readonly output: string | undefined;
+  readonly output?: string;
   readonly deps: readonly string[];
   readonly py: string;
 };
-
-type Cli =
-  | { readonly kind: "run"; readonly options: ScriptOptions }
-  | { readonly kind: "help" }
-  | { readonly kind: "usage"; readonly problem: string };
-
-function parseCli(): Cli {
-  try {
-    const { values, positionals } = parseArgs({
-      args: Bun.argv.slice(2),
-      options: {
-        output: { type: "string", short: "o" },
-        deps: { type: "string", short: "d", multiple: true, default: [] },
-        py: { type: "string", default: "3.13" },
-        help: { type: "boolean", short: "h", default: false },
-      },
-      allowPositionals: true,
-      strict: true,
-    });
-    if (values.help) return { kind: "help" };
-    const [name, ...extra] = positionals;
-    if (name === undefined || extra.length > 0) return { kind: "usage", problem: "expected exactly one script name" };
-    return { kind: "run", options: { name, output: values.output, deps: values.deps, py: values.py } };
-  } catch (error) {
-    if (error instanceof TypeError) return { kind: "usage", problem: error.message };
-    throw error;
-  }
-}
 
 function renderScript(pythonVersion: string, deps: readonly string[], filename: string): string {
   const depsBlock =
@@ -114,21 +85,10 @@ function writeScript({ name, output, deps, py }: ScriptOptions): void {
   console.log(`  Run: uv run ${dest}`);
 }
 
-function main(): number {
-  const cli = parseCli();
-  switch (cli.kind) {
-    case "help":
-      console.log(USAGE);
-      return 0;
-    case "usage":
-      console.error(`Error: ${cli.problem}\n\n${USAGE}`);
-      return 2;
-    case "run":
-      writeScript(cli.options);
-      return 0;
-    default:
-      return assertNever(cli);
-  }
-}
-
-process.exit(main());
+const { name, values } = scaffoldArgs(USAGE, "script", {
+  output: { type: "string", short: "o" },
+  deps: { type: "string", short: "d", multiple: true, default: [] },
+  py: { type: "string", default: "3.13" },
+});
+writeScript({ name, ...values });
+process.exit(0);

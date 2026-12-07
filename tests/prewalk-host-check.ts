@@ -158,7 +158,7 @@ try {
     assert(profile);
     assert(system.includes(profile.prompt), "handoff must refresh the model's actual working profile");
     assert.equal(system.match(/<omp-model-preset>/g)?.length, 1);
-    assert(system.includes("<omp-ulw-policy>"), "task scope changes must preserve armed SUPER");
+    assert(system.includes("<omp-super-policy>"), "task scope changes must preserve armed SUPER");
   }
   const steering = implementation.calls.map(call => messages(call, ["user"])).join("\n");
   assert(steering.includes("Prewalk checkpoint:"));

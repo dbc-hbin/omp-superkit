@@ -106,6 +106,10 @@ class Violation:
         return f"{self.file}:{self.line}:{self.col}: [{self.rule}] {self.message}"
 
 
+def _at_node(rule: str, file: Path, node: ast.expr | ast.stmt | ast.ExceptHandler, message: str) -> Violation:
+    return Violation(rule, file, node.lineno, node.col_offset + 1, message)
+
+
 def discover_files(inputs: Iterable[Path]) -> list[Path]:
     seen: set[Path] = set()
     for raw in inputs:
@@ -150,22 +154,16 @@ def find_node_violations(tree: ast.AST, file: Path) -> list[Violation]:
             and node.args
             and is_any_node(node.args[0])
         ):
-            violations.append(Violation(
-                rule="cast-any",
-                file=file,
-                line=node.lineno,
-                col=node.col_offset + 1,
-                message="cast(Any, ...) - narrow with isinstance/TypeGuard or use a Protocol/TypedDict",
+            violations.append(_at_node(
+                "cast-any", file, node,
+                "cast(Any, ...) - narrow with isinstance/TypeGuard or use a Protocol/TypedDict",
             ))
 
         if isinstance(node, ast.ExceptHandler):
             if node.type is None:
-                violations.append(Violation(
-                    rule="bare-except",
-                    file=file,
-                    line=node.lineno,
-                    col=node.col_offset + 1,
-                    message="bare `except:` - catch the narrowest exception you mean",
+                violations.append(_at_node(
+                    "bare-except", file, node,
+                    "bare `except:` - catch the narrowest exception you mean",
                 ))
 
             if len(node.body) != 1:
@@ -173,24 +171,18 @@ def find_node_violations(tree: ast.AST, file: Path) -> list[Violation]:
 
             body = node.body[0]
             if isinstance(body, ast.Pass):
-                violations.append(Violation(
-                    rule="silent-except",
-                    file=file,
-                    line=body.lineno,
-                    col=body.col_offset + 1,
-                    message="silent `except: pass` - log, re-raise, or actually handle the error",
+                violations.append(_at_node(
+                    "silent-except", file, body,
+                    "silent `except: pass` - log, re-raise, or actually handle the error",
                 ))
             elif (
                 isinstance(body, ast.Expr)
                 and isinstance(body.value, ast.Constant)
                 and body.value.value is Ellipsis
             ):
-                violations.append(Violation(
-                    rule="silent-except",
-                    file=file,
-                    line=body.lineno,
-                    col=body.col_offset + 1,
-                    message="silent `except: ...` - log, re-raise, or actually handle the error",
+                violations.append(_at_node(
+                    "silent-except", file, body,
+                    "silent `except: ...` - log, re-raise, or actually handle the error",
                 ))
 
     return violations
@@ -205,34 +197,19 @@ def find_import_violations(tree: ast.AST, source_lines: list[str], file: Path) -
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):  # noqa: IF_VARIANT_OK  — filtering walk, not closed union
-            for alias in node.names:
-                top = alias.name.split(".")[0]
-                if top not in BANNED_IMPORTS:
-                    continue
-                rule, opt_re, message = BANNED_IMPORTS[top]
-                if opt_re.search(line_text(node.lineno)):
-                    continue
-                violations.append(Violation(
-                    rule=rule,
-                    file=file,
-                    line=node.lineno,
-                    col=node.col_offset + 1,
-                    message=message,
-                ))
+            modules = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
-            top = (node.module or "").split(".")[0]
-            if top not in BANNED_IMPORTS:
+            modules = [node.module or ""]
+        else:
+            continue
+
+        for module in modules:
+            ban = BANNED_IMPORTS.get(module.partition(".")[0])
+            if ban is None:
                 continue
-            rule, opt_re, message = BANNED_IMPORTS[top]
-            if opt_re.search(line_text(node.lineno)):
-                continue
-            violations.append(Violation(
-                rule=rule,
-                file=file,
-                line=node.lineno,
-                col=node.col_offset + 1,
-                message=message,
-            ))
+            rule, opt_re, message = ban
+            if not opt_re.search(line_text(node.lineno)):
+                violations.append(_at_node(rule, file, node, message))
 
     return violations
 
@@ -318,21 +295,13 @@ def find_dataclass_violations(
                 has_slots = False
 
             if not has_frozen and not MUTABLE_OK_RE.search(dec_line):
-                violations.append(Violation(
-                    rule="mutable-dataclass",
-                    file=file,
-                    line=dec.lineno,
-                    col=dec.col_offset + 1,
-                    message=f"class {node.name}: @dataclass without frozen=True",
+                violations.append(_at_node(
+                    "mutable-dataclass", file, dec, f"class {node.name}: @dataclass without frozen=True",
                 ))
 
             if not has_slots and not SLOTS_OK_RE.search(dec_line):
-                violations.append(Violation(
-                    rule="missing-slots",
-                    file=file,
-                    line=dec.lineno,
-                    col=dec.col_offset + 1,
-                    message=f"class {node.name}: @dataclass without slots=True",
+                violations.append(_at_node(
+                    "missing-slots", file, dec, f"class {node.name}: @dataclass without slots=True",
                 ))
     return violations
 
@@ -360,12 +329,9 @@ def find_dict_return_violations(
         if DICT_OK_RE.search(func_line):
             continue
 
-        violations.append(Violation(
-            rule="raw-dict-return",
-            file=file,
-            line=node.lineno,
-            col=node.col_offset + 1,
-            message=f"`{node.name}` returns bare dict - use TypedDict/dataclass/Pydantic model",
+        violations.append(_at_node(
+            "raw-dict-return", file, node,
+            f"`{node.name}` returns bare dict - use TypedDict/dataclass/Pydantic model",
         ))
     return violations
 
@@ -413,12 +379,8 @@ def find_match_violations(
                         break
 
         if not has_assert_never:
-            violations.append(Violation(
-                rule="missing-assert-never",
-                file=file,
-                line=node.lineno,
-                col=node.col_offset + 1,
-                message="match without `case _: assert_never(x)` default",
+            violations.append(_at_node(
+                "missing-assert-never", file, node, "match without `case _: assert_never(x)` default",
             ))
     return violations
 
@@ -459,12 +421,9 @@ def find_generic_exception_violations(
         if GENERIC_ERR_OK_RE.search(raise_line):
             continue
 
-        violations.append(Violation(
-            rule="generic-exception",
-            file=file,
-            line=node.lineno,
-            col=node.col_offset + 1,
-            message=f"`raise {exc_name}(\"...\")` - define a typed error class instead",
+        violations.append(_at_node(
+            "generic-exception", file, node,
+            f"`raise {exc_name}(\"...\")` - define a typed error class instead",
         ))
     return violations
 
@@ -507,12 +466,9 @@ def find_object_annotation_violations(
                 line = source_lines[child.lineno - 1] if child.lineno <= len(source_lines) else ""
                 if OBJECT_OK_RE.search(line):
                     return
-                violations.append(Violation(
-                    rule="no-object",
-                    file=file,
-                    line=child.lineno,
-                    col=child.col_offset + 1,
-                    message="`object` as type annotation \u2014 use Protocol, TypeVar, or union",
+                violations.append(_at_node(
+                    "no-object", file, child,
+                    "`object` as type annotation \u2014 use Protocol, TypeVar, or union",
                 ))
 
     for node in ast.walk(tree):
@@ -557,12 +513,9 @@ def find_if_elif_variant_violations(
         while orelse and len(orelse) == 1 and isinstance(orelse[0], ast.If):
             elif_node = orelse[0]
             if _is_isinstance_test(elif_node.test) or _is_enum_comparison(elif_node.test):
-                violations.append(Violation(
-                    rule="if-elif-on-variant",
-                    file=file,
-                    line=node.lineno,
-                    col=node.col_offset + 1,
-                    message="isinstance/enum if/elif chain \u2014 use match/case + assert_never",
+                violations.append(_at_node(
+                    "if-elif-on-variant", file, node,
+                    "isinstance/enum if/elif chain \u2014 use match/case + assert_never",
                 ))
                 break
             orelse = elif_node.orelse
@@ -593,12 +546,9 @@ def find_broad_except_violations(
         if BROAD_EXCEPT_OK_RE.search(line):
             continue
 
-        violations.append(Violation(
-            rule="broad-except",
-            file=file,
-            line=node.lineno,
-            col=node.col_offset + 1,
-            message=f"`except {exc_name}` is too broad \u2014 catch the specific exception you expect",
+        violations.append(_at_node(
+            "broad-except", file, node,
+            f"`except {exc_name}` is too broad \u2014 catch the specific exception you expect",
         ))
     return violations
 

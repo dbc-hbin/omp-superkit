@@ -14,7 +14,7 @@ bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
 omp -e ./omp-superkit
 ```
 
-In the interactive TUI, enter `/super <task>` or `super <task>` to activate SUPER. It starts an OMP-native goal if continuation isn't stopped and there is no existing goal to preserve. Existing goals, including paused or budget-limited ones, are preserved. RPC clients must create native goals separately.
+In the interactive TUI, enter `/super <task>` or `super <task>` to activate SUPER. Unless `--super-disabled` is set, the extension routes that interactive invocation through OMP's native `/goal` and starts a native goal if continuation isn't stopped and there is no existing goal to preserve. Existing goals, including paused or budget-limited ones, are preserved. RPC clients must create native goals separately.
 
 Slash commands must start the input; mentions such as `Explain /super` do not activate them. Plain SUPER does not select a specialized command, and specialized commands do not start a separate plain native goal. Restart OMP after changing the installed extension.
 
@@ -27,7 +27,7 @@ With an active goal, an agent cannot pause it or wait on a question just because
 - Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/moonshot/SKILL.md). The agent does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
 - For a compound task, try `Add the setting to the preferences screen, then check it at a narrow viewport.` in Superstack mode. It selects both implementation and visual verification; you don't need to name the skills.
 
-Invoke `/skill:moonshot <task>` to use Moonshot Engineering without enabling Superstack. The main agent can also select it when you explicitly ask for one of its four modes: order-of-magnitude performance, radical code reduction without behavior loss, bug history to property tests, or proof or falsification of implicit invariants. A plan or audit does not authorize implementation. Neither route creates a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
+Invoke `/skill:moonshot <task>` to use Moonshot Engineering without enabling Superstack. The main agent can also select it when you explicitly ask for one of its four modes: order-of-magnitude performance, radical code reduction without behavior loss, bug history to property tests, or proof or falsification of implicit invariants. A plan or audit does not authorize implementation. Neither route creates a native goal. `--super-workflows-disabled` disables automatic selection.
 
 `/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
 
@@ -55,11 +55,11 @@ The agent defaults to OMP's **SLOW** role (`@slow`). **GPT‑6.2 Astra** is reco
 | `/super-graph` | Execute a persistent dependency graph | `workflowz` |
 | `/super-research` | Research with sources and counterarguments | `workflowz` |
 
-All commands in the table also work without the leading `/`. Skill IDs match these command names. Use the SUPER names in place of the removed ULW commands and skill aliases. CLI flags and saved session, goal and workflow data need no migration.
+All commands in the table also work without the leading `/`. Skill IDs match these command names. `--super-disabled` disables SUPER activation and the automatic interactive `/super` route to a native goal; it does not disable OMP's own `/goal` control. `--super-workflows-disabled` disables automatic workflow routing. `--super-continuation-disabled` disables the extension's automatic continuation: its recovery turn for a native goal that stopped without progress, its guarded background-wait recovery, and disk continuation from work state. It does not disable or alter native OMP goal modes or their independent continuation. Superkit restores only the current SUPER state format and workflow paths. Old records are not migrated; a stop recorded only in the old format is not restored.
 
-Use `/stop-continuation` to pause automatic SUPER continuation for the current session without deleting its plan or evidence. Use `/resume-continuation` to re-enable eligible work. These commands do not cancel running workers. In the TUI they can also pause the native goal created by this session's plain SUPER invocation and resume only the goal they paused; they do not take over an unrelated goal. If OMP reports the native goal is busy, automatic SUPER continuation is stopped but the goal has not been paused. To pause it too, run `/stop-continuation` again when idle. RPC clients control native goals separately through the goal API.
+Use `/stop-continuation` to pause automatic SUPER continuation for the current session without deleting its plan or evidence. Use `/resume-continuation` to explicitly resume eligible work and authorize its disk state for this branch. Automatic disk continuation otherwise requires the current explicit invocation for the workflow that owns the state (`/super-run`, `/super-loop` or `/super-research`) in this session, or `/resume-continuation`; reopening a saved session or finding an active file is not enough. A SUPER Run also requires its existing canonical `doc/super-run/ledger.jsonl`, with rows bound to the current bare OMP session id (without the `omp:` prefix) and the work's exact `active_plan`; no alternate ledger path is read. These commands do not cancel running workers. In the TUI they can also pause the native goal created by this session's plain SUPER invocation and resume only the goal they paused; they do not take over an unrelated goal. If OMP reports the native goal is busy, automatic SUPER continuation is stopped but the goal has not been paused. To pause it too, run `/stop-continuation` again when idle. RPC clients control native goals separately through the goal API.
 
-If a SUPER goal turn in the TUI returns with open TODOs while OMP waits for a background job, SUPER can offer one continuation per goal to do work that does not depend on that job. This requires OMP's guarded-message API and `interactive` in `goal.continuationModes`, and respects `/stop-continuation` and `--omo-ulw-continuation-disabled`. On OMP builds without that API, SUPER waits for native result delivery instead of starting an unguarded turn. Neither path restarts the job.
+If a SUPER goal turn in the TUI returns with open TODOs while OMP waits for a background job, SUPER can offer one continuation per goal to do work that does not depend on that job. This requires OMP's guarded-message API and `interactive` in `goal.continuationModes`, and respects `/stop-continuation` and `--super-continuation-disabled`. On OMP builds without that API, SUPER waits for native result delivery instead of starting an unguarded turn. Neither path restarts the job.
 
 Commands with a default keyword add it unless one is already specified, respecting OMP's keyword settings and tool requirements. For RPC, use `prompt` with the appropriate `streamingBehavior`; separate `steer` and `follow_up` requests bypass keyword processing. Direct `/skill:` calls still use the installed skill IDs. For workflows that use a keyword, specify it explicitly when a direct skill call or initial CLI text bypasses the input hook.
 
@@ -80,7 +80,7 @@ Superkit ships its own model profiles and applies them independently to main and
 
 Loading Superkit forces the native edit variant for the session: model selectors containing `gpt` (case-insensitive) use `apply_patch`; all other models use `replace`. This takes precedence over edit-format preferences without writing configuration files. OMP's `edit.mode: none`, tool restrictions and approvals still apply.
 
-Models with `gemini` anywhere in their display name, model ID name segment, or logical model ID name segment use the shared [`gemini-4-argon` preset](prompts/models/gemini.js), regardless of letter case. A provider or gateway name alone does not select the preset. The preset adapts Senpi's Argon prompt and OMO's Gemini workflow guidance to Superkit, without changing the selected model.
+Models with `gemini` anywhere in their display name, model ID name segment, or logical model ID name segment use the shared [`gemini-4-argon` preset](prompts/models/gemini.js), regardless of letter case. A provider or gateway name alone does not select the preset. The preset adapts Senpi's Argon prompt and Oh My OpenAgent's Gemini workflow guidance to Superkit, without changing the selected model.
 
 When a request offers Eval, Superkit recommends it for ordinary bridge calls, even for one call and even when the same tool is listed directly. Requests without Eval keep their native routes. Google-format requests use the tools offered on that request. The ACP-based Antigravity CLI owns its tool transport, so Superkit adds conditional Eval guidance to the session prompt rather than rewriting its tool declarations. Superkit does not hide tools, duplicate schemas, or grant permissions.
 
@@ -105,7 +105,7 @@ bun upstream/materialize-frontend-refs.mjs
 
 A GitHub source archive omits submodules and generated references. For deployment without Git, copy the complete materialized `skills/` tree. Initialization and upstream updates need network access; reference generation is local.
 
-Edit model templates directly in [prompts/models/](prompts/models/), including the [GPT‑6.2 Astra/Sol template](prompts/models/gpt-6.2.ts). [Model routing](prompts/models/model-routing.js) handles aliases, and [presets.ts](src/request/presets.ts) combines the templates with active OMP tool and session guidance. Presets are no longer fetched or generated from OMO or Senpi.
+Edit model templates directly in [prompts/models/](prompts/models/), including the [GPT‑6.2 Astra/Sol template](prompts/models/gpt-6.2.ts). [Model routing](prompts/models/model-routing.js) handles aliases, and [presets.ts](src/request/presets.ts) combines the templates with active OMP tool and session guidance. Presets are no longer fetched or generated from Oh My OpenAgent or Senpi.
 
 ```bash
 bun run check
@@ -117,7 +117,7 @@ bun run test:host
 To test guarded recovery, apply [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch) to a separate OMP checkout at `v19.4.5` (`0c829830874b67f7e2a7759126e42890ca4d44c3`). Run `bun install --frozen-lockfile` there and use a matching 19.4.5 native addon (`bun run build:native` builds it from source). Point the test at a launcher that runs `bun /absolute/path/to/omp/packages/coding-agent/src/cli.ts "$@"`; leave the installed OMP unchanged. The guard runs after the TUI context and native pre-model hooks, not after provider-specific payload hooks.
 
 ```bash
-OMO_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
+SUPERKIT_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
 ```
 
 ## Attribution

@@ -6,7 +6,7 @@ import { registerSuperstackSkillGate } from "./superstack-skills";
 const name = "superstack";
 const stateType = "omp-superstack:state";
 const policyTag = "omp-superstack-policy";
-const disabledFlag = "omo-ulw-workflows-disabled";
+const disabledFlag = "super-workflows-disabled";
 const nativePrefix = /^\s*\/skill:superstack(?=\s|$)\s*/;
 const nativeToken = /(?:^|\s)\/skill:superstack(?=\s|$)/;
 const stackPrefix = /^\s*\/?superstack(?=\s|$)\s*/i;
@@ -267,9 +267,9 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
         const details = skillsClosed && nativeSkillDetails(message);
         return details && skills.owns(details.path);
       };
+      const gatedPointer = /^<omp-(refactor|unslop)-pointer>The user explicitly invoked \1\.[\s\S]*?<\/omp-\1-pointer>/gm;
       const closedDirective = (message: Message) => skillsClosed &&
-        message.role === "custom" && message.customType === "omo-ultrawork:directive" &&
-        typeof message.content === "string" && /<omp-(?:refactor|unslop)-pointer>/.test(message.content);
+        message.role === "custom" && message.display === false && messageText(message).search(gatedPointer) !== -1;
       if (!route && !ownControl && !native?.initial &&
         !messages.some(message => nativeDetails(message) || closedSkill(message) || closedDirective(message))) return;
 
@@ -292,7 +292,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
           continue;
         }
         if (closedDirective(message)) {
-          const remaining = messageText(message).replace(/<omp-(refactor|unslop)-pointer>[\s\S]*?<\/omp-\1-pointer>/g, "").trim();
+          const remaining = messageText(message).replace(gatedPointer, "").trim();
           projected.push(...projectText(message, remaining));
           changed = true;
           continue;

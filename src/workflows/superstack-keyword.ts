@@ -46,7 +46,7 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
     const scope = findScopedSettings(ctx.cwd);
     const enabled = lookup("magicKeywords.enabled");
     if (scope && enabled) {
-      const keywordEnabled = () => enabled.get(scope) === true && !pi.getFlag("omo-ulw-workflows-disabled");
+      const keywordEnabled = () => enabled.get(scope) === true && !pi.getFlag("super-workflows-disabled");
       matches = text => keywordEnabled() && containsMagicKeyword(keywordText(text), word);
       // SUPER can quote a competing keyword between input capture and delivery.
       identity = text => quoteChillax(text, magicKeywordRanges);

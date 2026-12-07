@@ -3,8 +3,8 @@ export interface HostPrompt {
   originalBehavior: string;
 }
 
-export const PRESET_OPENING = /<om[op]-model-preset>/;
-export const PRESET_REGION = /<(om[op]-model-preset)>([\s\S]*?)<\/\1>/g;
+export const PRESET_OPENING = /<omp-model-preset>/;
+export const PRESET_REGION = /<omp-model-preset>([\s\S]*?)<\/omp-model-preset>/g;
 const NATIVE_ROLE_INTRO = "You are omp's trusted coding assistant.\n\n";
 
 export function nativeFallbackBehavior(originalBehavior: string): string {

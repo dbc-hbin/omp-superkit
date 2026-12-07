@@ -156,10 +156,8 @@ test.each([
 });
 
 test("an already-owned profile cannot be nested by a second installation", () => {
-  for (const tag of ["omp-model-preset", "omo-model-preset"]) {
-    const first = replaceHostBehavior([base], `<${tag}>profile</${tag}>`);
-    expect(replaceHostBehavior(first?.blocks ?? [], "<omp-model-preset>other</omp-model-preset>")).toBeUndefined();
-  }
+  const first = replaceHostBehavior([base], "<omp-model-preset>profile</omp-model-preset>");
+  expect(replaceHostBehavior(first?.blocks ?? [], "<omp-model-preset>other</omp-model-preset>")).toBeUndefined();
 });
 
 test("model guidance owns behavioral sections while native capability and permission regions survive", () => {

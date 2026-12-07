@@ -6,7 +6,7 @@ type Message = Readonly<Record<string, unknown>>;
 
 const recovery = `The native goal is still active. The last automatic turn returned without new tool activity.
 Use the current goal and latest user instructions to choose and execute the next authorized unfinished step now. A partial-result recap is not a next step. Skip a blocked item only when the user's scope and actual dependencies allow it. Do not repeat the same reads or checks just to keep the loop alive. If all remaining authorized work is blocked, explain the concrete external prerequisite; do not claim completion.`;
-const asyncRecoveryType = "omo-ultrawork:goal-async-recovery";
+const asyncRecoveryType = "omp-super:goal-async-recovery";
 const asyncRecovery = `The active SUPER goal yielded with open TODOs while background work is still running. This is a one-time recovery turn, not a job result or new user authorization.
 Do the next authorized unfinished step now only if it can proceed independently of the running work. Respect the user's scope and TODO order. Use existing evidence; never rerun, cancel, or collect an unfinished job early. If only pending work remains, yield to OMP's normal result delivery rather than reporting partial work as finished.`;
 
@@ -178,9 +178,12 @@ export function registerGoalContinuation(pi: SuperApi, activeOwnedGoal: (ctx: Su
     // its inputs. The current attempt is still in the suffix of unclaimed input.
     const fresh = index > beforeReply;
     const keep = wake !== undefined && index >= 0 && (fresh || loop?.recovery === wake.attempt) && canAdmit(wake, ctx);
-    const projected = messages.filter(message => {
-      const details = asyncRecoveryDetails(message);
-      return !details || (keep && details.attempt === wake.attempt);
+    const projected = messages.filter((message, position) => {
+      if (keep && position === index) return true;
+      // Remove historical one-shot instructions by their purpose. Only a
+      // current, admitted attempt may carry this instruction into a request.
+      return !(message.role === "custom" && message.display === false && message.attribution === "agent" &&
+        (message.customType === asyncRecoveryType || messageText(message) === asyncRecovery));
     });
     if (projected.length !== messages.length) return { messages: projected };
   });

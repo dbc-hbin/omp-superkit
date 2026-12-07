@@ -7,6 +7,18 @@ import { superDirective } from "../../src/workflows/super";
 
 type Handler = (event: never, ctx: never) => unknown;
 
+function captureHooks(tools: Pick<Partial<Parameters<typeof ompSuper>[0]>, "getActiveTools" | "getAllTools"> = {}) {
+  const handlers = new Map<string, Handler[]>();
+  void ompSuper({
+    setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
+    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
+    getFlag: () => false, appendEntry: () => {},
+    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
+    ...tools,
+  });
+  return handlers;
+}
+
 async function runStartHooks(
   handlers: ReadonlyMap<string, readonly Handler[]>,
   event: { readonly prompt: string; readonly systemPrompt: readonly string[] },
@@ -37,22 +49,16 @@ test("the main extension registers Google AI Ultra for the native /login list", 
 });
 
 test("built-in Kiro only guides callable Eval and leaves the transcript and tool declarations intact", () => {
-  const handlers = new Map<string, Handler>();
   const parameters = { type: "object", properties: { language: { const: "js" } } };
   const evalTool = { name: "eval", parameters };
   const readTool = { name: "read" };
   let active = ["eval", "read"];
-  ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => active, getAllTools: () => [evalTool, readTool],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {},
-    on: (event: string, handler: Handler) => { handlers.set(event, handler); },
-  });
+  const handlers = captureHooks({ getActiveTools: () => active, getAllTools: () => [evalTool, readTool] });
   const ctx = {
     model: { id: "claude-haiku-4.5", provider: "kiro", api: "kiro-api" },
     agent: { kind: "main" }, sessionManager: { getSessionId: () => "local-kiro" },
   };
-  const hook = handlers.get("before_provider_request");
+  const hook = handlers.get("before_provider_request")?.at(-1);
   if (!hook) throw new Error("Expected the provider hook");
   const read = { toolSpecification: { name: "read", inputSchema: { json: { type: "object" } } } };
   const cell = { toolSpecification: { name: "eval", inputSchema: { json: parameters } } };
@@ -102,14 +108,8 @@ test("unsupported models preserve native policy and tools at turn start and afte
     },
   }));
   for (const initialModel of ["unknown-model", "gpt-6.1-sol", "gpt-6.1-terra", "gemini-3.5-flash"]) {
-    const handlers = new Map<string, Handler[]>();
     let activeTools = ["eval", "todo", "bash"];
-    ompSuper({
-      setLabel: () => {}, getCommands: () => [], getActiveTools: () => activeTools, getAllTools: () => nativeTools.map(tool => tool.function),
-      registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-      getFlag: () => false, appendEntry: () => {},
-      on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-    });
+    const handlers = captureHooks({ getActiveTools: () => activeTools, getAllTools: () => nativeTools.map(tool => tool.function) });
     const ctx = {
       cwd: ".", mode: "rpc", agent: { kind: "main" },
       sessionManager: { getSessionId: () => "native-fallback", getBranch: () => [] },
@@ -173,13 +173,7 @@ test("unsupported models preserve native policy and tools at turn start and afte
 });
 
 test("provider fallback refreshes the profile even with identical model id and name", () => {
-  const handlers = new Map<string, Handler[]>();
-  ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {},
-    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-  });
+  const handlers = captureHooks();
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; name: string; provider: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "main" },
     sessionManager: { getSessionId: () => "profile-test", getBranch: () => [] },
@@ -203,13 +197,7 @@ test("provider fallback refreshes the profile even with identical model id and n
 });
 
 test("SUPER policy refreshes stale system blocks across model fallback without touching user or tool text", () => {
-  const handlers = new Map<string, Handler[]>();
-  ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {},
-    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-  });
+  const handlers = captureHooks();
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "main" },
     sessionManager: { getSessionId: () => "model-fallback", getBranch: () => [] },
@@ -231,14 +219,8 @@ test("SUPER policy refreshes stale system blocks across model fallback without t
 });
 
 test("child profiles follow their model while preserving role, assignment, tools and completion", async () => {
-  const handlers = new Map<string, Handler[]>();
   let activeTools = ["read", "eval"];
-  ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => activeTools, getAllTools: () => [{ name: "read" }, { name: "eval" }, { name: "ask" }],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {},
-    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-  });
+  const handlers = captureHooks({ getActiveTools: () => activeTools, getAllTools: () => [{ name: "read" }, { name: "eval" }, { name: "ask" }] });
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; name: string; provider: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "sub" },
     sessionManager: { getSessionId: () => "child-assignment", getBranch: () => [] },
@@ -277,7 +259,7 @@ test("child profiles follow their model while preserving role, assignment, tools
     expect(updated.messages.at(-1)).toBe(user);
     expect(updated.tools).toBe(tools);
     expect(updated.messages[0].content.match(/<\/?omp-model-preset>/g)).toEqual(["<omp-model-preset>", "</omp-model-preset>"]);
-    expect(updated.messages[0].content).not.toContain("<omp-ulw-policy>");
+    expect(updated.messages[0].content).not.toContain("<omp-super-policy>");
     expect(hook({ payload: updated } as never, ctx as never)).toBe(updated);
   }
   // A new turn must use the child's current tool set, not a parent's or an earlier turn's.
@@ -298,13 +280,7 @@ test("child profiles follow their model while preserving role, assignment, tools
 });
 
 test("custom child prompts and their request payloads remain untouched", () => {
-  const handlers = new Map<string, Handler[]>();
-  ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => ["read"], getAllTools: () => [{ name: "read" }],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {},
-    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-  });
+  const handlers = captureHooks({ getActiveTools: () => ["read"], getAllTools: () => [{ name: "read" }] });
   const ctx = {
     cwd: ".", mode: "rpc", agent: { kind: "sub" },
     sessionManager: { getSessionId: () => "custom-child", getBranch: () => [] },
@@ -320,13 +296,7 @@ test("custom child prompts and their request payloads remain untouched", () => {
 });
 
 test("inactive tools mentioned by the host do not enable preset branches", async () => {
-  const handlers = new Map<string, Handler[]>();
-  ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => ["read"], getAllTools: () => [{ name: "read" }, { name: "ask" }],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {},
-    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-  });
+  const handlers = captureHooks({ getActiveTools: () => ["read"], getAllTools: () => [{ name: "read" }, { name: "ask" }] });
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; name: string; provider: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "main" },
     sessionManager: { getSessionId: () => "tool-availability", getBranch: () => [] },
@@ -341,13 +311,7 @@ test("inactive tools mentioned by the host do not enable preset branches", async
 
 test("print and json surfaces use app routing without terminal-only preambles", () => {
   for (const mode of ["print", "json"] as const) {
-    const handlers = new Map<string, Handler[]>();
-    ompSuper({
-      setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-      registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-      getFlag: () => false, appendEntry: () => {},
-      on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-    });
+    const handlers = captureHooks();
     const ctx: SuperContext & { mode: typeof mode; model: { id: string; name: string; provider: string; api: string } } = {
       cwd: ".", mode, agent: { kind: "main" },
       sessionManager: { getSessionId: () => `surface-${mode}`, getBranch: () => [] },
@@ -367,13 +331,7 @@ test("print and json surfaces use app routing without terminal-only preambles", 
 });
 
 test("native prewalk rewriting preserves user and tool content and unsupported profiles", async () => {
-  const handlers = new Map<string, Handler[]>();
-  ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {},
-    on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
-  });
+  const handlers = captureHooks();
   const ctx = {
     cwd: ".", mode: "rpc", agent: { kind: "main" },
     sessionManager: { getSessionId: () => "prewalk-context", getBranch: () => [] },

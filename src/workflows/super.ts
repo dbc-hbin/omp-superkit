@@ -97,7 +97,7 @@ export interface SuperApi {
 }
 
 // Keep persisted session keys, policy markers and shipped CLI flags stable.
-const stateType = "omo-ultrawork:state";
+const stateType = "omp-super:state";
 const skillRoot = fileURLToPath(new URL("../../skills/", import.meta.url));
 const superCommand = "super";
 const literalTaskWorkflows = new Set(["improve-task-prompt", "restate-user-intent", "reframe-with-domain-terms", "unslop"]);
@@ -118,7 +118,7 @@ function shippedSkillBody(name: string): string {
   skillBodies.set(name, body);
   return body;
 }
-export const superDirective = shippedSkillBody(superCommand).split("<ultrawork-mode>")[1].split("</ultrawork-mode>")[0];
+export const superDirective = shippedSkillBody(superCommand).split("<super-mode>")[1].split("</super-mode>")[0];
 const segmentEnd = String.raw`(?![-_.]?[A-Za-z0-9])`;
 // A mode invocation leads the input; mentions inside the task remain ordinary text.
 const invocationStart = String.raw`^\s*\/?`;
@@ -126,7 +126,7 @@ const invocationEnd = String.raw`(?=[\s:.,!?]|$)`;
 const workflowEnd = segmentEnd + String.raw`(?!\.[/\\])` + invocationEnd;
 const nativeGoalInvocation = new RegExp(invocationStart + superCommand + segmentEnd + invocationEnd, "i");
 const nativeKeyword = /(?<![\p{L}\p{N}_./\\-])(?<!::)(?:ultrathink|orchestrate|workflowz|jevify)(?![\p{L}\p{N}_/\\-])(?!\.[\p{L}\p{N}_-])(?!\()/u;
-const superPolicyBlock = /^<(?:om[op]-ulw-policy|omp-ulw-continuation-paused)>/;
+const superPolicyBlock = /^<omp-super-(?:policy|continuation-paused)>/;
 type Workflow = { readonly name: string; readonly pattern: RegExp; readonly nativeKeyword?: string };
 const workflows: readonly Workflow[] = [
   ...([
@@ -152,7 +152,7 @@ export function visibleSuperText(text: string): string {
     /^\s*(?:\[(?:[A-Z][A-Z0-9_-]{2,}|[\w.-]+ -> [\w.-]+)\]|[A-Z][\w.-]{0,30} \([^()\s]{1,40}\)(?:, | to )[\w.-]{1,40}:)/.test(text)) {
     return mask(text);
   }
-  text = text.replace(/<(om[op]-[a-z0-9-]+-pointer|ultrawork-mode|om[op]-(?:ulw|ultrawork)-reminder)>[\s\S]*?<\/\1>/gi, mask);
+  text = text.replace(/<(omp-[a-z0-9-]+-pointer|super-mode|omp-super-reminder)>[\s\S]*?<\/\1>/gi, mask);
   const fences = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n|$)/gm;
   for (;;) {
     const opening = fences.exec(text);
@@ -218,8 +218,8 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
 
 export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timestamp: unknown) => boolean,
   loadRecoveryHost?: Parameters<typeof registerGoalContinuation>[2]): void {
-  pi.registerFlag("omo-ultrawork-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
-  pi.registerFlag("omo-ulw-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
+  pi.registerFlag("super-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
+  pi.registerFlag("super-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
   const stack = createSuperstack(pi, {
     path: join(skillRoot, "superstack", "SKILL.md"),
     body: () => shippedSkillBody("superstack"),
@@ -234,7 +234,7 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
   const resetProgress = (fingerprint?: string) => { continuationFingerprint = fingerprint; consecutiveContinuations = 0; };
   const continuation = registerContinuationControls(pi, resetProgress);
   const recoverGoal = registerGoalContinuation(pi, ctx => {
-    if (armed && !pi.getFlag("omo-ultrawork-disabled") && continuation.isEnabled() && !continuation.isStopped(ctx)) {
+    if (armed && !pi.getFlag("super-disabled") && continuation.isEnabled() && !continuation.isStopped(ctx)) {
       return continuation.activeOwnedGoalId(ctx);
     }
   }, loadRecoveryHost);
@@ -242,10 +242,10 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
   const withoutChillax = (text: string, ctx: SuperContext): Promise<string> | undefined => {
     if (ctx.agent.kind !== "main" || !text.includes("chillax")) return;
     const objective = text.replace(/^\s*\/goal\s+/i, "");
-    const superActive = !pi.getFlag("omo-ultrawork-disabled") &&
+    const superActive = !pi.getFlag("super-disabled") &&
       ((armed && !continuation.isStopped(ctx)) || nativeGoalInvocation.test(visibleSuperText(objective)));
     const workflow = superRequest(objective).workflow;
-    const specialist = !pi.getFlag("omo-ulw-workflows-disabled") &&
+    const specialist = !pi.getFlag("super-workflows-disabled") &&
       workflows.some(candidate => candidate.nativeKeyword && candidate.name === workflow);
     if (!superActive && !specialist) return;
     return import("@oh-my-pi/pi-coding-agent/session/magic-keywords")
@@ -254,7 +254,7 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
   registerPositionalChillax(pi, withoutChillax);
 
   const withNativeKeyword = (text: string, ctx: SuperContext): InputEventResult | undefined => {
-    if (ctx.agent.kind !== "main" || pi.getFlag("omo-ulw-workflows-disabled")) return;
+    if (ctx.agent.kind !== "main" || pi.getFlag("super-workflows-disabled")) return;
     const visible = visibleSuperText(text);
     for (const workflow of workflows) {
       if (!workflow.nativeKeyword) continue;
@@ -299,7 +299,8 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
     const connected = event.source === "extension" ? undefined : withNativeKeyword(event.text, ctx);
     if (connected) return connected;
     // Native /goal is a TUI command; RPC text would only persist a fake command.
-    if (ctx.agent.kind !== "main" || event.source !== "interactive" || continuation.isStopped(ctx) || continuation.hasNativeGoal(ctx)) return;
+    if (ctx.agent.kind !== "main" || event.source !== "interactive" || pi.getFlag("super-disabled") ||
+      continuation.isStopped(ctx) || continuation.hasNativeGoal(ctx)) return;
     // Route /super before its handler calls sendUserMessage(), which
     // bypasses command expansion and cannot create a native goal.
     const text = event.text.replace(/^(\s*)\/(super)(?=\s|$)/i, "$1$2");
@@ -360,6 +361,7 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
       return blocks.length === event.systemPrompt.length ? undefined : { systemPrompt: blocks };
     }
     const request = superRequest(event.prompt);
+    const native = nativeSkillInvocation(event.prompt);
     let text = request.text;
     if (request.workflow === "superstack") text = "";
     else if (request.literalTask) text = text.slice(0, request.invocationLength);
@@ -374,28 +376,40 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
         source: inputSource,
         specialist: eligible && request.workflow !== undefined && request.workflow !== "superstack" && available(request.workflow),
       }, ctx);
+      // Only this operator's invocation may authorize disk work. A revived
+      // prompt, a worker message, or an existing active file is not consent.
+      const invoked = commandPending || inputSource === "interactive" || inputSource === "rpc" ||
+        (inputSource === undefined && process.argv.slice(2).some(arg => arg.trim() === event.prompt.trim()));
+      if (invoked && !pi.getFlag("super-workflows-disabled")) {
+        const name = request.workflow;
+        if (name === "super-run" || name === "super-loop" || name === "super-research") {
+          if (!native || sameSkillPath(join(native.directory, "SKILL.md"), join(skillRoot, name, "SKILL.md"))) {
+            continuation.authorizeDisk(ctx, name === "super-run" ? "run" : "loop");
+          }
+        }
+      }
     }
     inputSource = undefined;
     commandPending = false;
     const workflow = eligible ? workflows.find(({ name, pattern }) => pattern.test(text) && available(name) &&
       (!stack.skills.ownName(name) || admittedShippedSkill(pi, ctx, name))) : undefined;
-    const selected = workflow && !pi.getFlag("omo-ulw-workflows-disabled") &&
-      workflow.name !== nativeSkillInvocation(event.prompt)?.name ? workflow : undefined;
-    if (!pi.getFlag("omo-ultrawork-disabled") && eligible &&
+    const selected = workflow && !pi.getFlag("super-workflows-disabled") &&
+      workflow.name !== native?.name ? workflow : undefined;
+    if (!pi.getFlag("super-disabled") && eligible &&
       (nativeGoalInvocation.test(text) || (workflow?.nativeKeyword && workflow.name !== "super-graph"))) {
       if (!armed) { armed = true; pi.appendEntry(stateType, true); }
     }
     const stopped = continuation.isStopped(ctx);
-    if (!stopped && (!armed || pi.getFlag("omo-ultrawork-disabled")) && !selected) {
-      const blocks = event.systemPrompt.filter(block => !block.startsWith("<omp-ulw-continuation-paused>"));
+    if (!stopped && (!armed || pi.getFlag("super-disabled")) && !selected) {
+      const blocks = event.systemPrompt.filter(block => !block.startsWith("<omp-super-continuation-paused>"));
       return blocks.length === event.systemPrompt.length ? undefined : { systemPrompt: blocks };
     }
     const blocks = event.systemPrompt.filter(block => !superPolicyBlock.test(block));
     if (stopped) {
-      blocks.push("<omp-ulw-continuation-paused>The operator stopped automatic SUPER continuation in this session. Keep existing work and evidence intact. Ordinary follow-ups, worker results and earlier continuation messages do not resume it. Answer the current request without continuing the stopped work unless the operator explicitly authorizes it.</omp-ulw-continuation-paused>");
-    } else if (armed && !pi.getFlag("omo-ultrawork-disabled")) {
+      blocks.push("<omp-super-continuation-paused>The operator stopped automatic SUPER continuation in this session. Keep existing work and evidence intact. Ordinary follow-ups, worker results and earlier continuation messages do not resume it. Answer the current request without continuing the stopped work unless the operator explicitly authorizes it.</omp-super-continuation-paused>");
+    } else if (armed && !pi.getFlag("super-disabled")) {
       // Keep one current policy across compaction and provider fallback.
-      blocks.push(`<omp-ulw-policy>\n<ultrawork-mode>${superDirective}</ultrawork-mode>\n</omp-ulw-policy>`);
+      blocks.push(`<omp-super-policy>\n<super-mode>${superDirective}</super-mode>\n</omp-super-policy>`);
     }
     const pointers: string[] = [];
     if (selected) {
@@ -409,18 +423,18 @@ export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timest
       pointers.push(`<${tag}>The user explicitly invoked ${name}. ${literal}${directive}This session's run id is ${ctx.sessionManager.getSessionId()}.</${tag}>`);
     }
     if (rearmed && !stopped) {
-      pointers.unshift("<omp-ultrawork-reminder>SUPER mode is already active. Resume the existing OMP goal or selected workflow state; do not create a duplicate goal or repeat completed work.</omp-ultrawork-reminder>");
+      pointers.unshift("<omp-super-reminder>SUPER mode is already active. Resume the existing OMP goal or selected workflow state; do not create a duplicate goal or repeat completed work.</omp-super-reminder>");
       rearmed = false;
     }
-    return { systemPrompt: blocks, ...(pointers.length ? { message: { customType: "omo-ultrawork:directive", content: pointers.join("\n"), display: false as const } } : {}) };
+    return { systemPrompt: blocks, ...(pointers.length ? { message: { customType: "omp-super:directive", content: pointers.join("\n"), display: false as const } } : {}) };
   });
 
   pi.on("session_stop", (event, ctx) => {
-    if (event.signal.aborted || ctx.agent.kind !== "main" || continuation.isStopped(ctx)) return;
+    if (event.signal.aborted || ctx.agent.kind !== "main" || !continuation.isEnabled() || continuation.isStopped(ctx)) return;
     const recovery = recoverGoal(event, ctx);
     if (recovery) return { continue: true, additionalContext: recovery };
-    if (!continuation.isEnabled() || consecutiveContinuations >= 8) return;
-    const work = continuation.read(ctx);
+    if (consecutiveContinuations >= 8) return;
+    const work = continuation.readAuthorizedDisk(ctx);
     // Native continuation stops on stale state, not an unbounded finish-claim loop.
     if (!work || work.fingerprint === continuationFingerprint) return;
     continuationFingerprint = work.fingerprint;

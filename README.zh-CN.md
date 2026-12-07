@@ -14,7 +14,7 @@ bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
 omp -e ./omp-superkit
 ```
 
-在交互式 TUI 中输入 `/super <任务>` 或 `super <任务>`，即可启用 SUPER。自动续行未停止且没有需要保留的目标时，还会启动 OMP 原生目标。已有目标（包括暂停或达到预算限制的目标）保持不变。RPC 客户端须单独创建原生目标。
+在交互式 TUI 中输入 `/super <任务>` 或 `super <任务>`，即可启用 SUPER。未设置 `--super-disabled` 时，扩展会把该交互调用路由到 OMP 原生 `/goal`；自动续行未停止且没有需要保留的目标时，还会启动原生目标。已有目标（包括暂停或达到预算限制的目标）保持不变。RPC 客户端须单独创建原生目标。
 
 斜杠命令必须位于输入开头；`Explain /super` 等提及不会启用工作流。基础 SUPER 命令不会自动选择专用工作流，专用命令也不会另外启动基础原生目标。修改已安装的扩展后，请重启 OMP。
 
@@ -27,7 +27,7 @@ omp -e ./omp-superkit
 - `/superstack Moonshot：保持功能和工作负载不变，把冷启动从 40 秒降到 4 秒。` 用于[实际推进一个高挑战目标](skills/moonshot/SKILL.md)。根据结果调整方法，并在证实达标或遇到实际限制时停止。
 - 需要组合多个步骤时，可在 Superstack 模式下说 `在设置页面加上这个选项，再用窄窗口确认显示效果。` 它会为实现和界面验证分别选择合适的流程，无需指定技能名称。
 
-用 `/skill:moonshot <任务>` 可直接使用 Moonshot Engineering，无需开启 Superstack。明确要求数量级性能提升、保持行为不变的大幅代码删减、将历史缺陷转为属性测试，或证明或证伪隐含不变量时，主代理也可自动选择它。仅要求计划或审计不代表授权实现。两种方式都不会创建原生目标，`--omo-ulw-workflows-disabled` 会关闭自动选择。
+用 `/skill:moonshot <任务>` 可直接使用 Moonshot Engineering，无需开启 Superstack。明确要求数量级性能提升、保持行为不变的大幅代码删减、将历史缺陷转为属性测试，或证明或证伪隐含不变量时，主代理也可自动选择它。仅要求计划或审计不代表授权实现。两种方式都不会创建原生目标，`--super-workflows-disabled` 会关闭自动选择。
 
 单独输入 `/superstack` 只开启模式，不启动任务。也可用 `/superstack <任务>`、位于输入开头的 `superstack <任务>` 或 OMP 的 `/skill:superstack <任务>` 开启模式并交代任务。模式会继续用于当前会话分支中的后续请求，压缩对话或恢复该分支后仍然有效；新会话和子任务不会继承它。要关闭，请输入 `/superstack off`，让 `off` 成为唯一参数。关闭此模式不会关闭 SUPER，也不会改变已有目标或其暂停状态。
 
@@ -55,9 +55,9 @@ omp -e ./omp-superkit
 | `/super-graph` | 执行持久化依赖图 | `workflowz` |
 | `/super-research` | 开展有来源和反证的研究 | `workflowz` |
 
-表中的命令可以省略开头的 `/`。技能 ID 与表中的命令名一致。请使用 SUPER 名称替代已移除的 ULW 命令和技能别名。CLI 标志和已保存的会话、目标及工作流数据无需迁移。
+表中的命令可以省略开头的 `/`。技能 ID 与表中的命令名一致。`--super-disabled` 禁用 SUPER 激活以及 `/super` 自动路由到原生目标；它不会禁用 OMP 自带的 `/goal` 控制。`--super-workflows-disabled` 禁用自动工作流路由。`--super-continuation-disabled` 禁用扩展拥有的自动续跑，包括原生目标无进展停止时的恢复轮次、后台等待期间的受保护恢复，以及基于磁盘状态的续跑；它不会改变 OMP 原生目标模式及其独立续跑。Superkit 只恢复当前 SUPER 格式和路径中的状态。旧记录不会自动迁移，只有旧格式记录的停止状态也不会恢复。
 
-`/stop-continuation` 暂停当前会话的 SUPER 自动续行，不删除计划或证据。`/resume-continuation` 重新允许符合条件的工作继续。这两个命令不会取消正在运行的子任务。在 TUI 中，它们还可以暂停当前会话通过基础 SUPER 命令创建的原生目标，但只会恢复由该命令暂停的同一目标，不会接管其他目标。如果 OMP 提示原生目标正忙，则仅停止了 SUPER 自动续行；要暂停该目标，请在当前回合结束后再次运行 `/stop-continuation`。RPC 客户端须通过 goal API 单独控制原生目标。
+`/stop-continuation` 暂停当前会话的 SUPER 自动续行，不删除计划或证据。`/resume-continuation` 重新允许符合条件的工作继续，并显式为当前分支授权磁盘状态。除此之外，自动磁盘续跑仅在该状态所属工作流（`/super-run`、`/super-loop` 或 `/super-research`）于当前会话中被明确调用，或运行 `/resume-continuation` 后才会执行；仅重新打开已保存的会话或发现活动文件并不足够。SUPER Run 还要求其现有的规范路径 `doc/super-run/ledger.jsonl` 存在，且各行必须绑定当前 OMP 会话 ID（不带 `omp:` 前缀）与工作的确切 `active_plan`；不使用其他账本路径。这两个命令不会取消正在运行的子任务。在 TUI 中，它们还可以暂停当前会话通过基础 SUPER 命令创建的原生目标，但只会恢复由该命令暂停的同一目标，不会接管其他目标。如果 OMP 提示原生目标正忙，则仅停止了 SUPER 自动续行；要暂停该目标，请在当前回合结束后再次运行 `/stop-continuation`。RPC 客户端须通过 goal API 单独控制原生目标。
 
 有默认关键词的命令会在尚未指定关键词时添加默认值，并遵守 OMP 的关键词设置与工具要求。RPC 请使用带相应 `streamingBehavior` 的 `prompt`；独立的 `steer` 和 `follow_up` 请求会跳过关键词处理。通过 `/skill:` 直接调用时仍使用已安装的技能 ID。对于使用关键词的工作流，如果直接调用或初始 CLI 文本绕过了输入钩子，请显式指定关键词。
 
@@ -78,7 +78,7 @@ omp -e ./omp-superkit
 
 加载 Superkit 后，会话会强制使用原生编辑格式：模型选择器包含 `gpt`（不区分大小写）时用 `apply_patch`，其他模型用 `replace`。这一规则优先于原有的编辑格式偏好，但不改写配置文件。OMP 的 `edit.mode: none`、工具限制和审批仍然有效。
 
-只要显示名称、模型 ID 或逻辑模型 ID 的模型名称部分包含 `gemini`（不区分大小写），就使用共享的 [`gemini-4-argon` 预设](prompts/models/gemini.js)。仅提供商或网关名称包含该词不会选中预设。此预设将 Senpi 的 Argon 提示词和 OMO 的 Gemini 工作流指引适配到 Superkit，不改变实际请求的模型。
+只要显示名称、模型 ID 或逻辑模型 ID 的模型名称部分包含 `gemini`（不区分大小写），就使用共享的 [`gemini-4-argon` 预设](prompts/models/gemini.js)。仅提供商或网关名称包含该词不会选中预设。此预设将 Senpi 的 Argon 提示词和 Oh My OpenAgent 的 Gemini 工作流指引适配到 Superkit，不改变实际请求的模型。
 
 请求提供 Eval 时，Superkit 优先引导模型通过 Eval 执行普通桥接调用，包括单次调用，即使同一工具也可直接调用。没有 Eval 的请求保留原有路径。Google 格式的请求以当次请求实际提供的工具为准。基于 ACP 的 Antigravity CLI 自行管理工具传输，Superkit 只在会话提示词中添加有条件的 Eval 指引，不改写其工具声明。Superkit 不隐藏工具、不复制参数定义，也不授予权限。
 
@@ -103,7 +103,7 @@ bun upstream/materialize-frontend-refs.mjs
 
 GitHub 源码压缩包不包含子模块和生成的参考文件。无需 Git 的部署应复制生成后的完整 `skills/` 目录。初始化和上游更新需要网络；参考生成在本地完成。
 
-所有模型模板（包括 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)）都在 [prompts/models/](prompts/models/) 中直接编辑。[模型路由](prompts/models/model-routing.js) 识别模型别名，[presets.ts](src/request/presets.ts) 根据 OMP 的活动工具和会话组合提示。预设不再从 OMO 或 Senpi 下载或生成。
+所有模型模板（包括 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)）都在 [prompts/models/](prompts/models/) 中直接编辑。[模型路由](prompts/models/model-routing.js) 识别模型别名，[presets.ts](src/request/presets.ts) 根据 OMP 的活动工具和会话组合提示。预设不再从 Oh My OpenAgent 或 Senpi 下载或生成。
 
 ```bash
 bun run check

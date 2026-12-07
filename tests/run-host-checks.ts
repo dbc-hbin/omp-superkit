@@ -21,7 +21,7 @@ await withLatestStockOmp(async binary => {
   const env = {
     ...process.env,
     PATH: [dirname(binary), process.env.PATH].filter(Boolean).join(delimiter),
-    OMO_SUPER_GOAL_OMP: binary,
+    SUPERKIT_SUPER_GOAL_OMP: binary,
   };
   for (const check of args.length ? [args] : checks) {
     const child = Bun.spawn([process.execPath, ...check], { env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });

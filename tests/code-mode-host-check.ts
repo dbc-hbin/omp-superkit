@@ -416,9 +416,9 @@ try {
         evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
         editSchema = original.find(tool => tool.function.name === "edit")?.function.parameters;
       } else {
-        assert.equal([...system.matchAll(/<omp-ulw-policy>/g)].length, 1,
+        assert.equal([...system.matchAll(/<omp-super-policy>/g)].length, 1,
           "explicit SUPER Run must deliver the shared policy exactly once in the Google systemInstruction");
-        assert(system.includes(`<omp-ulw-policy>\n<ultrawork-mode>${superDirective}</ultrawork-mode>\n</omp-ulw-policy>`),
+        assert(system.includes(`<omp-super-policy>\n<super-mode>${superDirective}</super-mode>\n</omp-super-policy>`),
           "Google must receive the shipped SUPER policy");
         const userText = body.contents.filter(message => message.role === "user").flatMap(message => message.parts.map(part => part.text)).join("\n");
         assert.equal([...userText.matchAll(/<omp-super-run-pointer>[\s\S]+?<\/omp-super-run-pointer>/g)].length, 1,

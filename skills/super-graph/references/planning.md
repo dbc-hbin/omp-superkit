@@ -65,7 +65,7 @@ Deduplicate new leads against the whole owning journal, including duplicates and
 
 Synthesize directly if the verified claim set fits the owner context. Add one reducer if synthesis needs its own bounded assignment, and cluster digests (normally at most 5k tokens each) only when input size or complexity warrants staged reduction. Preserve citations back to verified handoffs in the synthesis. Findings that change the graph are recorded revisions; a new checkpointed research phase gets a new run.
 
-Adapted from [OMO v5.1.79 mass-ulw](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/omo-senpi/skills/mass-ulw/SKILL.md) and its [sizing, research and verification guidance](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/omo-senpi/skills/mass-ulw/references/planning.md).
+Adapted from [Oh My OpenAgent v5.1.79 mass-ulw](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/omo-senpi/skills/mass-ulw/SKILL.md) and its [sizing, research and verification guidance](https://github.com/code-yeongyu/oh-my-openagent/blob/822bd923038c88427b450744de75e0fa7d7401cd/packages/omo-senpi/skills/mass-ulw/references/planning.md).
 
 ## Attempt record
 

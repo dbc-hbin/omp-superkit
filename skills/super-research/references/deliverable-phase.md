@@ -28,7 +28,7 @@ format description: none (answered_by: default)
 
 ## 2. Resumable state
 
-`$SKILL_DIR` is the absolute installed directory containing the `SKILL.md` actually read. `$SESSION_DIR` is the run's research directory with local timestamp basename `YYYYMMDD-HHMMSS` under `doc/super-research/` for a new run; an existing journal keeps its recorded directory. Always pass it explicitly. Helpers use only Node built-ins, run under Node or Bun, and never launch a browser.
+`$SKILL_DIR` is the absolute installed directory containing the `SKILL.md` actually read. `$SESSION_DIR` is the run's research directory under `doc/super-research/`, with local timestamp basename `YYYYMMDD-HHMMSS`; a resumed journal reopens that same directory rather than an arbitrary recorded path. Always pass it explicitly. Helpers use only Node built-ins, run under Node or Bun, and never launch a browser.
 
 ```bash
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome state --deliverable "$SESSION_DIR/report.md" --session-dir "$SESSION_DIR"

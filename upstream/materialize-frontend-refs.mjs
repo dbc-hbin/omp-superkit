@@ -63,7 +63,7 @@ function materializedContent(target, source, bytes) {
     return normalized === content ? bytes : Buffer.from(normalized);
   }
   if (target.startsWith("references/ui-ux-db/scripts/")) {
-    // Match OMO's generation transform: sibling imports cannot leave bytecode in the installed skill.
+    // Match the upstream generation transform: sibling imports cannot leave bytecode in the installed skill.
     const content = bytes.toString("utf8");
     const normalized = content.replace(/^(?:from|import) (?:core|design_system|search)\b/m,
       (line) => `import sys\nsys.dont_write_bytecode = True\n${line}`);

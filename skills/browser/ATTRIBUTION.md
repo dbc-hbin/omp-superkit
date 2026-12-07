@@ -1,7 +1,7 @@
 # Source and coverage
 
 This is an OMP-native rewrite of the browser workflow documentation in
-[OMO at 42d5746e72bfcfb782db6b5182b70a3e9c55f1cc](https://github.com/code-yeongyu/oh-my-openagent/tree/42d5746e72bfcfb782db6b5182b70a3e9c55f1cc/packages/shared-skills/skills/browser),
+[Oh My OpenAgent at 42d5746e72bfcfb782db6b5182b70a3e9c55f1cc](https://github.com/code-yeongyu/oh-my-openagent/tree/42d5746e72bfcfb782db6b5182b70a3e9c55f1cc/packages/shared-skills/skills/browser),
 initially checked against OMP 18.18.6 and refreshed against the pinned native OMP contracts
 below. The live `help://eval/browser` contract remains authoritative.
 It ports instructions, not the OmOWright or BrowserSkill runtime. No library, browser binary,
@@ -22,7 +22,7 @@ by the original documentation do not replace the license for that documentation.
 | `references/owned-engine/network.md` | `references/network.md`: passive JSON, response-before-trigger, bounded scroll, routes, HAR, trace and sensitive state |
 | `references/owned-engine/frames-and-humans.md` | Interaction and human-handoff references: scoped frames, dialogs, emulation, human decisions and shared-tab limits |
 | `references/recipes/1password.md` | Native target adoption, tab-bound state preservation and narrowly authorized reading |
-| `scripts/*`, runtime staging and package ignores | Intentionally omitted: loaders, doctor/onboarding, built-in OmO grant adapter and BrowserSkill daemon are not OMP interfaces |
+| `scripts/*`, runtime staging and package ignores | Intentionally omitted: loaders, doctor/onboarding, built-in Oh My OpenAgent grant adapter and BrowserSkill daemon are not OMP interfaces |
 
 The browser-related sections of upstream `packages/prompts-core/prompts/ultrawork/{codex,default,gemini,glm,gpt}.md`
 are represented by the shared native browser guidance and the existing local SUPER workflow pointers.
@@ -33,13 +33,13 @@ contract (`help://eval/computer`).
 
 ## Workflow integration audit (2026-11-11)
 
-The audit classified 69 browser-bearing instruction documents at the same OMO pin: 46 shared-skill
+The audit classified 69 browser-bearing instruction documents at the same Oh My OpenAgent pin: 46 shared-skill
 documents, 9 Senpi skill documents and 14 core prompt variants (27 entrypoints and 42 references).
 Native command/skill loading was exercised with OMP 18.18.7.
 
 [Source evidence](references/source-evidence.md) keeps the source validation, archive provenance,
 and platform and media boundaries informed by
-[OMO's source-reading skill at the same pin](https://github.com/code-yeongyu/oh-my-openagent/tree/42d5746e72bfcfb782db6b5182b70a3e9c55f1cc/packages/shared-skills/skills/ultimate-browsing).
+[Oh My OpenAgent's source-reading skill at the same pin](https://github.com/code-yeongyu/oh-my-openagent/tree/42d5746e72bfcfb782db6b5182b70a3e9c55f1cc/packages/shared-skills/skills/ultimate-browsing).
 The instructions were rewritten; the shared [Sustainable Use License](LICENSE.md) still applies.
 No upstream reader engine, platform scraper, credential helper or external reader is bundled.
 
@@ -73,7 +73,7 @@ The duplicate shipped command manual was retired against the live **OMP 19.4.3**
 
 The earlier **OMP v19.1.0** refresh used
 [`a7135b8f31826c878734388b648f52bed8da436e`](https://github.com/can1357/oh-my-pi/tree/a7135b8f31826c878734388b648f52bed8da436e),
-not a new OMO browser import.
+not a new Oh My OpenAgent browser import.
 
 - [Native relay setup and limitations](https://github.com/can1357/oh-my-pi/blob/a7135b8f31826c878734388b648f52bed8da436e/packages/browser-relay/README.md):
   Chrome-hosted relay, authorized profile installation/restart or manual loading, and
@@ -118,6 +118,6 @@ The upstream documentation credits OmOWright and Tencent BrowserSkill under MIT 
 drives. This port carries no copy of either implementation and does not claim its APIs are present.
 Use the original repositories for their own software and licensing, not as callable OMP interfaces.
 
-Bounded page reading is adapted from [OMO `9bdd64026240cce260a6e5e4a38b350c89036826`](https://github.com/code-yeongyu/oh-my-openagent/commit/9bdd64026240cce260a6e5e4a38b350c89036826)
+Bounded page reading is adapted from [Oh My OpenAgent `9bdd64026240cce260a6e5e4a38b350c89036826`](https://github.com/code-yeongyu/oh-my-openagent/commit/9bdd64026240cce260a6e5e4a38b350c89036826)
 using the [OMP 19.2.1 inspection helpers](https://github.com/can1357/oh-my-pi/blob/b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac/packages/coding-agent/src/prompts/tools/browser.md);
 no Senpi monitor, token-budget API, or browser runtime is imported.
