@@ -31,6 +31,15 @@ omp -e ./omp-superkit
 
 单独输入 `/superstack` 只开启模式，不启动任务。也可用 `/superstack <任务>`、位于输入开头的 `superstack <任务>` 或 OMP 的 `/skill:superstack <任务>` 开启模式并交代任务。模式会继续用于当前会话分支中的后续请求，压缩对话或恢复该分支后仍然有效；新会话和子任务不会继承它。要关闭，请输入 `/superstack off`，让 `off` 成为唯一参数。关闭此模式不会关闭 SUPER，也不会改变已有目标或其暂停状态。
 
+使用 OMP 19.3 或更高版本时，要让主代理会话启动时开启 Superstack，请在 OMP **用户**配置（`~/.omp/agent/config.yml`，或实际使用的 `config.yaml`）中添加：
+
+```yaml
+superstack:
+  defaultEnabled: true
+```
+
+省略时默认关闭。项目配置和 `--config` 覆盖文件不能改变此默认值。分支中保存的 `/superstack` 或 `/superstack off` 优先，即使重新打开该分支也一样。该设置不适用于子代理；指定 `--super-workflows-disabled` 后，即使用户默认开启，也不会进行路由。
+
 包括 `refactor`、`skill-authoring` 和 `trace-forensics` 在内的 [pstack 派生技能](skills/superstack/references/pstack-catalog.md)须在 Superstack 开启时使用。关闭时，OMP 不会列出这些命令，并拒绝直接调用或读取这些技能。`/superstack`、SUPER 和 `moonshot` 等独立技能不受影响。这是 OMP 的访问规则，不是操作系统文件沙箱。
 
 只想在当前回合使用时，可以在提示词中加入独立的小写词 `superstack`，例如 `super superstack orchestrate <任务>`。此扩展关键词遵守 OMP 的 `magicKeywords.enabled` 设置，不会持续启用模式、改变 OMP 内置关键词或覆盖已明确指定的工作流。仅提及关键词而不启用时，请用反引号括起来。

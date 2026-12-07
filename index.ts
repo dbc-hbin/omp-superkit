@@ -77,7 +77,19 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     const { default: registerGoogleAiUltra } = await import("./google-ai-ultra/index");
     registerGoogleAiUltra(pi);
   }
-  registerSuper(pi, registerSuperstackKeyword(pi));
+  const { findScopedSettings } = "pi" in pi
+    ? await import("@oh-my-pi/pi-coding-agent/config/settings") : {};
+  registerSuper(pi, {
+    keyword: registerSuperstackKeyword(pi),
+    defaultEnabled: ({ cwd }) => {
+      // Only the root's loaded user file may grant startup routing, not
+      // project, --config, or SDK overlay settings.
+      let scope = findScopedSettings?.(cwd);
+      for (let parent = scope?.overlayParent(); parent; parent = parent.overlayParent()) scope = parent;
+      const user = scope?.getPersistedGlobalSettings?.()?.superstack;
+      return typeof user === "object" && user !== null && "defaultEnabled" in user && user.defaultEnabled === true;
+    },
+  });
   registerUpdateCheck(pi);
   registerEditPreset(pi);
   let originalBehavior: string | undefined;

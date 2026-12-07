@@ -216,15 +216,18 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
   return { text, workflow, invocationLength };
 }
 
-export function registerSuper(pi: SuperApi, stackKeyword?: (text: string, timestamp: unknown) => boolean,
-  loadRecoveryHost?: Parameters<typeof registerGoalContinuation>[2]): void {
+export function registerSuper(pi: SuperApi, {
+  loadRecoveryHost, ...stackOptions
+}: NonNullable<Parameters<typeof createSuperstack>[2]> & {
+  readonly loadRecoveryHost?: Parameters<typeof registerGoalContinuation>[2];
+} = {}): void {
   pi.registerFlag("super-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
   pi.registerFlag("super-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
   const stack = createSuperstack(pi, {
     path: join(skillRoot, "superstack", "SKILL.md"),
     body: () => shippedSkillBody("superstack"),
     visible: visibleSuperText,
-  }, stackKeyword);
+  }, stackOptions);
   let armed = false;
   let rearmed = false;
   let inputSource: InputEvent["source"] | undefined;

@@ -23,7 +23,7 @@ class Host {
   asides: Parameters<NonNullable<SuperApi["sendGuardedMessage"]>>[0][] = [];
   admissions: Array<() => boolean> = [];
   context: SuperContext;
-  constructor(cwd = ".", loadRecoveryHost?: Parameters<typeof registerSuper>[2]) {
+  constructor(cwd = ".", loadRecoveryHost?: NonNullable<Parameters<typeof registerSuper>[1]>["loadRecoveryHost"]) {
     this.context = {
       cwd, agent: { kind: "main" },
       sessionManager: { getSessionId: () => this.sessionId, getBranch: () => this.branch ?? this.entries, getEntries: () => this.entries },
@@ -44,7 +44,7 @@ class Host {
       appendEntry: (customType, data) => { this.entries.push({ type: "custom", customType, data }); },
       on: (event, handler) => { this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler as Handler]); },
     };
-    registerSuper(api, undefined, loadRecoveryHost);
+    registerSuper(api, { loadRecoveryHost });
   }
   emit(event: string, payload: unknown = {}): unknown {
     let result: unknown;

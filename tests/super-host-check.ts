@@ -1,4 +1,4 @@
-// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only | --loop-continuation-only | --run-continuation-only | --chillax-only] (requires installed omp).
+// Run with: bun tests/super-host-check.ts [--superstack-only | --stack-default-only | --skill-gate-only | --goal-only | --loop-continuation-only | --run-continuation-only | --chillax-only] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -824,7 +824,151 @@ async function checkSavedStack(): Promise<void> {
   ], { saved, flags: [...flags, "--super-workflows-disabled"], loadSkills: true });
 }
 
-async function checkStackChild(): Promise<void> {
+async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, flags: readonly string[]): Promise<void> {
+  const { cwd, configPath, sessionPath } = saved;
+  const observed = Promise.withResolvers<void>();
+  const decoder = new TextDecoder();
+  let output = "";
+  let typed = false;
+  const terminal = new Bun.Terminal({
+    cols: 120, rows: 32,
+    data(term, bytes) {
+      output += decoder.decode(bytes, { stream: true });
+      const screen = Bun.stripANSI(output);
+      if (!typed && screen.includes("╰─") && screen.includes(defaultProbeModel)) {
+        typed = true;
+        term.write("/skill:");
+      }
+      if (typed && /skill:superstack +Explicit Superstack mode/.test(screen)) observed.resolve();
+    },
+  });
+  const offset = requests.length;
+  const child = Bun.spawn([
+    "omp", "--no-extensions", "-e", packageRoot, "-e", providerExtension,
+    "--model", `omp-super-probe/${defaultProbeModel}`, "--cwd", cwd, "--config", configPath,
+    "--no-rules", "--no-title", "--no-lsp", "--no-prewalk", "--prepaint", "off",
+    ...(sessionPath ? ["--session", sessionPath] : ["--no-session"]), ...flags,
+  ], { cwd, terminal, env: { ...hostEnv, TERM: "xterm-256color" } });
+  const screen = () => Bun.stripANSI(output).slice(-2200);
+  const timer = setTimeout(() => observed.reject(new Error(`No startup skill picker:\n${screen()}`)), 6000);
+  try {
+    await Promise.race([observed.promise, child.exited.then(code => {
+      throw new Error(`TUI exited (${code}) before showing its startup picker:\n${screen()}`);
+    })]);
+    assert.equal(/skill:arena +Run and cross-judge/.test(screen()), expected,
+      `Initial TUI picker must reflect Superstack ${expected ? "opt-in" : "opt-out"}:\n${screen()}`);
+    assert.equal(requests.length, offset, "autocomplete must not submit a model request");
+  } finally {
+    clearTimeout(timer);
+    child.kill();
+    await child.exited;
+    terminal.close();
+  }
+}
+
+async function checkStackStartupDefault(): Promise<void> {
+  const cwd = mkdtempSync(join(root, "superstack-default-"));
+  const project = join(cwd, ".omp");
+  const overlay = join(root, "superstack-overlay.yml");
+  const userConfig = join(agentDir, "config.yml");
+  const on = "superstack:\n  defaultEnabled: true\n";
+  const off = "superstack:\n  defaultEnabled: false\n";
+  const flags = ["--offline", "--skills", "superstack,arena"];
+  mkdirSync(project);
+  writeFileSync(join(project, "config.yml"), on);
+  writeFileSync(overlay, readFileSync(config, "utf8") + on);
+  const saved = { cwd, configPath: overlay };
+  const pickerConfig = "startup:\n  setupWizard: false\n  quiet: true\ncomposer:\n  predictions: false\n";
+  writeFileSync(userConfig, pickerConfig);
+  await runRpc([stackTurn("Project and overlay settings cannot enable routing.", false)], { saved, flags, loadSkills: true });
+  await checkStackStartupPicker(false, saved, flags);
+
+  let stoppedPath = "";
+  const savedChoice = (remember: (path: string) => void, expected: readonly boolean[]): ControlProbe => ({
+    type: "rpc", command: () => ({ type: "get_state" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "sessionFile" in data && typeof data.sessionFile === "string");
+      const location = relative(root, data.sessionFile);
+      assert(location && !location.startsWith(".."), "session file must stay in the isolated home");
+      const choices = readFileSync(data.sessionFile, "utf8").trimEnd().split("\n").flatMap(line => {
+        const row: unknown = JSON.parse(line);
+        return typeof row === "object" && row !== null && "customType" in row && row.customType === "omp-superstack:state" &&
+          "data" in row && typeof row.data === "boolean" ? [row.data] : [];
+      });
+      assert.deepEqual(choices, expected);
+      remember(data.sessionFile);
+    },
+  });
+  await runRpc([
+    localTurn("/superstack off"), localTurn("/superstack off"),
+    savedChoice(path => { stoppedPath = path; }, [false]),
+  ], { saved, flags, loadSkills: true });
+
+  writeFileSync(join(project, "config.yml"), off);
+  writeFileSync(overlay, readFileSync(config, "utf8") + off);
+  writeFileSync(userConfig, pickerConfig + on);
+  let pathAfterOn = "";
+  try {
+    await checkStackStartupPicker(true, saved, flags);
+    await checkStackStartupPicker(false, { ...saved, sessionPath: stoppedPath }, flags);
+    await checkStackStartupPicker(false, saved, [...flags, "--super-workflows-disabled"]);
+    let pathAfterOff = "";
+    await runRpc([
+      { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
+        assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
+        assert(data.commands.some((entry: unknown) =>
+          typeof entry === "object" && entry !== null && "name" in entry && entry.name === "skill:arena"),
+        "user opt-in must unlock the native catalog before the first prompt");
+      } },
+      stackTurn("User default wins even when the project and overlay say false.", true,
+        body => assert(!textByRole(body).join("\n").includes("<omp-super-policy>"), "startup must not arm SUPER")),
+      { type: "goal", op: "get", status: null },
+      savedChoice(() => {}, []),
+      localTurn("/superstack off"), localTurn("/superstack off"),
+      stackTurn("Explicit opt-out takes effect now.", false),
+      savedChoice(path => { pathAfterOff = path; }, [false]),
+    ], { saved, flags, loadSkills: true, forbidDialogs: true });
+    for (const sessionPath of [stoppedPath, pathAfterOff]) {
+      await runRpc([stackTurn("Saved opt-out beats user default after reopening.", false)],
+        { saved: { ...saved, sessionPath }, flags, loadSkills: true });
+    }
+    await runRpc([stackTurn("The workflow-disable flag beats user default.", false)],
+      { saved, flags: [...flags, "--super-workflows-disabled"], loadSkills: true });
+    await runRpc([
+      localTurn("/superstack"), localTurn("/superstack"),
+      savedChoice(path => { pathAfterOn = path; }, [true]),
+    ], { saved, flags, loadSkills: true });
+    await checkStackChild(true);
+
+    for (const mode of ["text", "json"]) {
+      const offset = requests.length;
+      const child = Bun.spawn([
+        "omp", "--print", "--mode", mode, "--offline", "--no-extensions", "-e", packageRoot, "-e", providerExtension,
+        "--model", `omp-super-probe/${defaultProbeModel}`, "--config", overlay, "--cwd", cwd,
+        "--no-session", "--no-title", "--no-lsp", "--tools", "read", "--skills", "superstack",
+        "Use the configured startup policy for this first prompt.",
+      ], { cwd, env: hostEnv, stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+      const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+      assert.equal(code, 0, stderr);
+      assert.equal(requests.length - offset, 1);
+      assertStackPolicy(requests[offset], true, `${mode} startup`);
+    }
+  } finally {
+    writeFileSync(userConfig, pickerConfig);
+  }
+  await runRpc([stackTurn("Saved opt-in beats the absent user default after reopening.", true)],
+    { saved: { ...saved, sessionPath: pathAfterOn }, flags, loadSkills: true });
+  await checkStackStartupPicker(true, { ...saved, sessionPath: pathAfterOn }, flags);
+  rmSync(userConfig);
+  const userYaml = join(agentDir, "config.yaml");
+  writeFileSync(userYaml, on);
+  try {
+    await runRpc([stackTurn("The alternate user config filename can opt in.", true)], { saved, flags, loadSkills: true });
+  } finally {
+    rmSync(userYaml);
+  }
+}
+
+async function checkStackChild(useStartupDefault = false): Promise<void> {
   const configPath = join(root, "superstack-child.yml");
   writeFileSync(configPath, [
     "async:", "  enabled: false",
@@ -837,7 +981,7 @@ async function checkStackChild(): Promise<void> {
   for (const message of [childTrigger, moonshotWorkerTrigger]) {
     const readsSkill = message === moonshotWorkerTrigger;
     await runRpc([
-      localTurn("/superstack"),
+      ...(useStartupDefault ? [] : [localTurn("/superstack")]),
       { type: "prompt", message, requests: readsSkill ? 5 : 4, inspect: bodies => {
         const [title] = bodies.filter(isChildTitleRequest);
         const turns = bodies.filter(body => !isChildTitleRequest(body));
@@ -1105,6 +1249,7 @@ async function checkSuperstack(): Promise<void> {
   await checkStackTransport();
   await checkSavedStack();
   await checkStackChild();
+  await checkStackStartupDefault();
   await checkDecisionSkills();
   await checkMoonshot();
   await checkStandaloneWorkflows();
@@ -1799,7 +1944,9 @@ async function checkSuperChillax(): Promise<void> {
 }
 
 try {
-  if (process.argv.includes("--goal-only")) {
+  if (process.argv.includes("--stack-default-only")) {
+    await checkStackStartupDefault();
+  } else if (process.argv.includes("--goal-only")) {
     await checkModelGoalInterruptions();
   } else if (process.argv.includes("--skill-gate-only")) {
     await checkSuperstackSkillGate();

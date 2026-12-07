@@ -13,6 +13,8 @@ declare module "@oh-my-pi/pi-coding-agent/config/registry" {
 
 declare module "@oh-my-pi/pi-coding-agent/config/settings" {
   export interface ScopedSettings {
+    overlayParent(): ScopedSettings | undefined;
+    getPersistedGlobalSettings?(): Readonly<Record<string, unknown>> | undefined;
     overlayLayers(): { overrides: { edit?: { modelVariants?: unknown } } };
   }
   export function findScopedSettings(cwd?: string, agentDir?: string): ScopedSettings | undefined;
