@@ -1,4 +1,4 @@
-// Run with: bun tests/super-host-check.ts [--superstack-only | --goal-only] (requires installed omp).
+// Run with: bun tests/super-host-check.ts [--superstack-only | --skill-gate-only | --goal-only] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -172,7 +172,7 @@ const server = Bun.serve({
       abortProbe();
       return new Response(new ReadableStream(), { headers: { "content-type": "text/event-stream" } });
     }
-    const admissionProbe = trigger?.match(/\bSTACK-SKILL-(URI|FILE|LINK|BATCH-LOCAL|BATCH-URI|AT|COLON|FILEURL|NAMESPACE|PUBLIC|UNKNOWN|SUFFIX)-(\d+)$/);
+    const admissionProbe = trigger?.match(/\bSTACK-SKILL-(URI|FILE|LINK|BATCH-LOCAL|BATCH-URI|HELP|BATCH-HELP|AT|COLON|FILEURL|NAMESPACE|PUBLIC|UNKNOWN|SUFFIX)-(\d+)$/);
     const target = join(packageRoot, "skills/arena/SKILL.md");
     const control = join(root, "public-only.txt");
     const admissionPaths: Readonly<Record<string, string>> = {
@@ -181,6 +181,8 @@ const server = Bun.serve({
       LINK: join(root, "arena-file-alias"),
       "BATCH-LOCAL": `${control};${target}:raw`,
       "BATCH-URI": "skill://browser;skill://arena:raw",
+      HELP: "help://eval/agents",
+      "BATCH-HELP": "help://eval/agents;skill://arena:raw",
       AT: `@${target}:raw:1-25`,
       COLON: `:${target}:raw`,
       FILEURL: `${pathToFileURL(target).href}:raw`,
@@ -921,6 +923,8 @@ async function checkSuperstackSkillGate(): Promise<void> {
     },
     catalog(false),
     read("URI", 26, false, 15),
+    read("HELP", 27, true, 17, false, "Spawns a background subagent"),
+    read("BATCH-HELP", 28, false, 19),
   ], { flags: ["--offline"], loadSkills: true });
 
   const cwd = mkdtempSync(join(root, "independent-command-"));
@@ -1665,6 +1669,8 @@ async function checkExistingSuper(): Promise<void> {
 try {
   if (process.argv.includes("--goal-only")) {
     await checkModelGoalInterruptions();
+  } else if (process.argv.includes("--skill-gate-only")) {
+    await checkSuperstackSkillGate();
   } else {
     if (!process.argv.includes("--superstack-only")) {
       await checkModelGoalInterruptions();

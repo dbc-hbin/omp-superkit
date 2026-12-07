@@ -231,6 +231,8 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, act
         const member = (qualified ? tail : [head, ...tail]).map(part => decodeURIComponent(part)).join("/");
         return owns(skill.filePath) || (member !== "" && owns(join(dirname(skill.filePath), member)));
       }
+      // Other internal URLs belong to the native reader, not the local path resolver.
+      if (routed(normalized)) return false;
       const local = (await paths.splitPathAndSelPreferringLiteral(path, ctx.cwd)).path;
       return owns(await paths.resolveReadPath(local, ctx.cwd));
     };
