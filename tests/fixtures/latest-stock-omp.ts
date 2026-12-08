@@ -35,9 +35,16 @@ export async function withLatestStockOmp(run: (binary: string, version: string) 
   const directory = mkdtempSync(join(tmpdir(), "omp-stock-host-"));
   const binary = join(directory, "omp");
   try {
-    await Bun.write(binary, await download(`${base}/${asset}`, 180_000));
+    const response = await download(`${base}/${asset}`, 180_000);
+    if (!response.body) throw new Error(`Missing download body for ${asset} at ${release.tag_name}`);
     const hash = createHash("sha256");
-    for await (const chunk of Bun.file(binary).stream()) hash.update(chunk);
+    const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        hash.update(chunk);
+        controller.enqueue(chunk);
+      },
+    }));
+    await Bun.write(binary, new Response(body));
     if (hash.digest("hex") !== hashes[0]) throw new Error(`SHA-256 mismatch for ${asset} at ${release.tag_name}`);
     chmodSync(binary, 0o700);
     console.log(`Using verified stock OMP ${release.tag_name}`);
