@@ -139,19 +139,26 @@ test("explicit regeneration replaces owned outputs while preserving the OMP guid
   expect(readFileSync(join(targetRoot, "references/ui-ux-db/README.md"), "utf8")).toBe("OMP guide");
 });
 
-test.each(["file", "root"])("rejects a generated destination symlink at its %s before replacing output", (kind) => {
+test.each([
+  ["file", "references/designpowers/vendor/agents/motion-designer.md"],
+  ["shared directory", "references/designpowers/vendor/agents"],
+  ["root", ""],
+])("rejects a generated destination symlink at its %s before replacing output", (kind, relativePath) => {
   const { root, targetRoot } = fixture();
-  const target = kind === "root" ? targetRoot : join(targetRoot, "references/designpowers/vendor/agents/motion-designer.md");
+  const target = join(targetRoot, relativePath);
   const unowned = join(root, "unowned");
-  if (kind === "root") mkdirSync(unowned);
-  else writeFileSync(unowned, "keep this file");
+  const previous = "references/design/airbnb.md";
+  if (kind === "file") writeFileSync(unowned, "keep this file");
+  else mkdirSync(unowned);
+  if (kind !== "root") put(targetRoot, previous, "previous generated revision");
   mkdirSync(dirname(target), { recursive: true });
   symlinkSync(unowned, target);
 
   expectFailure(() => materializeFrontendRefs({ repoRoot: root, targetRoot }), "output-path", [target]);
 
-  if (kind === "root") expect(readdirSync(unowned)).toEqual([]);
-  else expect(readFileSync(unowned, "utf8")).toBe("keep this file");
+  if (kind === "file") expect(readFileSync(unowned, "utf8")).toBe("keep this file");
+  else expect(readdirSync(unowned)).toEqual([]);
+  if (kind !== "root") expect(readFileSync(join(targetRoot, previous), "utf8")).toBe("previous generated revision");
 });
 
 test.each([
