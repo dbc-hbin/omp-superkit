@@ -30,7 +30,7 @@ function session(mode: "Full" | "Lite") {
   type Handler = (event: never, ctx: never) => unknown;
   const handlers = new Map<string, Handler[]>();
   install({
-    setLabel() {}, getCommands: () => [], registerCommand() {}, registerFlag() {}, sendUserMessage() {}, appendEntry() {},
+    setLabel() {}, getCommands: () => [], registerCommand() {}, registerFlag() {}, sendUserMessage() {}, sendMessage() {}, appendEntry() {},
     getFlag: () => false, getActiveTools: () => tools.map(tool => tool.name), getAllTools: () => tools,
     on: (key: string, handler: Handler) => { handlers.set(key, [...(handlers.get(key) ?? []), handler]); },
   });

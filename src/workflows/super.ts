@@ -32,7 +32,7 @@ export interface SuperContext {
   hasPendingMessages?(): boolean;
   getAsyncJobSnapshot?(): { running: readonly unknown[]; delivery: { queued: number; delivering: boolean; pendingJobIds: readonly string[] } } | null;
   runEphemeralTurn?(options: { promptText: string; tools: false; minimizeEffort: boolean; purpose: string }): Promise<{ replyText: string; assistantMessage: { stopReason: string } }>;
-  agent: { kind: "main" | "sub" };
+  agent: { kind: "main" | "sub"; id?: string };
   sessionManager: {
     getSessionId(): string;
     getBranch(): readonly SuperSessionEntry[];
@@ -74,8 +74,8 @@ export interface SuperApi {
   getCommands(): readonly { readonly name: string; readonly source: string; readonly path?: string }[];
   getActiveTools(): readonly string[];
   sendUserMessage(content: string): void | Promise<void>;
-  sendGuardedMessage?(message: SuperMessage & { attribution: "agent"; details: { sessionId: string; goalId: string; attempt: string } },
-    admit: () => boolean): Promise<boolean>;
+  sendMessage(message: SuperMessage & { attribution: "agent"; details: { sessionId: string; goalId: string; attempt: string } },
+    options: { triggerTurn: true }): void;
   registerFlag(name: string, options: { description: string; type: "boolean"; default: boolean }): void;
   getFlag(name: string): boolean | string | undefined;
   appendEntry(customType: string, data: unknown): void;

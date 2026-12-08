@@ -5,7 +5,6 @@ interface ProbeContext {
   sessionManager: { getSessionId(): string; getSessionFile(): string | undefined };
 }
 type ProbeApi = Parameters<typeof registerProvider>[0] & {
-  readonly sendGuardedMessage?: unknown;
   on(event: "input" | "goal_updated" | "message_update" | "message_end" | "agent_end" | "session_stop", handler: (event: Record<string, unknown>, ctx: ProbeContext) => Promise<void>): void;
   on(event: "tool_call", handler: (event: { toolName: string }) => { block: true; reason: string } | undefined): void;
   on(event: "context", handler: (event: { messages: readonly Record<string, unknown>[] }, ctx: ProbeContext) => Promise<void>): void;
@@ -28,9 +27,7 @@ export default function probe(pi: ProbeApi): void {
     });
     if (!response.ok) throw new Error(`Goal probe event delivery failed: ${response.status}`);
   };
-  pi.on("session_start", (_event, ctx) => report({
-    type: "session_start", guardedMessage: typeof pi.sendGuardedMessage === "function",
-  }, ctx as ProbeContext));
+  pi.on("session_start", (_event, ctx) => report({ type: "session_start" }, ctx as ProbeContext));
   pi.on("input", report);
   pi.on("goal_updated", report);
   pi.on("message_update", report);

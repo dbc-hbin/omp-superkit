@@ -26,14 +26,18 @@ declare module "@oh-my-pi/pi-coding-agent/registry/agent-registry" {
     isExtensionActive(path: string): boolean;
     onSuspensionChange(listener: () => void): () => void;
   }
-  interface EditPresetSession {
+  interface RegisteredSession {
     settings: object;
     sessionManager: object;
     extensionRunner?: EditPresetRunner;
+    obfuscator?: { obfuscate(text: string): string };
+    // Remote session handles expose no agent loop gate.
+    agent?: { addBeforeModelCall?(gate: (context: { readonly messages: Record<string, unknown>[] }) =>
+      { readonly stop: true; readonly reason: string } | undefined): () => void };
     addDisposer(dispose: () => void): void;
   }
   export const AgentRegistry: {
-    global(): { get(id: string): { session: EditPresetSession | null } | undefined };
+    global(): { get(id: string): { session: RegisteredSession | null } | undefined };
   };
 }
 

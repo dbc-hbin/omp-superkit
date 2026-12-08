@@ -20,8 +20,7 @@ class Host {
   commands = new Map<string, (args: string, ctx: SuperContext) => Promise<void>>();
   skillCommands: ReturnType<SuperApi["getCommands"]> = [];
   submitted: string | undefined;
-  asides: Parameters<NonNullable<SuperApi["sendGuardedMessage"]>>[0][] = [];
-  admissions: Array<() => boolean> = [];
+  asides: Parameters<SuperApi["sendMessage"]>[0][] = [];
   context: SuperContext;
   constructor(cwd = ".", loadRecoveryHost?: NonNullable<Parameters<typeof registerSuper>[1]>["loadRecoveryHost"]) {
     this.context = {
@@ -34,11 +33,7 @@ class Host {
       getCommands: () => this.skillCommands,
       getActiveTools: () => [],
       sendUserMessage: content => { this.submitted = content; },
-      sendGuardedMessage: async (message, admit) => {
-        this.asides.push(message);
-        this.admissions.push(admit);
-        return true;
-      },
+      sendMessage: message => { this.asides.push(message); },
       registerFlag: (name, options) => { this.flags.set(name, options.default); },
       getFlag: name => this.flags.get(name),
       appendEntry: (customType, data) => { this.entries.push({ type: "custom", customType, data }); },
@@ -238,7 +233,18 @@ describe("Native SUPER session behavior", () => {
     let enabled = true;
     let terminalInput: ((data: string) => undefined) | undefined;
     let stamp = 100;
-    const host = new Host(".", () => ({ enabled: () => enabled, submitsInput: data => data === "\r" }));
+    let gate: ((context: { messages: Record<string, unknown>[] }, redact: (text: string) => string) =>
+      { stop: true; reason: string } | undefined) | undefined;
+    let gateHost = true;
+    const host = new Host(".", () => ({
+      enabled: () => enabled,
+      submitsInput: data => data === "\r",
+      installGate: (_ctx, installed) => {
+        if (!gateHost) return;
+        gate = installed;
+        return () => { gate = undefined; };
+      },
+    }));
     const modes = {
       goal: { status: "active" as const, objective: "super finish both parts" },
       plan: { status: "inactive" as const },
@@ -287,21 +293,43 @@ describe("Native SUPER session behavior", () => {
       terminalInput?.("\r");
       host.context.ui.getEditorText = () => "";
     };
-    const recoveryMessage = () => ({ role: "custom", ...host.asides.at(-1) });
+    const recoveryMessage = () => {
+      const sent = host.asides.at(-1);
+      if (!sent) throw new Error("No recovery was sent");
+      return { role: "custom", ...sent };
+    };
+    // OMP's order for one request: context hooks, conversion to provider messages, then the gate.
+    const prepare = (messages: Record<string, unknown>[]) => {
+      const projected = (host.emit("context", { messages }) as { messages?: Record<string, unknown>[] } | undefined)?.messages ?? messages;
+      return toProvider(projected);
+    };
+    const callGate = (provider: Record<string, unknown>[], redact = (text: string) => text) => gate?.({ messages: provider }, redact);
     return { host, restore, start, saveTodos, stop, modes, jobs, begin, finish, submitInTerminal, recoveryMessage,
+      withoutGate: () => { gateHost = false; },
+      prepare,
+      gate: callGate,
+      // The run the last wake started: its request passes the gate and the model answers it.
+      deliver: () => {
+        const wake = recoveryMessage();
+        begin();
+        callGate(prepare([{ ...finalReply, timestamp: 1 }, wake]));
+        host.emit("message_start", { message: wake });
+        finish();
+        host.entries.push({ type: "custom_message", ...host.asides.at(-1)! });
+      },
       setEnabled: (value: boolean) => { enabled = value; } };
   }
 
   test("one background recovery per owned goal, including a replay of its delivered journal entry", async () => {
-    const { host, start, saveTodos, stop, modes } = await asyncGoalHost();
+    const { host, start, saveTodos, stop, modes, deliver } = await asyncGoalHost();
     start("goal-A");
     saveTodos("pending");
     stop();
+    deliver();
     stop();
     expect(host.asides.map(entry => entry.details.goalId)).toEqual(["goal-A"]);
     host.entries.push(
       { type: "mode_change", mode: "goal", data: { goal: { id: "goal-A", ...modes.goal } } },
-      { type: "custom_message", ...host.asides[0] },
     );
     host.emit("goal_updated", { goal: null });
     start("goal-B");
@@ -363,23 +391,398 @@ describe("Native SUPER session behavior", () => {
     expect(host.asides).toEqual([]);
   });
 
-  test("native admission rejects a recovery invalidated after context preparation", async () => {
+  // Mirrors OMP's provider conversion: a hidden custom message becomes a developer turn that
+  // keeps its content array; string content is wrapped in a new text block.
+  function toProvider(messages: Record<string, unknown>[]) {
+    return messages.map(message => message.role === "custom"
+      ? { role: "developer", attribution: message.attribution,
+        content: typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content }
+      : message);
+  }
+  const providerText = (messages: Record<string, unknown>[]) => JSON.stringify(messages);
+  const recoveryText = "This is a one-time recovery turn";
+  const staleStop = { stop: true as const, reason: "SUPER background recovery is no longer current" };
+  const receipts = (entries: readonly { customType?: string; data?: unknown }[]) =>
+    entries.filter(entry => entry.customType === "omp-super:goal-async-recovery-delivered").map(entry => (entry.data as { attempt?: string }).attempt);
+  const reopenSends = async (entries: readonly Record<string, unknown>[]) => {
+    const reopened = await asyncGoalHost();
+    reopened.host.entries = [...entries] as typeof reopened.host.entries;
+    await reopened.restore();
+    reopened.start("goal-A");
+    reopened.stop();
+    return reopened.host.asides.length;
+  };
+  // OMP's message for a request a pre-model gate stopped.
+  const gateStopReply = { role: "assistant", stopReason: "aborted", content: [{ type: "text", text: "" }],
+    usage: { totalTokens: 0 }, timestamp: 50 };
+
+  async function wokenGoal() {
+    const goal = await asyncGoalHost();
+    goal.start("goal-A");
+    goal.saveTodos("pending");
+    goal.stop();
+    const reply = { ...finalReply, timestamp: 1 };
+    return { ...goal, reply, wake: goal.recoveryMessage() };
+  }
+
+  test("the instruction reaches only a request the main model-call gate admits", async () => {
+    const { host, prepare, gate, reply, wake } = await wokenGoal();
+    expect(JSON.stringify(host.asides[0])).not.toContain(recoveryText);
+    const provider = prepare([reply, wake]);
+    // Context hooks also serve side requests (/btw), which have no gate: they see only the marker.
+    expect(providerText(provider)).not.toContain(recoveryText);
+    expect(gate(provider)).toBeUndefined();
+    expect(providerText(provider)).toContain(recoveryText);
+  });
+
+  test("the gate applies the host's redaction and finds the attempt after a redacting copy", async () => {
+    const { prepare, gate, reply, wake } = await wokenGoal();
+    const provider = prepare([reply, wake]);
+    // OMP's redaction copies a changed text block by spreading it.
+    const content = provider[1].content as Record<PropertyKey, unknown>[];
+    provider[1] = { ...provider[1], content: content.map(block => ({ ...block, text: String(block.text).replace("checkpoint", "#SECRET#") })) };
+    expect(gate(provider, text => text.replaceAll("background work", "#SECRET#"))).toBeUndefined();
+    expect(providerText(provider)).toContain(recoveryText);
+    expect(providerText(provider)).not.toContain("background work");
+  });
+
+  test("the gate leaves text that quotes the instruction or the marker alone", async () => {
+    const { gate, reply, wake, submitInTerminal, prepare } = await wokenGoal();
+    const quoted = () => ({ role: "user", timestamp: 0, content: "Explain this: The active SUPER goal yielded with open TODOs while background work is still running. This is a one-time recovery turn. Superkit background-recovery checkpoint; it carries no instruction." });
+    const alone = [reply, quoted()];
+    expect(gate(alone)).toBeUndefined();
+    expect(alone).toEqual([reply, quoted()]);
+    const provider = prepare([quoted(), reply, wake]);
+    submitInTerminal("/stop-continuation");
+    expect(gate(provider)).toEqual(staleStop);
+    expect(provider[0]).toEqual(quoted());
+  });
+
+  test("the gate stops a recovery invalidated after its context pass", async () => {
     for (const command of ["/stop-continuation", "/superstack"]) {
-      const { host, start, saveTodos, stop, recoveryMessage, submitInTerminal } = await asyncGoalHost();
-      start("goal-A");
-      saveTodos("pending");
-      stop();
-      const wake = recoveryMessage();
-      const admit = host.admissions[0];
-      expect(admit()).toBe(true);
-      expect(host.emit("context", { messages: [wake] })).toBeUndefined();
+      const { host, prepare, gate, reply, wake, submitInTerminal } = await wokenGoal();
+      const provider = prepare([reply, wake]);
       submitInTerminal(command);
-      expect(admit()).toBe(false);
-      const job = { role: "custom", customType: "async-result", content: "Native result." };
-      expect(host.emit("context", { messages: [wake, job] })).toEqual({ messages: [job] });
-      const historicWake = { ...wake, customType: "retired-extension-message" };
-      expect(host.emit("context", { messages: [historicWake, job] })).toEqual({ messages: [job] });
+      expect(gate(provider)).toEqual(staleStop);
+      expect(receipts(host.entries)).toEqual([]);
     }
+  });
+
+  test("an unrelated context pass between the main context pass and its gate cannot admit a stale recovery", async () => {
+    const { prepare, gate, reply, wake, submitInTerminal } = await wokenGoal();
+    const provider = prepare([reply, wake]);
+    // A side request snapshots history; even one holding the marker gets no instruction.
+    const side = prepare([reply, wake, { role: "user", content: "side question" }]);
+    expect(providerText(side)).not.toContain(recoveryText);
+    submitInTerminal("/stop-continuation");
+    expect(gate(provider)).toEqual(staleStop);
+    expect(gate(prepare([reply, { role: "user", content: "side question" }]))).toBeUndefined();
+  });
+
+  test("a stale recovery is withdrawn from a request that carries any other turn-driving input", async () => {
+    const others = [
+      { role: "custom", customType: "skill-prompt", attribution: "user", content: "Run the skill." },
+      { role: "custom", customType: "irc:incoming", attribution: "agent", content: "Peer message." },
+      { role: "custom", customType: "async-result", display: true, attribution: "agent", content: "Native result." },
+      { role: "user", content: "operator steering" },
+      // OMP's approved-plan execution and manual resume prompts are synthetic but await a reply.
+      { role: "user", content: "Execute the approved plan.", synthetic: true },
+      // A hidden custom message sent with triggerTurn starts a turn too.
+      { role: "custom", customType: "extension-prompt", display: false, attribution: "agent", content: "Hidden prompt." },
+    ];
+    for (const other of others) {
+      for (const before of [false, true]) {
+        const { prepare, gate, reply, wake, submitInTerminal } = await wokenGoal();
+        // Invalidated after the context pass, the case the context hook cannot see. OMP queues
+        // a wake that loses the dispatch race behind the prompt that won it.
+        const provider = prepare(before ? [reply, other, wake] : [reply, wake, other]);
+        submitInTerminal("/stop-continuation");
+        expect(gate(provider)).toBeUndefined();
+        expect(providerText(provider)).not.toContain("background-recovery checkpoint");
+        expect(providerText(provider)).toContain(String(other.content));
+      }
+    }
+  });
+
+  test("a job result or user prompt OMP journaled before its request keeps that request alive", async () => {
+    const drivers = [
+      // OMP journals a folded job delivery before the request; a retry resends it before or after the wake.
+      { role: "custom", customType: "async-result", display: true, attribution: "agent", content: "Native result.", timestamp: 44 },
+      // OMP resumes a journaled, unanswered skill prompt; the wake can be steered in behind it.
+      { role: "custom", customType: "skill-prompt", display: true, attribution: "user", content: "Run the skill.", timestamp: 45 },
+    ];
+    for (const driver of drivers) {
+      for (const [before, stale] of [[false, true], [true, true], [true, false]]) {
+        const { host, prepare, gate, reply, wake, submitInTerminal } = await wokenGoal();
+        host.entries.push({ type: "custom_message", ...driver, timestamp: new Date(driver.timestamp).toISOString() });
+        const provider = prepare(before ? [reply, driver, wake] : [reply, wake, driver]);
+        if (stale) submitInTerminal("/stop-continuation");
+        expect(gate(provider)).toBeUndefined();
+        expect(providerText(provider)).toContain(driver.content);
+        expect(providerText(provider)).not.toContain(recoveryText);
+        expect(providerText(provider)).not.toContain("background-recovery checkpoint");
+        expect(receipts(host.entries)).toEqual([]);
+      }
+    }
+  });
+
+  test("only history and advisor cards beside a stale recovery let the gate stop its request", async () => {
+    const passive: Record<string, unknown>[] = [
+      // A preserved advisor card is visible but never starts a turn.
+      { role: "custom", customType: "advisor", display: true, attribution: "agent", content: "Advisor note.", timestamp: 42 },
+      { role: "bashExecution", command: "ls", output: "", timestamp: 43 },
+    ];
+    // Rows recorded without a turn look like a job result OMP journaled before retrying its
+    // request, so the stale placeholder is withdrawn and the request is left to run.
+    const ambiguous: Record<string, unknown>[] = [
+      { role: "custom", customType: "tan-result", display: false, attribution: "agent", content: "Tangent finished.", timestamp: 40 },
+      { role: "custom", customType: "todo-error-reminder", display: false, content: "Fix the todo payload.", timestamp: 41 },
+    ];
+    for (const row of [...passive, ...ambiguous]) {
+      const { host, prepare, gate, reply, wake, submitInTerminal } = await wokenGoal();
+      host.entries.push(row.role === "custom"
+        ? { type: "custom_message", ...row, timestamp: new Date(Number(row.timestamp)).toISOString() }
+        : { type: "message", message: row });
+      const provider = prepare([reply, row, wake]);
+      submitInTerminal("/stop-continuation");
+      expect(gate(provider)).toEqual(passive.includes(row) ? staleStop : undefined);
+      expect(providerText(provider)).not.toContain(recoveryText);
+    }
+  });
+
+  test("an attempt invalidated before its context pass leaves the allowance unspent, across reopen", async () => {
+    const { host, prepare, gate, reply, wake, submitInTerminal, stop } = await wokenGoal();
+    submitInTerminal("operator steering");
+    const steer = { role: "user", content: "operator steering" };
+    const provider = prepare([reply, wake, steer]);
+    expect(gate(provider)).toBeUndefined();
+    expect(providerText(provider)).not.toContain(recoveryText);
+    expect(providerText(provider)).toContain("operator steering");
+    // OMP journals the gated input; without a delivery receipt it spends nothing.
+    host.entries.push({ type: "custom_message", ...host.asides[0] });
+    host.emit("message_start", { message: wake });
+    stop();
+    expect(host.asides.map(entry => entry.details.goalId)).toEqual(["goal-A", "goal-A"]);
+    expect(host.asides[1].details.attempt).not.toBe(wake.details.attempt);
+    const journal = host.entries.slice(0, host.entries.length);
+    expect(await reopenSends(journal)).toBe(1);
+    const receipt = { type: "custom", customType: "omp-super:goal-async-recovery-delivered", data: { ...wake.details } };
+    expect(await reopenSends([...journal, receipt])).toBe(0);
+  });
+
+  test("a request the gate filled spends the allowance whatever becomes of it", async () => {
+    const replies = [
+      // A later host gate stops the request: an empty reply with no usage.
+      gateStopReply,
+      // An interrupted first tool call: OMP drops the incomplete block.
+      { role: "assistant", stopReason: "aborted", content: [], usage: { totalTokens: 0 }, timestamp: 53 },
+      // Esc after a whitespace-only first delta.
+      { role: "assistant", stopReason: "aborted", content: [{ type: "text", text: "\n" }], usage: { totalTokens: 0 }, timestamp: 54 },
+    ];
+    for (const answer of replies) {
+      const { host, prepare, gate, reply, wake, begin, stop } = await wokenGoal();
+      begin();
+      expect(gate(prepare([reply, wake]))).toBeUndefined();
+      expect(receipts(host.entries)).toEqual([wake.details.attempt]);
+      host.emit("message_start", { message: wake });
+      host.emit("message_end", { message: answer });
+      host.emit("agent_end", { messages: [reply, wake, answer] });
+      host.entries.push({ type: "custom_message", ...host.asides[0] });
+      stop();
+      expect(host.asides).toHaveLength(1);
+      expect(await reopenSends(host.entries)).toBe(0);
+    }
+  });
+
+  test("an attempt a host gate or hook kept from this gate stays pending and unspent", async () => {
+    for (const lostTag of [false, true]) {
+      const { host, prepare, gate, reply, wake, begin, stop } = await wokenGoal();
+      begin();
+      // An earlier host gate (the cost cap) stops before Superkit's gate runs, or a later
+      // context hook that deep-copies its messages drops the attempt's tag.
+      if (lostTag) {
+        const provider = structuredClone(prepare([reply, wake]));
+        expect(gate(provider)).toBeUndefined();
+        expect(providerText(provider)).not.toContain(recoveryText);
+      }
+      host.emit("message_start", { message: wake });
+      const answer = lostTag ? { ...finalReply, usage: { totalTokens: 9 }, timestamp: 55 } : gateStopReply;
+      host.emit("message_end", { message: answer });
+      host.emit("agent_end", { messages: [reply, wake, answer], awaitingAsyncWork: true });
+      host.entries.push({ type: "custom_message", ...host.asides[0] });
+      expect(receipts(host.entries)).toEqual([]);
+      // No second attempt in this session, so a stopping gate cannot loop; a reopened one may retry.
+      stop();
+      expect(host.asides).toHaveLength(1);
+      expect(await reopenSends(host.entries)).toBe(1);
+    }
+  });
+
+  test("a delivered recovery keeps the goal's single allowance", async () => {
+    const { host, prepare, gate, reply, wake, stop, begin, submitInTerminal } = await wokenGoal();
+    begin();
+    expect(gate(prepare([reply, wake]))).toBeUndefined();
+    host.emit("message_start", { message: wake });
+    const answer = { ...finalReply, usage: { totalTokens: 12 }, timestamp: 60 };
+    host.emit("message_end", { message: answer });
+    host.entries.push({ type: "custom_message", ...host.asides[0] });
+    // A later request of the run prepares the delivered attempt; going stale before its gate
+    // withdraws it but does not return an allowance the model already used.
+    const later = prepare([reply, wake, answer]);
+    submitInTerminal("/superstack");
+    expect(gate(later)).toBeUndefined();
+    expect(providerText(later)).not.toContain("background-recovery checkpoint");
+    host.emit("agent_end", { messages: [reply, wake, answer], awaitingAsyncWork: true });
+    expect(receipts(host.entries)).toEqual([wake.details.attempt]);
+    stop();
+    expect(host.asides).toHaveLength(1);
+  });
+
+  test("an automatic retry carries a current recovery and withdraws a stale one beside new input", async () => {
+    for (const steered of [false, true]) {
+      const { host, prepare, gate, reply, wake, begin, submitInTerminal } = await wokenGoal();
+      begin();
+      expect(gate(prepare([reply, wake]))).toBeUndefined();
+      host.emit("message_start", { message: wake });
+      host.entries.push({ type: "custom_message", ...host.asides[0] });
+      // A retryable error without output: OMP drops it, reports a continuing loop end, retries.
+      const failed = { role: "assistant", stopReason: "error", content: [], usage: { totalTokens: 0 }, timestamp: 51 };
+      host.emit("message_end", { message: failed });
+      host.emit("agent_end", { messages: [reply, wake, failed], willContinue: true });
+      begin();
+      if (!steered) {
+        const retried = prepare([reply, wake]);
+        expect(gate(retried)).toBeUndefined();
+        expect(providerText(retried)).toContain(recoveryText);
+      } else {
+        // The operator steers during the backoff; OMP adds the steer to the retried request.
+        const steer = { role: "user", content: "operator steering" };
+        const retried = prepare([reply, wake, steer]);
+        submitInTerminal("operator steering");
+        expect(gate(retried)).toBeUndefined();
+        expect(providerText(retried)).not.toContain("background-recovery checkpoint");
+        expect(providerText(retried)).toContain("operator steering");
+      }
+      expect(receipts(host.entries)).toEqual([wake.details.attempt]);
+      expect(host.asides).toHaveLength(1);
+    }
+  });
+
+  test("a standalone marker and one beside other input never share serialized bytes", async () => {
+    // Append-only context reuses an earlier provider message whose bytes match, tag included.
+    // OMP redacts before that comparison; a rule can replace the whole attempt text.
+    const { prepare, reply, wake } = await wokenGoal();
+    const redacted = (messages: Record<string, unknown>[]) => JSON.stringify((messages[1].content as { text: string }[])
+      .map(block => ({ ...block, text: block.text.replace(/^Superkit background-recovery checkpoint.*$/, "#REDACTED#") })));
+    const alone = prepare([reply, wake]);
+    const beside = prepare([reply, wake, { role: "user", content: "operator steering" }]);
+    expect(redacted(alone)).not.toBe(redacted(beside));
+  });
+
+  test("a delivered recovery continues its own tool loop and leaves later work alone", async () => {
+    const { host, prepare, gate, reply, wake, begin } = await wokenGoal();
+    begin();
+    expect(gate(prepare([reply, wake]))).toBeUndefined();
+    host.emit("message_start", { message: wake });
+    const call = (timestamp: number) => ({ role: "assistant", stopReason: "toolUse", timestamp,
+      content: [{ type: "toolCall", id: `call-${timestamp}`, name: "read", arguments: {} }] });
+    const result = (timestamp: number) => ({ role: "toolResult", toolName: "read", toolCallId: `call-${timestamp - 1}`, content: "x", timestamp });
+    const own = prepare([reply, wake, call(60), result(61)]);
+    expect(gate(own)).toBeUndefined();
+    expect(providerText(own)).toContain(recoveryText);
+    // The recovery yields; a later request starts with a job result, or with a host reminder OMP
+    // appends without an input event, and its reply calls a tool.
+    const answer = { ...finalReply, timestamp: 62 };
+    for (const driver of [
+      { role: "custom", customType: "async-result", display: true, attribution: "agent", content: "Native result.", timestamp: 63 },
+      { role: "developer", attribution: "agent", content: [{ type: "text", text: "Leftover processes." }], timestamp: 63 },
+    ]) {
+      const later = prepare([reply, wake, call(60), result(61), answer, driver, call(64), result(65)]);
+      expect(gate(later)).toBeUndefined();
+      expect(providerText(later)).not.toContain(recoveryText);
+      expect(providerText(later)).not.toContain("background-recovery checkpoint");
+    }
+  });
+
+  test("a wake no run took stays pending in the session and settles from the journal on reload", async () => {
+    const { host, stop, start } = await wokenGoal();
+    // Esc during OMP's preflight cancels the dispatch, or OMP still holds it in a hidden queue.
+    stop();
+    expect(host.asides).toHaveLength(1);
+    expect(receipts(host.entries)).toEqual([]);
+    expect(await reopenSends(host.entries)).toBe(1);
+    // OMP can reload the same journal in this process; the replaced session settles it the same way.
+    await host.emit("session_switch");
+    // This harness's journal has no native goal record; restart it as reopenSends does.
+    start("goal-A");
+    stop();
+    expect(host.asides).toHaveLength(2);
+  });
+
+  test("a bare continuation cannot promote a wake journaled without a turn", async () => {
+    const { host, prepare, gate, reply, wake } = await wokenGoal();
+    // OMP downgraded the send to a silent append; an integration then continues the context.
+    host.entries.push({ type: "custom_message", ...host.asides[0] });
+    const provider = prepare([reply, wake]);
+    expect(gate(provider)).toEqual(staleStop);
+    expect(providerText(provider)).not.toContain(recoveryText);
+    expect(receipts(host.entries)).toEqual([]);
+  });
+
+  test("a wake restored by a rolled-back session switch is stopped when it drains alone", async () => {
+    const { host, prepare, gate, reply, wake } = await wokenGoal();
+    // OMP announces the switch, the switch fails, and OMP restores the old queue.
+    await host.emit("session_switch");
+    const provider = prepare([reply, wake]);
+    expect(gate(provider)).toEqual(staleStop);
+    expect(providerText(provider)).not.toContain(recoveryText);
+    expect(receipts(host.entries)).toEqual([]);
+  });
+
+  test("a wake journaled without a turn is withdrawn beside the next request's input", async () => {
+    const { host, prepare, gate, reply, wake, stop } = await wokenGoal();
+    // An abort during context replacement downgrades OMP's send to a silent append.
+    const appended = { ...wake, timestamp: 30 };
+    host.entries.push({ type: "custom_message", ...host.asides[0], timestamp: new Date(30).toISOString() });
+    const provider = prepare([reply, appended, { role: "user", content: "operator prompt", timestamp: 31 }]);
+    expect(gate(provider)).toBeUndefined();
+    expect(providerText(provider)).not.toContain("background-recovery checkpoint");
+    expect(receipts(host.entries)).toEqual([]);
+    stop();
+    expect(host.asides).toHaveLength(2);
+    expect(await reopenSends(host.entries.slice(0, -1))).toBe(1);
+  });
+
+  test("a journal from releases that recorded the whole instruction keeps its allowance spent", async () => {
+    const { host, reply, wake } = await wokenGoal();
+    void reply;
+    const legacy = { type: "custom_message", ...host.asides[0], content: "The active SUPER goal yielded with open TODOs while background work is still running. This is a one-time recovery turn, not a job result or new user authorization.\nDo the next authorized unfinished step now only if it can proceed independently of the running work. Respect the user's scope and TODO order. Use existing evidence; never rerun, cancel, or collect an unfinished job early. If only pending work remains, yield to OMP's normal result delivery rather than reporting partial work as finished." };
+    expect(wake.details.goalId).toBe("goal-A");
+    expect(await reopenSends([...host.entries, legacy])).toBe(0);
+  });
+
+  test("historical markers and instructions never reach a later request", async () => {
+    const { prepare, gate, reply, wake, submitInTerminal } = await wokenGoal();
+    submitInTerminal("operator steering");
+    const later = { ...finalReply, timestamp: 2 };
+    const job = { role: "custom", customType: "async-result", attribution: "agent", content: "Native result." };
+    // Releases before the inert marker journaled the whole instruction.
+    const legacy = { role: "custom", customType: "retired-extension-message", display: false, attribution: "agent",
+      content: "The active SUPER goal yielded with open TODOs while background work is still running. This is a one-time recovery turn, not a job result or new user authorization.\nDo the next authorized unfinished step now only if it can proceed independently of the running work. Respect the user's scope and TODO order. Use existing evidence; never rerun, cancel, or collect an unfinished job early. If only pending work remains, yield to OMP's normal result delivery rather than reporting partial work as finished." };
+    const provider = prepare([reply, wake, later, legacy, job]);
+    expect(providerText(provider)).not.toContain(recoveryText);
+    expect(providerText(provider)).not.toContain("background-recovery checkpoint");
+    expect(gate(provider)).toBeUndefined();
+  });
+
+  test("without a reachable model-call gate the native result is left to wake the run", async () => {
+    const { host, start, saveTodos, stop, restore, withoutGate } = await asyncGoalHost();
+    withoutGate();
+    await restore();
+    start("goal-A");
+    saveTodos("pending");
+    stop();
+    expect(host.asides).toEqual([]);
   });
 
   test("activation and model changes retain the single shipped SUPER policy", () => {

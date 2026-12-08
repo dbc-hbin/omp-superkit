@@ -15,7 +15,7 @@ function session(base: string, { subagent = false, model = claude, active = defs
   type Handler = (event: never, ctx: never) => unknown;
   const handlers = new Map<string, Handler[]>();
   install({
-    setLabel() {}, getCommands: () => [], registerCommand() {}, registerFlag() {}, sendUserMessage() {}, appendEntry() {}, getFlag: () => false,
+    setLabel() {}, getCommands: () => [], registerCommand() {}, registerFlag() {}, sendUserMessage() {}, sendMessage() {}, appendEntry() {}, getFlag: () => false,
     getActiveTools: () => active, getAllTools: () => defs,
     on: (key: string, handler: Handler) => { handlers.set(key, [...handlers.get(key) ?? [], handler]); },
   });

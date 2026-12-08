@@ -34,7 +34,7 @@ test("a late native tool stays declared wherever the host references it, without
 	const late = { name: "late-lookup", parameters: { type: "object", properties: { native_query: { type: "string" } } } };
 	const enabled: ToolInfo[] = [evaluation];
 	install({
-		setLabel() {}, getCommands: () => [], registerCommand() {}, registerFlag() {}, sendUserMessage() {}, appendEntry() {}, getFlag: () => false,
+		setLabel() {}, getCommands: () => [], registerCommand() {}, registerFlag() {}, sendUserMessage() {}, sendMessage() {}, appendEntry() {}, getFlag: () => false,
 		getActiveTools: () => enabled.map(tool => tool.name),
 		getAllTools: () => enabled.map(tool => ({ ...tool, description: tool.name })),
 		on: (event: string, handler: Handler) => { handlers.set(event, [...handlers.get(event) ?? [], handler]); },

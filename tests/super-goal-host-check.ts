@@ -1,4 +1,4 @@
-// Run: bun tests/super-goal-host-check.ts [--plan-only | --async-wake | --async-wake-stock | --async-wake-baseline |
+// Run: bun tests/super-goal-host-check.ts [--plan-only | --async-wake | --async-wake-baseline |
 //   --async-wake-stopped | --async-wake-delayed-stop | --async-wake-stale-dispatch | --async-wake-late-stop |
 //   --async-wake-benign-command | --async-wake-native-disabled | --async-wake-existing-todo | --async-wake-rejected-wait]
 // Requires Bun with POSIX Terminal support and omp (or set SUPERKIT_SUPER_GOAL_OMP to its path).
@@ -14,7 +14,6 @@ type RecordValue = Record<string, any>;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const model = "gemini-4-argon";
 const planProbe = process.argv.includes("--plan-only");
-const wakeStock = process.argv.includes("--async-wake-stock");
 const wakeBaseline = process.argv.includes("--async-wake-baseline");
 const wakeStopped = process.argv.includes("--async-wake-stopped");
 const wakeDelayedStop = process.argv.includes("--async-wake-delayed-stop");
@@ -25,9 +24,9 @@ const wakeNativeDisabled = process.argv.includes("--async-wake-native-disabled")
 const wakeExistingTodo = process.argv.includes("--async-wake-existing-todo");
 const wakeRejectedWait = process.argv.includes("--async-wake-rejected-wait");
 const holdRecoveryContext = wakeStaleDispatch || wakeLateStop || wakeBenignCommand;
-const wakeProbe = wakeStock || wakeBaseline || wakeStopped || wakeDelayedStop || holdRecoveryContext || wakeNativeDisabled ||
+const wakeProbe = wakeBaseline || wakeStopped || wakeDelayedStop || holdRecoveryContext || wakeNativeDisabled ||
   wakeExistingTodo || wakeRejectedWait || process.argv.includes("--async-wake");
-const expectRecovery = wakeProbe && !wakeStock && !wakeBaseline && !wakeStopped && !wakeDelayedStop && !holdRecoveryContext && !wakeNativeDisabled;
+const expectRecovery = wakeProbe && !wakeBaseline && !wakeStopped && !wakeDelayedStop && !holdRecoveryContext && !wakeNativeDisabled;
 const jobRequest = wakeExistingTodo ? 4 : 3;
 const waitRequest = jobRequest + 1;
 const partialRequest = wakeRejectedWait ? waitRequest + 1 : waitRequest;
@@ -49,6 +48,7 @@ const independentFile = "independent.txt";
 const todoItems = ["Collect the local job output", "Verify the fixture"];
 const rejectedWaitMarker = "SUPER-PROBE-NATIVE-WAIT-REJECTED";
 const recoveryType = "omp-super:goal-async-recovery";
+const deliveredType = "omp-super:goal-async-recovery-delivered";
 const stopCommand = "/stop-continuation";
 const superstackState = "omp-superstack:state";
 const jobRelease = Promise.withResolvers<void>();
@@ -157,7 +157,7 @@ async function checkAsyncWake(goalRequest: RecordValue, goalId: string, cwd: str
   assert.equal(goals.at(-1)?.goal.status, "active");
   const toolsAtPause = toolResults;
   if (dispatchHeld && recoveryContextRelease) {
-    phase = "waiting for the guarded recovery to start preparing model context";
+    phase = "waiting for the recovery to start preparing model context";
     assert(terminal);
     await dispatchHeld;
     phase = "submitting the operator command while the recovery context and job are held";
@@ -223,7 +223,11 @@ async function checkAsyncWake(goalRequest: RecordValue, goalId: string, cwd: str
     assert.equal(goals.at(-1)?.goal.status, "active");
   }
   const receipts = rows.filter(row => row.customType === recoveryType);
-  assert.equal(receipts.length, expectRecovery ? 1 : 0);
+  // OMP journals a gated input before the model-call gate stops it; only a delivery receipt spends the allowance.
+  assert.equal(receipts.length, expectRecovery || holdRecoveryContext ? 1 : 0);
+  const deliveries = rows.filter(row => row.customType === deliveredType);
+  assert.deepEqual(deliveries.map(row => row.data?.attempt), expectRecovery ? [receipts[0]?.details?.attempt] : []);
+  assert(!JSON.stringify(rows).includes("one-time recovery turn"), "the journal must hold only the inert recovery marker");
   if (wakeExistingTodo) {
     const todo = rows.findIndex(row => row.message?.role === "toolResult" && row.message.toolName === "todo" && row.message.details?.op === "init");
     const owner = rows.findIndex(row => row.customType === "omp-super:goal-owner" && row.data?.goalId === goalId);
@@ -237,8 +241,7 @@ async function checkAsyncWake(goalRequest: RecordValue, goalId: string, cwd: str
     wakeExistingTodo ? "open native TODOs from before the goal recovered once before job delivery" :
     wakeRejectedWait ? "a rejected native wait did not prevent recovery before job delivery" :
     expectRecovery ? "independent work ran once before job delivery" :
-    wakeStopped ? "explicit SUPER stop left the job to deliver without recovery" :
-    wakeStock ? "stock OMP without guarded admission woke only for native job delivery" : "flag-disabled SUPER left native OMP to deliver the job",
+    wakeStopped ? "explicit SUPER stop left the job to deliver without recovery" : "flag-disabled SUPER left native OMP to deliver the job",
     stopHooks, nativeContinuations, recoveryTurns: receipts.length, requests: requestCount }));
 }
 const root = mkdtempSync(join(tmpdir(), "omp-super-goal-tui-"));
@@ -376,10 +379,6 @@ try {
     onExit(_child, code, signal, error) { if (!stopping) fail(error ?? new Error(`TUI exited early: ${code}/${signal}`)); },
   });
   const startup = await started;
-  if (wakeStock) assert.equal(startup.guardedMessage, false, "select stock omp without guarded admission for --async-wake-stock");
-  if (expectRecovery || holdRecoveryContext) {
-    assert.equal(startup.guardedMessage, true, "set SUPERKIT_SUPER_GOAL_OMP to an omp with guarded admission for this scenario");
-  }
   await streaming; // Actual decoded model delta: startup/editor initialization has finished.
   assert.equal(requestCount, 1);
   assert.equal(goals.filter(event => event.goal).length, 0, "bootstrap must not create a goal");

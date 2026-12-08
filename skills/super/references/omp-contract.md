@@ -61,13 +61,25 @@ The installed extension can resume active Research checkpoints in the current se
 A paused workflow requires current user direction to resume it. A status question, ordinary follow-up such as “keep going,” reminder, or delivered result does not lift its pause.
 
 - `/stop-continuation` stops the extension's automatic continuations for the current session. The journal preserves the stop across compaction and history navigation, and across reopen for saved sessions. The command keeps workflow status, goals, plans, evidence and other sessions intact. It neither aborts an already-admitted turn nor stops workers. Ordinary follow-ups and delivered results do not lift the stop.
-- `--super-continuation-disabled` disables every extension-owned automatic continuation: the native-goal no-progress recovery turn, the guarded background-wait recovery, and disk continuation. It does not disable native OMP goal modes or their independent scheduling and continuation.
+- `--super-continuation-disabled` disables every extension-owned automatic continuation: the native-goal no-progress recovery turn, the background-wait recovery, and disk continuation. It does not disable native OMP goal modes or their independent scheduling and continuation.
 - `/resume-continuation` explicitly lifts the extension stop and requests a turn only for eligible active Research checkpoints owned by this session. With none eligible it only re-enables future continuation. It does not reopen blocked/terminal work, change a workflow's own paused status, or override `--super-continuation-disabled`.
 - In the TUI, the commands use OMP's mode-control API to pause an active native goal created through this session's plain SUPER route and to resume only the same goal this command actually paused. OMP controls native scheduling. If OMP refuses mode control (for example, while busy or when disabled), or the goal is not owned by this session’s SUPER invocation, the native goal is unchanged by the extension: use OMP's `/goal pause` or `/goal resume` separately as appropriate. In RPC use `prompt` for the extension slash commands, not the separate queue-only `steer`/`follow_up` methods. Command notifications use the extension UI channel, which is not available with `--no-ui`. Native goals are independent there: use the `goal` RPC command (`op: "pause"` or `"resume"`) and inspect its result. The extension cannot change an RPC-native goal.
 
 Use the selected workflow's artifact schema and existing verifier where it has one. A checkpoint ties its criterion to the input identity, observed result and evidence location. Changed inputs invalidate dependent evidence, not unrelated completed work. Record the checks selected under model guidance, applicable native modes and project requirements rather than imposing a second generic verification pass.
 
 Load linked references only when their artifact or state contract is needed. Tool documentation, not this file, specifies native task, workpool, wait, browser or memory APIs.
+
+### Background-wait recovery
+
+When an active SUPER goal yields with open TODOs while a background job runs, the TUI extension can start one recovery turn per goal. The journal keeps only an inert marker. The extension's model-call gate puts the instruction into the main request and writes a delivery receipt that spends the goal's allowance. The gate withdraws the instruction when a stop, `/superstack`, other operator input or a goal change arrives first. Without a reachable gate, the extension sends nothing and OMP's job result wakes the run.
+
+OMP has no extension API for an admission check at the actual send, so these limits remain:
+
+- A model-call gate that another extension registers after Superkit's can hold the request after Superkit admits it. A stop submitted during that hold does not withdraw the instruction.
+- OMP can still wait for a process pause or credentials between the last gate and the send. A command that does not abort the run does not withdraw the request in that interval.
+- An attempt that the gate never admitted blocks further attempts until the session is reopened or replaced. Causes include a cancelled send, a queue the extension cannot see, an earlier gate that stopped the request, and a context hook that dropped the attempt's tag. An attempt that OMP journaled without a turn is never admitted later.
+- Any other row in the request, except history records and advisor cards, withdraws the instruction without stopping the request. Hidden context recorded without a turn counts, because Superkit cannot tell it apart from a job result that OMP journaled before retrying its request. OMP's corrective reminder after a malformed tool call also withdraws it.
+- After the recovery's own tool loop, a later request never carries the instruction again, even when that request continues the same task.
 
 ### Waiting for native results
 

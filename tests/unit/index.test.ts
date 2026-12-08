@@ -11,7 +11,7 @@ function captureHooks(tools: Pick<Partial<Parameters<typeof ompSuper>[0]>, "getA
   const handlers = new Map<string, Handler[]>();
   void ompSuper({
     setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
+    registerCommand: () => {}, sendUserMessage: () => {}, sendMessage: () => {}, registerFlag: () => {},
     getFlag: () => false, appendEntry: () => {},
     on: (event: string, handler: Handler) => { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
     ...tools,
@@ -41,7 +41,7 @@ test("the main extension registers Google AI Ultra for the native /login list", 
   const registered: { id: string; name: string }[] = [];
   await ompSuper({
     setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-    registerCommand: () => {}, sendUserMessage: () => {}, registerFlag: () => {},
+    registerCommand: () => {}, sendUserMessage: () => {}, sendMessage: () => {}, registerFlag: () => {},
     getFlag: () => false, appendEntry: () => {}, on: () => {},
     registerProvider: (id: string, config: { oauth: { name: string } }) => { registered.push({ id, name: config.oauth.name }); },
   });

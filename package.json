@@ -17,7 +17,6 @@
     "google-ai-ultra/",
     "prompts/",
     "skills/",
-    "upstream/omp-19.4.5-guarded-message.patch",
     "README*.md"
   ],
   "scripts": {
@@ -28,7 +27,7 @@
     "test": "bun test",
     "test:host": "bun tests/run-host-checks.ts",
     "test:host:release": "bun tests/github-release-host-check.ts",
-    "test:host:guarded-goal": "for case in baseline stopped delayed-stop stale-dispatch late-stop benign-command native-disabled existing-todo rejected-wait; do bun tests/super-goal-host-check.ts --async-wake-$case || exit $?; done; bun tests/super-goal-host-check.ts --async-wake"
+    "test:host:async-wake": "for case in baseline stopped delayed-stop stale-dispatch late-stop benign-command native-disabled existing-todo rejected-wait; do bun tests/super-goal-host-check.ts --async-wake-$case || exit $?; done; bun tests/super-goal-host-check.ts --async-wake"
   },
   "devDependencies": {
     "@oh-my-pi/pi-ai": "19.4.1",
