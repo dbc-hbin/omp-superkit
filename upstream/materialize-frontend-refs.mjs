@@ -74,6 +74,7 @@ function materializedContent(target, source, bytes) {
 
 export function materializeFrontendRefs({ repoRoot = repositoryRoot, targetRoot = join(repoRoot, "skills", "frontend") } = {}) {
   validateUpstreams(repoRoot);
+  const checkedDirectories = new Set();
   // Validate every input and destination before replacing any generated file.
   const outputs = Object.entries(thirdPartyMaterializeMap()).map(([target, { upstream, source }]) => {
     const sourcePath = join(repoRoot, "upstream", "skills", upstream, source);
@@ -84,10 +85,13 @@ export function materializeFrontendRefs({ repoRoot = repositoryRoot, targetRoot 
     // Include targetRoot itself so an explicit staging root cannot redirect writes through a symlink.
     for (let index = 0; index <= parts.length; index++) {
       const path = join(targetRoot, ...parts.slice(0, index));
+      const isDirectory = index < parts.length;
+      if (isDirectory && checkedDirectories.has(path)) continue;
       const stat = lstatSync(path, { throwIfNoEntry: false });
-      if (stat && (stat.isSymbolicLink() || (index === parts.length ? !stat.isFile() : !stat.isDirectory()))) {
+      if (stat && (isDirectory ? !stat.isDirectory() : !stat.isFile())) {
         throw new FrontendMaterializationError("output-path", [path], `generated destination is not a regular file path: ${path}`);
       }
+      if (isDirectory) checkedDirectories.add(path);
     }
     return { target, bytes: materializedContent(target, source, readFileSync(sourcePath)) };
   });
