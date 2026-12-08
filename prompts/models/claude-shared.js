@@ -113,8 +113,8 @@ function buildClaudeSystemPrompt(options) {
       : `Specialized search available this turn: ${search}. Use these tools for literal text and known filename patterns, following each tool's contract.`),
     work,
     delegates && (compact
-      ? "Keep short or tightly coupled work yourself. Batch sizeable independent tracks through `task` only if faster; give each its deliverable, owned paths, stop condition and required evidence."
-      : "Delegate only sizeable, independent tracks whose parallel execution brings the result sooner. Dispatch independent tracks together through `task` under its advertised contract; name each deliverable, owned paths, stop condition, and required evidence. Keep short or tightly coupled work yourself, and do useful independent work while delegated tracks are pending."),
+      ? "Keep short or tightly coupled work yourself. If parallel work finishes sooner, batch independent tracks through `task`, such as a wide investigation or a separate implementation unit in files you are not editing. Give each its deliverable, owned paths, stop condition and required evidence."
+      : "Delegate independent tracks that can run alongside yours and bring the result sooner, such as a wide investigation across many files or a separate implementation unit in files you are not editing. Dispatch independent tracks together through `task` under its advertised contract; name each deliverable, owned paths, stop condition, and required evidence. Keep short or tightly coupled work yourself, and do useful independent work while delegated tracks are pending."),
     "Before acting, name the intended state. Compare returned evidence with it and confirm that a mutation changed nothing beyond it.",
     EXECUTION_ORDER,
     hasTool("bash") && SHELL_STATE,

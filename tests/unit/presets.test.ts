@@ -98,6 +98,8 @@ describe("local model presets", () => {
             expect(routedTools).toEqual(new Set(activeTools.filter(tool =>
               tool === "ask" || tool === "wait" || (!subagent && (tool === "task" || tool === "todo")),
             )));
+            expect(prompt.includes("a separate implementation unit in files you are not editing"))
+              .toBe(!subagent && activeTools.includes("task"));
             expect(prompt.includes("### Test Discipline")).toBe(!subagent);
             expect(prompt.includes("\n### Opening\n")).toBe(!subagent && surface === "terminal");
             expect(prompt.includes("\n## Replies\n")).toBe(!subagent);
