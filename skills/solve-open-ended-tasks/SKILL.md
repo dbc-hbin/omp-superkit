@@ -10,7 +10,7 @@ Use for a substantial migration or multi-part change with genuine uncertainty ab
 
 ## Start
 
-In the current task tracker, if available, put the applicable principle reads first, then track Frame, Design, Run, Log, and Verify. Start with [verification at the real consumer](skill://principle-verify-at-real-consumer) and [sequencing verifiable units](skill://principle-sequence-verifiable-units); read the design or ownership procedures below when their decisions arise. Do not start a new execution mode.
+In the current task tracker, if available, put the applicable principle reads first, then track Frame, Design, Run, Log, and Verify. Start with [verification at the real consumer](skill://superstack/references/principles/verify-at-real-consumer.md) and [sequencing verifiable units](skill://superstack/references/principles/sequence-verifiable-units.md); read the design or ownership procedures below when their decisions arise. Do not start a new execution mode.
 
 ## Frame
 
@@ -18,7 +18,7 @@ Ground the work in the real input, observable behavior, and affected consumers. 
 
 ## Design the playbook
 
-Break the work into independently verifiable, landable units, testing the riskiest unknown first. Put common prerequisites and verification ahead of feature work. Set up the check and capture a pre-change baseline before implementing a feature; use the same observation for old and new behavior. For a consequential, hard-to-reverse choice, use [Design code architecture](skill://design-code-architecture) with its required Arena step before treating the choice as settled. If that step cannot run, name the unresolved decision and continue only independent authorized work. Skip the design pass for a settled mechanical step. Parallelize only across independent seams, with separate owned outputs or approved isolated checkouts for writers. Use [separate before serializing shared state](skill://principle-separate-before-serializing-shared-state) if ownership is contested. Preserve user-ordered items and real dependencies.
+Break the work into independently verifiable, landable units, testing the riskiest unknown first. Put common prerequisites and verification ahead of feature work. Set up the check and capture a pre-change baseline before implementing a feature; use the same observation for old and new behavior. For a consequential, hard-to-reverse choice, use [Design code architecture](skill://design-code-architecture) with its required Arena step before treating the choice as settled. If that step cannot run, name the unresolved decision and continue only independent authorized work. Skip the design pass for a settled mechanical step. Parallelize only across independent seams, with separate owned outputs or approved isolated checkouts for writers. Use [separate before serializing shared state](skill://superstack/references/principles/separate-before-serializing-shared-state.md) if ownership is contested. Preserve user-ordered items and real dependencies.
 
 Write down each phase's input, hypothesis, bounded action, evidence gate, and rollback or next step for the reader to review. If the user asked only for a plan, stop here. Otherwise add the concrete units under Run in the tracker and log each decision as it happens, not in a reconstruction at the end.
 
@@ -34,4 +34,4 @@ Log evidence, pivots, failed attempts, and verdicts as they happen through [Log 
 
 ## Hand back
 
-Check the integrated result on the real product against the original done condition; unit checks are not integration proof. Apply [Enforce recurring rules](skill://principle-enforce-recurring-rules) to recurring failures within scope, or name the missing enforcement. Return the playbook, rigor and why, decision-trail location, verified outcome, and open or inconclusive work.
+Check the integrated result on the real product against the original done condition; unit checks are not integration proof. Apply [Enforce recurring rules](skill://superstack/references/principles/enforce-recurring-rules.md) to recurring failures within scope, or name the missing enforcement. Return the playbook, rigor and why, decision-trail location, verified outcome, and open or inconclusive work.

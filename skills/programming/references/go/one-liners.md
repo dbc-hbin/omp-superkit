@@ -4,7 +4,6 @@ Production hygiene with throwaway ergonomics. Go scripts get the same strict lin
 
 Python has PEP 723 + `uv run`. Rust has `rust-script`. **Go has `go run` directly** — no extra tooling needed.
 
----
 
 ## Pattern 1: Single-file `go run`
 
@@ -12,56 +11,20 @@ A `.go` file with a `main` package, run directly:
 
 ```go
 //go:build ignore
-// fetch.go — fetch a URL and print body length.
-//
-// Usage:
-//   go run fetch.go <url>
 
 package main
 
-import (
-    "fmt"
-    "io"
-    "log"
-    "net/http"
-    "os"
-)
-
-func main() {
-    if len(os.Args) < 2 {
-        log.Fatal("usage: go run fetch.go <url>")
-    }
-    resp, err := http.Get(os.Args[1])
-    if err != nil { log.Fatal(err) }
-    defer resp.Body.Close()
-
-    body, err := io.ReadAll(resp.Body)
-    if err != nil { log.Fatal(err) }
-
-    fmt.Printf("%d bytes\n", len(body))
-}
+func main() { /* parse flags, run with context, handle failure */ }
 ```
 
 Run: `go run fetch.go https://example.com`.
 
 The `//go:build ignore` directive keeps this file out of `go build ./...` — it is a script, not part of the module. Without that line, every `.go` file in the package gets compiled into your binary.
 
----
 
 ## Pattern 2: Throwaway directory under `scripts/`
 
-```
-myproject/
-├── go.mod
-├── internal/...
-└── scripts/
-    ├── seed/
-    │   └── main.go        # `go run ./scripts/seed`
-    ├── migrate/
-    │   └── main.go
-    └── one-time-fix/
-        └── main.go
-```
+Use one package per script directory, for example `scripts/seed/main.go` and `scripts/migrate/main.go`, under the project's existing module.
 
 Each `scripts/<name>/main.go` is its own `main` package. Invoke as `go run ./scripts/seed/`. Dependencies are shared with the parent module — no separate `go.mod`.
 
@@ -71,7 +34,6 @@ This is the right pattern when:
 - You want IDE support, type-checking, test coverage.
 - The script lives alongside the project, runs in CI.
 
----
 
 ## Pattern 3: Inline `go run` from shell
 
@@ -86,7 +48,6 @@ EOF
 
 Rare, but useful for one-shot terminal experiments. The `<(...)` is process substitution; `go run -mod=mod` reads from stdin.
 
----
 
 ## Hard rules for scripts
 
@@ -122,7 +83,6 @@ Even a 30-line script follows the philosophy:
 
 7. **No more than 250 pure LOC.** If it grows, it stops being a script and becomes a subcommand of your CLI tool.
 
----
 
 ## Pattern 4: Standalone tool with deps — temporary module
 
@@ -166,7 +126,6 @@ chmod +x script.go
 
 `gorun` parses the inline `go.mod` block, materializes a temp module, runs the script. Niche tool — only if you want the executable-script experience.
 
----
 
 ## When a script becomes a CLI
 
@@ -179,7 +138,6 @@ If your script needs:
 
 ... promote it to a real CLI tool via `cobra` — see `cobra-stack.md`. The boundary is fuzzy; trust your judgment, but **a 500-line "script" is not a script.**
 
----
 
 ## Antipatterns
 
@@ -192,7 +150,6 @@ If your script needs:
 | One 800-LOC `main.go` "to keep it simple" | Now harder to read than a real CLI | Promote to `cmd/<name>/` with subcommands |
 | `// TODO: handle error` | Production-grade hygiene means production-grade hygiene | Handle now or document why ignored |
 
----
 
 ## Sources
 

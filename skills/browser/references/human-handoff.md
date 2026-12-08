@@ -7,10 +7,8 @@ session or bypass a user refusal through another engine.
 
 ## Hand over through the actual host
 
-OMP does not expose OmOWright's `requestHuman`/`requestHelp` banner, Done button or
-`cooperate("sync"|"wait")` protocol. Do not invent those methods, single-use context IDs or their
-failure codes. One active run per named tab serializes automation; it does not lock out the person
-using Chrome.
+Use the host's supported handoff or question route. One active run per named tab serializes
+automation; it does not lock out the person using Chrome.
 
 1. Identify the exact tab and tell the user the one required action. Use the host's blocking `ask`
    when a material answer or required approval blocks the next step; use its actual form schema.

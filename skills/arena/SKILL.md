@@ -14,7 +14,7 @@ Before launching anything, track Frame, Fan out, Cross-judge, Pick, Graft, and V
 
 ## Phase A: Frame
 
-1. State the artifact each candidate must produce. Follow [the shared comparison setup](../superstack/references/compare.md#prototype-bakeoff) for comparable inputs, permissions, and isolation.
+1. State the artifact each candidate must produce. Follow [the shared comparison setup](../compare-approaches/SKILL.md#prototype-bakeoff) for comparable inputs, permissions, and isolation.
 2. Freeze **three to six concrete, gradeable criteria** and the handling of missing candidates and ties before dispatch or before grading supplied artifacts. Candidates get the same task and grounding, not the picker’s rubric.
 3. Plan three runners when permitted. Use configured native OMP roles and exact available model IDs only when the live schema and authorization support them. Prefer different families for judgment-sensitive work; repeating a model is fine when the work is generation-bound. Add seats only for distinct design directions. Do not change settings or guess slugs. Use at least two comparable independent candidates, and record unavailable seats.
 4. Give each runner a separate owned output location. For independent repo edits use the host-approved isolated checkout mechanism; keep artifacts out of the product tree until separately authorized.
@@ -29,15 +29,15 @@ Only after candidates finish, select one fresh, read-only native judge or task r
 
 ## Phase D: Pick a base
 
-Read every usable candidate end to end. Score each criterion and compare with the cross-judge if it ran. On disagreement, revisit both rationales and the rubric before deciding, not a vote. Pick the base a maintainer can extend without breaking invariants; for a close tie use [the cleaner boundary or smaller API](../principle-prefer-smallest-complete-change/SKILL.md). If no base is defensible, report an inconclusive comparison.
+Read every usable candidate end to end. Score each criterion and compare with the cross-judge if it ran. On disagreement, revisit both rationales and the rubric before deciding, not a vote. Pick the base a maintainer can extend without breaking invariants; for a close tie use [the cleaner boundary or smaller API](../superstack/references/principles/prefer-smallest-complete-change.md). If no base is defensible, report an inconclusive comparison.
 
 ## Phase E: Graft
 
-Walk each losing candidate again. Take only the supported improvements that fit the base, usually one or two per candidate; [integrate them into the design](../principle-redesign-from-first-principles/SKILL.md) rather than pasting them mechanically. If candidates converge on one shape, record the consensus and keep it without grafts. If they diverge so much that the brief cannot distinguish them, identify what Phase A missed and reframe rather than averaging them; launch a new batch only within the authorized scope.
+Walk each losing candidate again. Take only the supported improvements that fit the base, usually one or two per candidate; [integrate them into the design](../superstack/references/principles/redesign-from-first-principles.md) rather than pasting them mechanically. If candidates converge on one shape, record the consensus and keep it without grafts. If they diverge so much that the brief cannot distinguish them, identify what Phase A missed and reframe rather than averaging them; launch a new batch only within the authorized scope.
 
 ## Phase F: Verify
 
-Use [Verify at the real consumer](../principle-verify-at-real-consumer/SKILL.md) on the actual synthesis, including interactions introduced by grafts. Passing candidate checks does not prove the final artifact. If a graft is wrong or a candidate already addressed a problem the synthesis missed, return to Phase E with the existing artifacts and verify the corrected synthesis. If the problem is in Phase A's brief or rubric, reframe it and rerun candidates in fresh isolated outputs only when a new batch is authorized. If neither repair is available, report the synthesis as unverified and name the gap. Do not paper over a failed check.
+Use [Verify at the real consumer](../superstack/references/principles/verify-at-real-consumer.md) on the actual synthesis, including interactions introduced by grafts. Passing candidate checks does not prove the final artifact. If a graft is wrong or a candidate already addressed a problem the synthesis missed, return to Phase E with the existing artifacts and verify the corrected synthesis. If the problem is in Phase A's brief or rubric, reframe it and rerun candidates in fresh isolated outputs only when a new batch is authorized. If neither repair is available, report the synthesis as unverified and name the gap. Do not paper over a failed check.
 
 ## Outputs
 

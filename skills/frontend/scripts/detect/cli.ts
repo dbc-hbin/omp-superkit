@@ -3,7 +3,7 @@
 //   bun cli.ts [--json] [--reflow] [--config <file.json>] <file-or-dir-or-url>...
 // Exit 0 no error or warning findings, 1 findings that fail the gate, 2 usage or render failure.
 import { readFileSync } from "node:fs"
-import { collectFiles } from "../perfection/collect-files"
+import { collectFiles } from "./core/collect-files"
 import { type DetectConfig, detectFiles, detectPage, type Finding, formatFindingsText, hasFailures, parseConfig, RenderError, sortFindings } from "./index"
 
 type Args = { readonly json: boolean; readonly reflow: boolean; readonly config: DetectConfig; readonly targets: readonly string[] }

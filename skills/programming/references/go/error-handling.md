@@ -2,7 +2,6 @@
 
 Typed errors, wrap chains, `errors.Is` / `errors.As`, no panic in libraries, resource cleanup. Go errors look simple and are full of footguns. This document is the canonical set of moves.
 
----
 
 ## The five rules
 
@@ -12,28 +11,10 @@ Typed errors, wrap chains, `errors.Is` / `errors.As`, no panic in libraries, res
 4. **`panic` is reserved for programmer errors.** Library code never panics on user input or environment failures. Use `(T, error)`.
 5. **Resources released via `defer` immediately after acquisition.** No "I'll add it later".
 
----
 
 ## Sentinel errors — for invariant programmatic checks
 
-```go
-package domain
-
-import "errors"
-
-var (
-    ErrInvalidEmail   = errors.New("domain: invalid email")
-    ErrInvalidPhone   = errors.New("domain: invalid phone")
-    ErrInvalidAge     = errors.New("domain: invalid age")
-)
-
-func NewEmail(s string) (Email, error) {
-    if !emailRe.MatchString(s) {
-        return Email{}, fmt.Errorf("email %q: %w", s, ErrInvalidEmail)
-    }
-    return Email{raw: strings.ToLower(s)}, nil
-}
-```
+Define package-level sentinels with `errors.New` for stable programmatic categories, such as `ErrInvalidEmail`. Constructors may wrap them with input context using `%w`.
 
 Caller branches on identity:
 
@@ -46,29 +27,15 @@ if errors.Is(err, domain.ErrInvalidEmail) {
 
 `errors.Is` walks the wrap chain. `err == domain.ErrInvalidEmail` would have failed because `fmt.Errorf` wrapped it.
 
----
 
 ## Typed errors — when you need structured data
 
 When callers need fields off the error (the offending value, the failing field name, the upstream HTTP status):
 
 ```go
-type ValidationError struct {
-    Field   string
-    Value   string
-    Rule    string
-}
-
-func (e *ValidationError) Error() string {
-    return fmt.Sprintf("validation: %s=%q failed %s", e.Field, e.Value, e.Rule)
-}
-
-// Optional: identity sentinel for errors.Is comparisons
-var ErrValidation = errors.New("validation")
-
-func (e *ValidationError) Is(target error) bool {
-    return target == ErrValidation
-}
+type ValidationError struct { Field, Value, Rule string }
+func (e *ValidationError) Error() string { /* useful diagnostic */ }
+// Optional Is(target error) bool matches a category sentinel.
 ```
 
 Caller:
@@ -86,7 +53,6 @@ if errors.As(err, &vErr) {
 
 **`errors.As` requires a non-nil pointer-to-pointer.** Almost always the type is `*ConcreteError`. Forgetting the leading `*` is the most common bug here.
 
----
 
 ## Wrapping — `%w` is mandatory
 
@@ -113,23 +79,10 @@ Each frame adds one fact, not a duplicate. The top-level error message reads as 
 
 ### `errors.Join` — multiple errors at once
 
-```go
-// Validate all fields, collect all errors
-var errs []error
-if _, err := NewEmail(req.Email); err != nil {
-    errs = append(errs, fmt.Errorf("email: %w", err))
-}
-if _, err := NewUsername(req.Username); err != nil {
-    errs = append(errs, fmt.Errorf("username: %w", err))
-}
-if len(errs) > 0 {
-    return errors.Join(errs...)
-}
-```
+Collect field-specific wrapped errors in `[]error` and return `errors.Join(errs...)` for batch validation.
 
 `errors.Is` still walks each joined error. Use when reporting batch validation, not for "wrap two unrelated errors".
 
----
 
 ## Panics — when allowed, when banned
 
@@ -156,7 +109,6 @@ if len(errs) > 0 {
 
 The `revive` linter rule `error-return` will flag suspect panic sites; treat them as bugs.
 
----
 
 ## `defer` for resources — the only safe pattern
 
@@ -202,100 +154,21 @@ func process(path string) (err error) {
 
 When both the main operation AND `Close` can fail, `errors.Join` reports both without dropping either.
 
----
 
 ## HTTP error responses — a single funnel
 
 Build one helper, route all handler errors through it:
 
-```go
-package httperr
-
-type APIError struct {
-    Status  int    `json:"-"`
-    Code    string `json:"code"`
-    Message string `json:"message"`
-}
-
-func (e *APIError) Error() string { return e.Code + ": " + e.Message }
-
-var (
-    NotFound       = &APIError{Status: 404, Code: "not_found", Message: "resource not found"}
-    Unauthorized   = &APIError{Status: 401, Code: "unauthorized", Message: "unauthorized"}
-    BadRequest     = &APIError{Status: 400, Code: "bad_request", Message: "bad request"}
-    Internal       = &APIError{Status: 500, Code: "internal", Message: "internal error"}
-)
-
-// Wrap a domain error into an API error.
-func From(err error) *APIError {
-    if err == nil { return nil }
-
-    var apiErr *APIError
-    if errors.As(err, &apiErr) { return apiErr }
-
-    switch {
-    case errors.Is(err, domain.ErrInvalidEmail),
-         errors.Is(err, domain.ErrInvalidUsername):
-        return &APIError{Status: 400, Code: "validation", Message: err.Error()}
-    case errors.Is(err, ErrNotFound):
-        return NotFound
-    case errors.Is(err, ErrUnauthorized):
-        return Unauthorized
-    default:
-        // unknown — log full chain, return generic
-        slog.Error("unmapped error", slog.Any("err", err))
-        return Internal
-    }
-}
-
-func Write(c *gin.Context, err error) {
-    apiErr := From(err)
-    c.JSON(apiErr.Status, apiErr)
-}
-```
+`httperr.From(err)` maps known domain errors to one `APIError` shape with HTTP status (not serialized), stable code and safe message. Map validation to 400, absence to 404, authentication to 401; log unknown chains once and return a generic 500. `httperr.Write(c, err)` is the only response writer for handler failures.
 
 Handlers become trivial:
 
-```go
-func (h *Handler) Create(c *gin.Context) {
-    user, err := h.svc.Create(c.Request.Context(), req)
-    if err != nil {
-        httperr.Write(c, err)
-        return
-    }
-    c.JSON(201, user)
-}
-```
+Handlers call `httperr.Write(c, err)` and return on service errors; successful responses keep their normal status and payload.
 
----
 
 ## errgroup — error propagation across goroutines
 
-```go
-import "golang.org/x/sync/errgroup"
-
-func fetchAll(ctx context.Context, urls []string) ([][]byte, error) {
-    g, ctx := errgroup.WithContext(ctx)
-    g.SetLimit(8)  // concurrency cap
-
-    results := make([][]byte, len(urls))
-    for i, u := range urls {
-        g.Go(func() error {
-            body, err := fetch(ctx, u)
-            if err != nil {
-                return fmt.Errorf("fetch %s: %w", u, err)
-            }
-            results[i] = body
-            return nil
-        })
-    }
-
-    if err := g.Wait(); err != nil {
-        return nil, err
-    }
-    return results, nil
-}
-```
+Use `g, ctx := errgroup.WithContext(ctx)`, set a concurrency limit before launch, and wrap worker errors with task context. Store per-worker results in disjoint slots and wait before consuming them. See [concurrency.md](concurrency.md).
 
 - `errgroup.WithContext` cancels remaining tasks on first error.
 - `SetLimit` bounds concurrency.
@@ -303,7 +176,6 @@ func fetchAll(ctx context.Context, urls []string) ([][]byte, error) {
 
 See `concurrency.md` for the full pattern.
 
----
 
 ## Logging errors — structured, once
 
@@ -318,7 +190,6 @@ slog.ErrorContext(ctx, "save user failed",
 
 The `sloglint` linter enforces `slog.Any("err", err)` over `slog.String("err", err.Error())` — the former preserves the chain when handlers walk the value.
 
----
 
 ## Antipatterns
 
@@ -335,21 +206,14 @@ The `sloglint` linter enforces `slog.Any("err", err)` over `slog.String("err", e
 The last bug deserves its own example:
 
 ```go
-// BUG — returns a non-nil error interface containing a nil concrete type
-func bad() error {
-    var e *MyError = nil
-    return e  // interface wraps nil pointer; errors == nil is FALSE
-}
-
-// Caller
-if err := bad(); err != nil {
-    // ← entered, but err.(*MyError) is nil — surprise panic
-}
+var e *MyError
+var err error = e // non-nil interface containing a nil pointer
 ```
+
+Return explicit `nil` for success.
 
 Fix: return explicit `nil`, not a typed nil. The `nilnil` linter catches this in `(T, error)` returns.
 
----
 
 ## Sources
 

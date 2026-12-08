@@ -159,7 +159,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
   });
 
   pi.on("context", (event, ctx) => {
-    if (originalHost === undefined || !ctx.model || !renderPreset(ctx.model, options)) return;
+    if (originalHost === undefined || !ctx.model || !resolvePresetName(ctx.model)) return;
     let changed = false;
     const messages = event.messages.map(message => {
       if (message.role !== "custom" || typeof message.customType !== "string" || typeof message.content !== "string") return message;

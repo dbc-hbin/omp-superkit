@@ -9,7 +9,7 @@ For model and signature decisions, follow [Boundaries and types](../implementati
 
 ## Hard rules
 
-These are deliberate project choices. Violations are always wrong, not "style preferences".
+Honor the repository's existing stack and configuration. The tooling table supplies defaults for a new setup, not a reason to migrate an existing project. The type and behavior rules below apply within that project contract.
 
 ### Tooling
 
@@ -20,7 +20,7 @@ These are deliberate project choices. Violations are always wrong, not "style pr
 | Linter + formatter | **oxlint + oxfmt**, with both local copy rules | New ESLint, Prettier, or Biome setups; retain them only in repositories already using them |
 | Type checker | `tsc --noEmit` with strict config, or `tsgo --noEmit` if adopted by the project | skip type checking |
 | Web framework | Hono | Express |
-| Validation | Zod v4 (Standard Schema) | joi, yup, class-validator |
+| Validation | Existing project schema library; Zod v4 (Standard Schema) for a new setup | Installing another schema dependency for one guard |
 | Testing | `bun test` or vitest | jest |
 | ORM | Drizzle | TypeORM, Prisma (unless already in project) |
 
@@ -34,7 +34,7 @@ These are deliberate project choices. Violations are always wrong, not "style pr
 6. **No non-null assertion** — `x!` is banned. Use narrowing or optional chaining (`x?.y`).
 7. **No @ts-ignore / @ts-expect-error** — fix the type.
 8. **No enum** — use `as const` objects + literal union types.
-9. **Zod at boundaries** — external input (API, user, file) → Zod schema. Internal → plain types.
+9. **Schemas at boundaries** — external input (API, user, file) → the project's runtime schema and inferred type. Internal → plain types. Zod examples illustrate the new-project default.
 10. **Typed errors** — Error subclasses with typed fields. No `throw new Error("bare string")` for domain errors. Use Result for expected failures within 1-2 call levels; throw for propagation across many layers.
 11. **as const for constants** — module-level constant objects and arrays use `as const`.
 12. **import type** — type-only imports use `import type`. Enforced by `verbatimModuleSyntax`.
@@ -47,7 +47,7 @@ These are deliberate project choices. Violations are always wrong, not "style pr
 
 | Situation | Use |
 |---|---|
-| User input, API request/response | Zod schema + `z.infer` |
+| User input, API request/response | Project schema + its inferred type (`z.infer` for Zod) |
 | Internal value object | `type` with `readonly` properties |
 | Function with multiple outcomes | Discriminated union (`kind` field) |
 | Contract for implementations | `interface` |
@@ -57,7 +57,7 @@ These are deliberate project choices. Violations are always wrong, not "style pr
 
 Strengthen a collection type only when its current shape admits a value that violates an actual caller invariant. Keep `readonly T[]` when callers handle empty input normally. If non-emptiness is guaranteed and a caller otherwise needs `!`, a cast, or an impossible-empty throw, construct or parse a `readonly [T, ...T[]]` at the owner of that invariant. Don't narrow a public input that legitimately accepts empty collections.
 
-Load `data-modeling.md` for the full decision flowchart and comparison.
+Use [Data modeling](data-modeling.md) for parsing, narrowing, derived types, and examples of caller invariants.
 
 ### When readonly does not apply
 
@@ -178,6 +178,8 @@ Tests are strict too, with these exceptions (configure in `.oxlintrc.json` overr
 | Use magic numbers | Test data |
 | Skip readonly on test fixtures | Mutable setup/teardown |
 
+Exercise the real framework boundary where available. Check fixture isolation or owned disposables when they affect the result, and drive the running UI for behavior it owns. Follow [structured logging](../logging.md) for shipped diagnostics and correlation IDs.
+
 Tests still follow the iron list — branded types, typed errors, exhaustive switch — and the authoring gate in [`../testing/README.md`](../testing/README.md). Private members are reached through the public boundary, never by bracket notation: a test on internals is an implementation mirror that a behavior-preserving refactor breaks.
 
 ## Existing codebases
@@ -188,4 +190,4 @@ When editing an existing file that doesn't follow these rules: **write new code 
 
 This reference applies to `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, and `.cjs`. JavaScript uses the same lint, formatting, and copy rules; TypeScript-only syntax and compiler gates apply to TS or checked JS projects. Even one-off scripts get the strict treatment.
 
-Collection modeling guidance adapts pstack's TypeScript practices; see [pinned source and MIT notice](../../../superstack/ATTRIBUTION.md).
+TypeScript modeling and call-contract guidance adapts pstack's TypeScript practices. See [pinned source and MIT notice](../../../superstack/ATTRIBUTION.md).

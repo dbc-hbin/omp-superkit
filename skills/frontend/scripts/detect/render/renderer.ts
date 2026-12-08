@@ -9,7 +9,7 @@ export type RenderRequest = {
 	readonly contentStress?: boolean
 }
 
-/** Anything that can turn a page into a PageSnapshot: Bun.WebView by default, or a Playwright/omowright page you already drive. */
+/** Renders a PageSnapshot through Bun.WebView or an existing browser connection. */
 export type Renderer = {
 	readonly render: (request: RenderRequest) => Promise<PageSnapshot>
 	readonly close: () => Promise<void>

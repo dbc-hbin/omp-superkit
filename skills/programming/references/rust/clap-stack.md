@@ -1,6 +1,6 @@
 # CLI Stack — clap + color-eyre + tracing + indicatif + dialoguer
 
-The default for any new CLI tool. Strict typing on arguments, beautiful errors, progress feedback, interactive prompts when needed.
+Use this stack for new CLIs; enable interactive prompts only when needed.
 
 ## Cargo.toml
 
@@ -32,83 +32,7 @@ panic = "abort"
 
 ## Command structure
 
-```rust
-// src/cli.rs
-use clap::{Parser, Subcommand, ValueEnum};
-use std::path::PathBuf;
-
-#[derive(Debug, Parser)]
-#[command(
-    name = "mytool",
-    author,
-    version,
-    about = "A short description",
-    long_about = "A longer description that appears in --help",
-    arg_required_else_help = true,
-)]
-pub struct Cli {
-    /// Configuration file path
-    #[arg(short, long, env = "MYTOOL_CONFIG", default_value = "config.toml", global = true)]
-    pub config: PathBuf,
-
-    /// Increase verbosity (-v info, -vv debug, -vvv trace)
-    #[arg(short, long, action = clap::ArgAction::Count, global = true)]
-    pub verbose: u8,
-
-    /// Suppress all non-error output
-    #[arg(short, long, global = true, conflicts_with = "verbose")]
-    pub quiet: bool,
-
-    /// Force colored output even when stdout is not a terminal
-    #[arg(long, global = true, value_enum, default_value_t = ColorChoice::Auto)]
-    pub color: ColorChoice,
-
-    /// Output format
-    #[arg(short, long, global = true, value_enum, default_value_t = OutputFormat::Pretty)]
-    pub format: OutputFormat,
-
-    #[command(subcommand)]
-    pub command: Command,
-}
-
-#[derive(Debug, Clone, ValueEnum)]
-pub enum ColorChoice { Auto, Always, Never }
-
-#[derive(Debug, Clone, ValueEnum)]
-pub enum OutputFormat { Pretty, Json, Plain }
-
-#[derive(Debug, Subcommand)]
-pub enum Command {
-    /// Build the thing
-    Build(BuildArgs),
-    /// Watch and rebuild
-    Watch(WatchArgs),
-    /// Generate shell completions
-    Completions { #[arg(value_enum)] shell: clap_complete::Shell },
-}
-
-#[derive(Debug, clap::Args)]
-pub struct BuildArgs {
-    /// Target directory
-    #[arg(short, long, default_value = "target")]
-    pub target: PathBuf,
-    /// Build mode
-    #[arg(short, long, value_enum, default_value_t = Mode::Release)]
-    pub mode: Mode,
-    /// Specific files to build (default: all)
-    pub files: Vec<PathBuf>,
-}
-
-#[derive(Debug, clap::Args)]
-pub struct WatchArgs {
-    /// Glob pattern to watch
-    #[arg(short, long, default_value = "**/*.rs")]
-    pub pattern: String,
-}
-
-#[derive(Debug, Clone, ValueEnum)]
-pub enum Mode { Debug, Release }
-```
+Derive `Parser` for root CLI options, `Subcommand` for the closed command set, `Args` for command-specific inputs and `ValueEnum` for typed choices. Use `PathBuf` for paths, counted `-v`, a quiet/verbose conflict, global config/color/output flags, and typed subcommand options. Keep Pretty/Json/Plain output and Auto/Always/Never color choices explicit; a completions subcommand accepts `clap_complete::Shell`.
 
 Key clap derive patterns:
 
@@ -121,57 +45,7 @@ Key clap derive patterns:
 
 ## Main + tracing init
 
-```rust
-// src/main.rs
-use clap::Parser;
-use mytool::cli::{Cli, Command, ColorChoice};
-use tracing::Level;
-use tracing_subscriber::EnvFilter;
-
-fn main() -> color_eyre::Result<()> {
-    color_eyre::install()?;
-    let cli = Cli::parse();
-    init_tracing(&cli);
-
-    if matches!(cli.color, ColorChoice::Always) {
-        console::set_colors_enabled(true);
-    } else if matches!(cli.color, ColorChoice::Never) {
-        console::set_colors_enabled(false);
-    }
-
-    match cli.command {
-        Command::Build(args) => mytool::commands::build::run(&cli, args),
-        Command::Watch(args) => mytool::commands::watch::run(&cli, args),
-        Command::Completions { shell } => {
-            let mut cmd = <Cli as clap::CommandFactory>::command();
-            clap_complete::generate(shell, &mut cmd, "mytool", &mut std::io::stdout());
-            Ok(())
-        }
-    }
-}
-
-fn init_tracing(cli: &Cli) {
-    let level = if cli.quiet {
-        Level::ERROR
-    } else {
-        match cli.verbose {
-            0 => Level::WARN,
-            1 => Level::INFO,
-            2 => Level::DEBUG,
-            _ => Level::TRACE,
-        }
-    };
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(format!("mytool={level}")));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .without_time()
-        .compact()
-        .with_writer(std::io::stderr)
-        .init();
-}
-```
+Install color-eyre, parse once with `Cli::parse`, configure tracing/color, then dispatch into `src/commands/<name>.rs`. Verbosity maps 0→WARN, 1→INFO, 2→DEBUG, higher→TRACE; quiet is ERROR. Honor the developer EnvFilter override and default to compact, timestamp-free stderr logs. Generate completions from `<Cli as clap::CommandFactory>::command()` via `clap_complete::generate`.
 
 Tracing on a CLI:
 - **Write to stderr.** stdout is for the tool's actual output (which the user might pipe). Logs and progress bars go to stderr.
@@ -179,26 +53,7 @@ Tracing on a CLI:
 
 ## Progress bars — `indicatif`
 
-```rust
-use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
-use std::time::Duration;
-
-let mp = MultiProgress::new();
-let pb = mp.add(ProgressBar::new(files.len() as u64));
-pb.set_style(
-    ProgressStyle::with_template(
-        "{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {pos}/{len} ({eta}) {msg}"
-    )?
-    .progress_chars("=>-")
-);
-
-for file in files {
-    pb.set_message(file.display().to_string());
-    process(&file)?;
-    pb.inc(1);
-}
-pb.finish_with_message("done");
-```
+Use `ProgressBar` for bounded work, increment only after a unit completes, and finish explicitly. `ProgressStyle::with_template` is fallible; preserve its error. Send progress to stderr.
 
 For unbounded operations:
 
@@ -212,60 +67,13 @@ spinner.finish_and_clear();
 
 With multiple parallel tasks:
 
-```rust
-let mp = MultiProgress::new();
-let bars: Vec<_> = (0..workers).map(|i| {
-    let pb = mp.add(ProgressBar::new(unit));
-    pb.set_style(ProgressStyle::with_template("worker {prefix}: {pos}/{len}")?);
-    pb.set_prefix(i.to_string());
-    pb
-}).collect();
-```
-
-`MultiProgress` keeps bars stacked and redraws cleanly even with concurrent updates from multiple tasks.
+Give each parallel task a bar managed by one `MultiProgress`, with a stable prefix and its own completed-unit count.
 
 When stdout is not a terminal, indicatif silently disables animation. Force on/off with `pb.set_draw_target(ProgressDrawTarget::stdout())` / `hidden()`.
 
 ## Interactive prompts — `dialoguer`
 
-```rust
-use dialoguer::{theme::ColorfulTheme, Confirm, Input, Password, Select, FuzzySelect, MultiSelect};
-
-let name: String = Input::with_theme(&ColorfulTheme::default())
-    .with_prompt("Project name")
-    .validate_with(|input: &String| -> Result<(), &str> {
-        if input.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
-            Ok(())
-        } else {
-            Err("alphanumeric, dash, underscore only")
-        }
-    })
-    .interact_text()?;
-
-let secret = Password::with_theme(&ColorfulTheme::default())
-    .with_prompt("API key")
-    .with_confirmation("Repeat", "passwords don't match")
-    .interact()?;
-
-let go: bool = Confirm::with_theme(&ColorfulTheme::default())
-    .with_prompt(format!("Delete {}? This cannot be undone.", path.display()))
-    .default(false)
-    .interact()?;
-if !go { return Ok(()); }
-
-let items = ["yes", "no", "maybe"];
-let idx = Select::with_theme(&ColorfulTheme::default())
-    .with_prompt("Pick one")
-    .items(&items)
-    .default(0)
-    .interact()?;
-
-let picks = MultiSelect::with_theme(&ColorfulTheme::default())
-    .with_prompt("Toggle features")
-    .items(&["alpha", "beta", "gamma"])
-    .defaults(&[true, false, false])
-    .interact()?;
-```
+Use dialoguer's `Input` with validation, `Password` with optional confirmation, `Confirm` with a false default for irreversible choices, and `Select`/`FuzzySelect`/`MultiSelect` for typed choices. Propagate interaction errors and honor cancellation.
 
 Detect non-TTY before prompting:
 
@@ -279,42 +87,13 @@ For automated tests, expose a `--non-interactive` flag and gate all prompts behi
 
 ## Structured output
 
-```rust
-use std::io::Write as _;
-
-// `println!` panics when stdout is closed (`mytool | head -1`); writing to a
-// locked handle returns the error instead, so a broken pipe exits cleanly.
-let mut out = std::io::stdout().lock();
-match cli.format {
-    OutputFormat::Json => {
-        serde_json::to_writer(&mut out, &result)?;
-        writeln!(out)?;
-    }
-    OutputFormat::Plain => {
-        for row in &result.rows {
-            writeln!(out, "{}\t{}\t{}", row.a, row.b, row.c)?;
-        }
-    }
-    OutputFormat::Pretty => {
-        use console::{style, Term};
-        let term = Term::stdout();
-        for row in &result.rows {
-            term.write_line(&format!(
-                "{} {} {}",
-                style(&row.a).green(),
-                style(&row.b).yellow(),
-                style(&row.c).dim(),
-            ))?;
-        }
-    }
-}
-```
+Lock stdout and use fallible `Write` operations: JSON via `serde_json::to_writer` plus newline, Plain via tab-separated rows, Pretty via console styling. `println!` panics on broken pipes; handle output errors so `mytool | head -1` can terminate cleanly.
 
 Always offer `--format json` for piping into `jq`, scripts, and other tools.
 
 ## Shell completions
 
-Already shown in the `Completions` subcommand above. Distribute completions by adding to the install script:
+Distribute the `Completions` subcommand's output in the install script:
 
 ```bash
 mytool completions bash > /etc/bash_completion.d/mytool
@@ -324,46 +103,13 @@ mytool completions zsh  > "${fpath[1]}/_mytool"
 
 ## Signal handling
 
-```rust
-// In an async CLI command
-use tokio::signal::ctrl_c;
+In async commands select between Ctrl-C and work. On interruption, perform cleanup and return an outcome that main maps to exit 130; keep work cancellation-safe.
 
-tokio::select! {
-    _ = ctrl_c() => {
-        tracing::warn!("interrupted, cleaning up");
-        cleanup().await?;
-        std::process::exit(130);  // standard exit code for SIGINT
-    }
-    result = long_running_task() => {
-        result
-    }
-}
-```
-
-For sync CLIs, install a one-shot handler with `ctrlc` crate:
-
-```rust
-let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-let i = interrupted.clone();
-ctrlc::set_handler(move || i.store(true, std::sync::atomic::Ordering::SeqCst))?;
-
-while !interrupted.load(std::sync::atomic::Ordering::Relaxed) {
-    do_step()?;
-}
-```
+For synchronous commands install a one-shot `ctrlc` handler that sets an `Arc<AtomicBool>` (SeqCst store in the recipe). Check it between bounded units of work before starting another unit.
 
 ## Error reporting with color-eyre
 
-```rust
-fn main() -> color_eyre::Result<()> {
-    color_eyre::config::HookBuilder::default()
-        .display_env_section(false)        // hide SPANTRACE/BACKTRACE env hints by default
-        .display_location_section(false)   // hide file:line section
-        .panic_section("If this is a bug, please report at https://github.com/me/mytool/issues")
-        .install()?;
-    real_main()
-}
-```
+Install `color_eyre::config::HookBuilder` in main. Suppress environment/location sections when the product wants concise errors, provide the project's actual issue link for panics, and return `real_main()` errors.
 
 Errors with `.wrap_err("...")` from `eyre::WrapErr` (compatible with anyhow's `.context`) show as a numbered chain. `RUST_BACKTRACE=1` shows the full trace; `RUST_SPANTRACE=1` shows tracing spans where the error fired.
 
@@ -387,28 +133,4 @@ Errors with `.wrap_err("...")` from `eyre::WrapErr` (compatible with anyhow's `.
 
 ## Testing CLIs
 
-```rust
-// tests/cli.rs
-use assert_cmd::Command;
-use predicates::prelude::*;
-
-#[test]
-fn shows_help() {
-    Command::cargo_bin("mytool").unwrap()
-        .arg("--help")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Usage:"));
-}
-
-#[test]
-fn rejects_unknown_subcommand() {
-    Command::cargo_bin("mytool").unwrap()
-        .arg("nope")
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("unrecognized subcommand"));
-}
-```
-
-`assert_cmd` builds the binary once per test run and gives a fluent assertion API.
+Use `assert_cmd::Command` with `predicates` against the built binary. Assert successful `--help` on stdout and rejected unknown subcommands on stderr, including the exit result.

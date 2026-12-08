@@ -2,7 +2,6 @@
 
 TDD shape, table-driven tests, `require` vs `assert`, snapshot tests, property-based tests, integration tests with testcontainers, goroutine-leak detection. The discipline in `programming/SKILL.md` (Given/When/Then, less mock the better, efficient AND accurate) — this document gives the Go-specific recipes.
 
----
 
 ## Tools
 
@@ -19,78 +18,24 @@ TDD shape, table-driven tests, `require` vs `assert`, snapshot tests, property-b
 | TUI | `charm.land/bubbletea/v2/teatest` |
 | Bench tooling | stdlib `testing.B` + `perf.dev/benchstat` |
 
----
 
 ## Test naming — Given / When / Then in the name
 
-```go
-// ──── PATTERN ────
-// Test_<Subject>_<Outcome>_when_<Condition>
-//   OR
-// Test_<Subject>_<Action>_<ExpectedOutcome>
-
-func Test_Email_NewEmail_lowercases_input(t *testing.T)
-func Test_Email_NewEmail_rejects_input_without_at_sign(t *testing.T)
-func Test_UserService_Create_persists_user_when_inputs_valid(t *testing.T)
-func Test_UserService_Create_returns_validation_error_when_email_invalid(t *testing.T)
-```
+Use `Test_<Subject>_<Outcome>_when_<Condition>` or `Test_<Subject>_<Action>_<ExpectedOutcome>`, for example `Test_Email_NewEmail_rejects_input_without_at_sign`.
 
 A test name should answer "what behavior is this asserting?" without reading the body. Names that need a comment to explain them are misnamed.
 
----
 
 ## Single test — explicit Given/When/Then
 
-```go
-func Test_Email_NewEmail_rejects_input_without_at_sign(t *testing.T) {
-    // Given
-    raw := "not-an-email"
-
-    // When
-    _, err := domain.NewEmail(raw)
-
-    // Then
-    require.Error(t, err)
-    require.ErrorIs(t, err, domain.ErrInvalidEmail)
-}
-```
+Arrange the input, call the public behavior once, then assert the observable result and error identity (`require.ErrorIs` for domain sentinels).
 
 `require.*` fails the test immediately on miss. Use `require` for preconditions and primary assertions. Use `assert.*` only inside table-driven loops where you want all cases to report.
 
----
 
 ## Table-driven tests
 
-```go
-func Test_Email_NewEmail(t *testing.T) {
-    tests := []struct {
-        name    string
-        input   string
-        want    string
-        wantErr error
-    }{
-        {"lowercases", "ALICE@example.com", "alice@example.com", nil},
-        {"trims whitespace", "  bob@example.com  ", "bob@example.com", nil},
-        {"rejects missing @", "no-at-sign", "", domain.ErrInvalidEmail},
-        {"rejects empty", "", "", domain.ErrInvalidEmail},
-        {"rejects too long", strings.Repeat("a", 256) + "@e.com", "", domain.ErrInvalidEmail},
-    }
-    for _, tt := range tests {
-        t.Run(tt.name, func(t *testing.T) {
-            // When
-            got, err := domain.NewEmail(tt.input)
-
-            // Then
-            if tt.wantErr != nil {
-                require.ErrorIs(t, err, tt.wantErr)
-                return
-            }
-            require.NoError(t, err)
-            assert.Equal(t, tt.want, got.String())
-        })
-    }
-}
-```
+Store scenario name, input, expected value and expected error in a typed slice. Run each scenario with `t.Run`; assert error identity on the failure branch, and successful parsing before checking the value.
 
 Rules:
 
@@ -99,7 +44,6 @@ Rules:
 - The loop body itself is Given/When/Then in shape.
 - For Go 1.22+, the loop var capture works correctly without the `tt := tt` shadow line — the `copyloopvar` linter enforces the new style.
 
----
 
 ## Less mocks — the priority order
 
@@ -113,36 +57,7 @@ In Go specifically:
 
 ### Example: an in-memory fake
 
-```go
-// Real interface
-type UserRepo interface {
-    Save(ctx context.Context, u domain.User) error
-    Get(ctx context.Context, id domain.UserID) (domain.User, error)
-}
-
-// In-memory fake — production-quality, tested separately
-type FakeUserRepo struct {
-    mu    sync.RWMutex
-    users map[domain.UserID]domain.User
-}
-
-func NewFakeUserRepo() *FakeUserRepo {
-    return &FakeUserRepo{users: map[domain.UserID]domain.User{}}
-}
-
-func (r *FakeUserRepo) Save(ctx context.Context, u domain.User) error {
-    r.mu.Lock(); defer r.mu.Unlock()
-    r.users[u.ID] = u
-    return nil
-}
-
-func (r *FakeUserRepo) Get(ctx context.Context, id domain.UserID) (domain.User, error) {
-    r.mu.RLock(); defer r.mu.RUnlock()
-    u, ok := r.users[id]
-    if !ok { return domain.User{}, domain.ErrUserNotFound }
-    return u, nil
-}
-```
+A fake implements the same narrow interface as production, including not-found behavior, context contract and synchronization for concurrent access. Keep it production-quality and test its behavioral parity.
 
 The fake has the same observable behavior as the real one. Tests against `FakeUserRepo` survive when the production repo's internals change. Tests against a gomock stub of `UserRepo` break.
 
@@ -165,52 +80,10 @@ clock.EXPECT().Now().Return(fixedTime).AnyTimes()
 
 Mock the narrowest seam. Never mock `UserRepo` if a fake suffices.
 
----
 
 ## E2E scenario tests
 
-```go
-//go:build e2e
-
-func Test_E2E_user_can_signup_then_login(t *testing.T) {
-    // Given — full server in a goroutine
-    ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-    defer cancel()
-
-    pool := newTestDB(t)              // testcontainers Postgres
-    server := startServer(t, pool)    // real gin engine on a random port
-    defer server.Close()
-
-    client := server.Client()
-
-    // When — sign up
-    resp, err := client.Post(server.URL+"/api/v1/users",
-        "application/json",
-        strings.NewReader(`{"email":"a@b.com","username":"alice","password":"PassWord!23"}`),
-    )
-    require.NoError(t, err)
-    require.Equal(t, 201, resp.StatusCode)
-
-    // When — log in
-    resp, err = client.Post(server.URL+"/api/v1/auth/login",
-        "application/json",
-        strings.NewReader(`{"email":"a@b.com","password":"PassWord!23"}`),
-    )
-    require.NoError(t, err)
-    require.Equal(t, 200, resp.StatusCode)
-
-    var body struct{ Token string `json:"token"` }
-    require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
-    require.NotEmpty(t, body.Token)
-
-    // Then — token works on protected endpoint
-    req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/api/v1/me", nil)
-    req.Header.Set("Authorization", "Bearer "+body.Token)
-    resp, err = client.Do(req)
-    require.NoError(t, err)
-    require.Equal(t, 200, resp.StatusCode)
-}
-```
+Run a real server on an isolated port against testcontainers Postgres. Execute one user journey (for example signup → login → authenticated request) with real HTTP and asserted responses; close every response body and server resource.
 
 Patterns:
 
@@ -219,45 +92,21 @@ Patterns:
 - Real DB via testcontainers, real gin engine, real HTTP. **No mocks.** The point is to catch integration bugs.
 - Bounded context — every E2E gets a `context.WithTimeout` so failures don't hang CI.
 
----
 
 ## Goroutine leak detection
 
 ```go
-package mypkg
-
-import (
-    "testing"
-    "go.uber.org/goleak"
-)
-
-func TestMain(m *testing.M) {
-    goleak.VerifyTestMain(m,
-        goleak.IgnoreTopFunction("github.com/prometheus/client_golang/prometheus.(*Registry)..."),
-    )
-}
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 ```
+
+Use `goleak.IgnoreTopFunction` only for an identified, intentionally long-lived goroutine.
 
 One line at the top of every package that spawns goroutines. Catches the bug class the race detector cannot.
 
----
 
 ## Snapshot / golden tests — `autogold`
 
-```go
-import "github.com/hexops/autogold/v2"
-
-func Test_RenderHelp_matches_snapshot(t *testing.T) {
-    // Given
-    cmd := newRootCmd()
-
-    // When
-    out := captureOutput(t, func() { _ = cmd.Help() })
-
-    // Then
-    autogold.ExpectFile(t, out)
-}
-```
+Import `github.com/hexops/autogold/v2`, capture the stable rendered artifact, and compare it with `autogold.ExpectFile(t, out)`.
 
 First run: `go test -update ./...` writes `testdata/Test_RenderHelp.golden`. Future runs compare; failures show a diff. Re-approve intentional changes with `-update`.
 
@@ -270,31 +119,10 @@ First run: `go test -update ./...` writes `testdata/Test_RenderHelp.golden`. Fut
 
 Bad targets: a function's return value where you should `require.Equal` on the actual structure.
 
----
 
 ## Property-based tests — `rapid`
 
-```go
-import "pgregory.net/rapid"
-
-func Test_Email_NewEmail_then_String_roundtrips(t *testing.T) {
-    rapid.Check(t, func(t *rapid.T) {
-        // Given — generate valid emails
-        local  := rapid.StringMatching(`[a-z]{3,10}`).Draw(t, "local")
-        domain := rapid.StringMatching(`[a-z]{3,10}\.com`).Draw(t, "domain")
-        raw    := local + "@" + domain
-
-        // When
-        e, err := domain.NewEmail(raw)
-        require.NoError(t, err)
-
-        // Then — round-trip property
-        e2, err := domain.NewEmail(e.String())
-        require.NoError(t, err)
-        require.Equal(t, e, e2)
-    })
-}
-```
+Use `rapid.Check` and generators such as `rapid.StringMatching(...).Draw(t, name)`. Generate values in the domain, exercise the public operation and assert its property; do not reproduce the implementation in the test.
 
 `rapid` shrinks failing cases to minimal counterexamples. Use for:
 
@@ -302,65 +130,19 @@ func Test_Email_NewEmail_then_String_roundtrips(t *testing.T) {
 - Algebraic properties (sort produces ordered, dedup is idempotent, JSON marshal/unmarshal is involutive).
 - Invariants under random input (validator never panics, serializer never produces invalid UTF-8).
 
----
 
 ## HTTP testing — `httptest`
 
 ### Server side
 
-```go
-func Test_GetUser_returns_user_for_existing_id(t *testing.T) {
-    // Given
-    svc := newSvcWithFake(t)
-    r := gin.New()
-    h := &Handler{Users: svc}
-    h.Mount(r)
-
-    req := httptest.NewRequest("GET", "/api/v1/users/u-1", nil)
-    rec := httptest.NewRecorder()
-
-    // When
-    r.ServeHTTP(rec, req)
-
-    // Then
-    require.Equal(t, 200, rec.Code)
-    var body domain.User
-    require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-    require.Equal(t, "u-1", string(body.ID))
-}
-```
+Use `httptest.NewRequest` and `httptest.NewRecorder` against the real handler/router, then assert HTTP status and decoded response fields.
 
 ### Client side — `httptest.NewServer`
 
-```go
-func Test_Client_retries_on_500(t *testing.T) {
-    // Given — fake upstream
-    var calls int
-    srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        calls++
-        if calls < 3 {
-            w.WriteHeader(500)
-            return
-        }
-        w.WriteHeader(200)
-        _, _ = w.Write([]byte(`{"ok":true}`))
-    }))
-    defer srv.Close()
-
-    client := myclient.New(srv.URL)
-
-    // When
-    err := client.DoSomething(context.Background())
-
-    // Then
-    require.NoError(t, err)
-    require.Equal(t, 3, calls)
-}
-```
+Use `httptest.NewServer` as an upstream contract with a deliberate response sequence; point the real client at its URL, assert the result and retry count, and close the server.
 
 `httptest.NewServer` spins a real HTTP server on a random port. The fake handler implements the upstream contract. Test the client against the contract, not the implementation.
 
----
 
 ## Determinism — the cardinal rules
 
@@ -372,7 +154,6 @@ func Test_Client_retries_on_500(t *testing.T) {
 
 A test that fails 1-in-10 runs is a bug, not flake. The race detector + `-shuffle=on` + ordering hygiene catches >95% of "flake".
 
----
 
 ## Benchmarks — `testing.B` + `benchstat`
 
@@ -403,7 +184,6 @@ go test -bench=. -count=10 ./... > after.txt
 benchstat before.txt after.txt
 ```
 
----
 
 ## Coverage — the right target
 
@@ -418,29 +198,13 @@ go tool cover -html=cover.out -o cover.html
 
 The `golangci-lint` config does not enforce a minimum — coverage as a CI gate becomes a goal-displacement metric. Treat it as feedback, not requirement.
 
----
 
 ## TUI testing — `teatest`
 
-```go
-import teatest "charm.land/bubbletea/v2/teatest"
-
-func Test_Counter_increments_on_space(t *testing.T) {
-    // Given
-    tm := teatest.NewTestModel(t, initial(), teatest.WithInitialTermSize(80, 24))
-
-    // When
-    tm.Send(tea.KeyPressMsg{Code: ' '})
-
-    // Then
-    final := tm.FinalModel(t).(model)
-    require.Equal(t, 1, final.count)
-}
-```
+Use `charm.land/bubbletea/v2/teatest`: create a model with `teatest.NewTestModel` and `WithInitialTermSize`, send `tea.KeyPressMsg` events, then assert `FinalModel` state or rendered output.
 
 For full-view regression, snapshot the rendered output via `autogold`.
 
----
 
 ## Antipatterns the skill rejects
 
@@ -454,7 +218,6 @@ For full-view regression, snapshot the rendered output via `autogold`.
 | Mock every collaborator | Test asserts implementation, not behavior | Real or fake, never mock everything |
 | Test calls private function via `_test.go` in same package only | Couples test to implementation | Test through the public surface |
 
----
 
 ## Sources
 

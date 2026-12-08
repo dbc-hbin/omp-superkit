@@ -3,6 +3,7 @@ references/design/*.md
 !references/design/README.md
 !references/design/_INDEX.md
 !references/design/ambience-skill.md
+!references/design/anti-slop.md
 !references/design/aside.md
 !references/design/clone-from-url.md
 !references/design/component-catalogs.md

@@ -16,49 +16,32 @@ export function buildPendingResults(hasWait) {
   return `${delivery} A running required check is not a blocker or a completed verification. Wait for its terminal result and inspect it before giving the final answer. If the host requires ending the turn to receive the result, yield without a final report; any user-visible message at that point is a progress update, not delivery.`;
 }
 
+export const TODO_RULE = "Never make a todo-only turn: emit todo in the same response as the next real tool call.";
+
+export function buildExecutionFooter({ toolNames, subagent = false, inlineTodo = false }) {
+  const hasBash = toolNames.includes("bash");
+  const hasTask = !subagent && toolNames.includes("task");
+  return [
+    EXECUTION_ORDER,
+    !subagent && !inlineTodo && toolNames.includes("todo") && "## OMP todo updates\n\n" + TODO_RULE,
+    buildAsyncRules(hasBash, hasTask),
+    buildPendingResults(toolNames.includes("wait")) + " With nothing pending and work still open, keep going. Do not poll, sleep, or repeatedly read status while waiting.",
+    hasBash && SHELL_STATE,
+    "## Refusals are final\n\nA permission or approval denial, or a refusal by the user, is not a blocker to work around: it is final for what that call was meant to do. Never reach that result with another tool, command, path or host. Continue independent work, then " + (subagent ? "report the refused step to the parent as a blocker" : "report the refused step as final or blocked; ask only if a new material scope decision is required") + ".",
+  ].filter(Boolean).join("\n\n");
+}
+
 const KIMI_VISUAL_CHECK = "When the result must be seen rather than read - a page, a component, an image, a 3D scene, a layout - make one change, render or screenshot it, look, then make the next; check a 3D scene from several angles and a page at desktop and mobile widths. Compare what you see with the reference or the stated intent, and ask only where two readings of that intent diverge.";
 
-const EXECUTION_TOOLING_RULES = [
-  {
-    id: "eval-evidence-return",
-    concern: "code-cell-routing",
-    directive: {
-      claude: "Name expected state before running a cell; on return COMPARE evidence to it; for a mutating cell also confirm nothing changed beyond it.",
-      kimi: "Name the state a cell should produce before running it; when it returns, compare the returned evidence with that state, and for a cell that changed something also check that nothing changed beyond it."
-    },
-    fullDirective: {
-      claude: "Name the state a cell should produce before running it; when it returns, COMPARE the returned evidence with that state, and for a cell that changed something also check that nothing changed beyond it. A result that hides a failed item or a truncated tail is not evidence.",
-      kimi: "Name the state a cell should produce before running it; when it returns, compare the returned evidence with that state, and for a cell that changed something also check that nothing changed beyond it. A result that hides a failed item or a truncated tail is not evidence."
-    }
-  },
-  {
-    id: "perceived-state-loop",
-    concern: "code-cell-routing",
-    directive: {
-      claude: "Result must be SEEN (page, component, image, 3D scene, layout): one change -> render/screenshot -> look -> next. 3D: several angles. Page: desktop + mobile widths. Compare to reference or stated intent; ask only where two readings of intent diverge.",
-      kimi: KIMI_VISUAL_CHECK
-    },
-    fullDirective: {
-      claude: "When the result must be SEEN rather than read - a page, a component, an image, a 3D scene, a layout - make one change, render or screenshot it, look, then make the next; check a 3D scene from several angles and a page at desktop and mobile widths. Compare what you see with the reference or the stated intent, and ask only where two readings of that intent diverge.",
-      kimi: KIMI_VISUAL_CHECK
-    }
-  }
-];
-const CONCERN_TOOL = {
-  "code-cell-routing": "eval"
-};
 export function buildExecutionToolingSection(options) {
-  const paragraphs = EXECUTION_TOOLING_RULES
-    .filter(rule => options.toolNames.includes(CONCERN_TOOL[rule.concern]) && !(options.subagent && rule.id === "perceived-state-loop"))
-    .map(rule => rule.id === "perceived-state-loop" && options.visualCheck !== undefined
-      ? options.visualCheck
-      : (options.sharedSections === "full" ? rule.fullDirective : rule.directive)[options.dialect]);
-  if (paragraphs.length === 0) {
-    return "";
+  if (!options.toolNames.includes("eval")) return "";
+  const paragraphs = ["Name the intended state before acting; compare returned evidence with it and confirm a mutation changed nothing beyond it."];
+  if (!options.subagent) {
+    paragraphs.push(options.visualCheck ?? (options.dialect === "claude"
+      ? "Result must be SEEN (page, component, image, 3D scene, layout): one change -> render/screenshot -> look -> next. 3D: several angles. Page: desktop + mobile widths. Compare to reference or stated intent; ask only where two readings of intent diverge."
+      : KIMI_VISUAL_CHECK));
   }
-  const body = paragraphs.join(`
-
-`);
+  const body = paragraphs.join("\n\n");
   return options.dialect === "claude" ? `<execution_tooling>
 ${body}
 </execution_tooling>` : body;

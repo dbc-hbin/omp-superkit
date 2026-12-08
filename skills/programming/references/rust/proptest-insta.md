@@ -50,18 +50,11 @@ verbose = 0
 ## Basic property test
 
 ```rust
-use proptest::prelude::*;
-
-fn parse(s: &str) -> Result<Color, ParseError> { /* ... */ }
-fn render(c: &Color) -> String { /* ... */ }
-
 proptest! {
     #[test]
-    fn parse_render_roundtrips(red in 0u8..=255, green in 0u8..=255, blue in 0u8..=255) {
-        let color = Color { red, green, blue };
-        let rendered = render(&color);
-        let parsed = parse(&rendered).expect("our render should always parse");
-        prop_assert_eq!(parsed, color);
+    fn roundtrips(value in valid_value_strategy()) {
+        let parsed = parse(&render(&value)).expect("valid output must parse");
+        prop_assert_eq!(parsed, value);
     }
 }
 ```
@@ -88,35 +81,7 @@ proptest! {
 
 Example combining several:
 
-```rust
-fn config_strategy() -> impl Strategy<Value = Config> {
-    (
-        prop::sample::select(vec!["dev", "staging", "prod"]),
-        0u16..=65535,
-        prop::collection::hash_map(
-            r"[a-z_]{1,20}",
-            any::<String>(),
-            0..5,
-        ),
-    ).prop_map(|(env, port, vars)| Config {
-        env: env.into(),
-        port,
-        env_vars: vars,
-    })
-}
-
-proptest! {
-    #[test]
-    fn config_validates(cfg in config_strategy()) {
-        let result = validate(&cfg);
-        if cfg.port == 0 {
-            prop_assert!(result.is_err());
-        } else {
-            prop_assert!(result.is_ok());
-        }
-    }
-}
-```
+Compose independent field strategies as a tuple and use `.prop_map` to construct the domain value. For constraints where one generated value determines another, use `.prop_flat_map` rather than rejecting most samples.
 
 ## Properties to write for every parser
 
@@ -146,26 +111,7 @@ Write these mechanically. The agent should reach for proptest the moment any of 
 
 ## Derive `Arbitrary`
 
-```rust
-use proptest_derive::Arbitrary;
-
-#[derive(Debug, Clone, PartialEq, Arbitrary)]
-struct Vec3 {
-    #[proptest(strategy = "-100.0..=100.0")]
-    x: f32,
-    #[proptest(strategy = "-100.0..=100.0")]
-    y: f32,
-    #[proptest(strategy = "-100.0..=100.0")]
-    z: f32,
-}
-
-proptest! {
-    #[test]
-    fn dot_product_is_commutative(a: Vec3, b: Vec3) {
-        prop_assert!((dot(&a, &b) - dot(&b, &a)).abs() < 1e-5);
-    }
-}
-```
+Derive `proptest_derive::Arbitrary` for suitable types and override constrained fields with `#[proptest(strategy = "...")]`. State numeric tolerances explicitly in the property.
 
 `#[derive(Arbitrary)]` auto-implements the strategy. Per-field `#[proptest(strategy = "...")]` overrides.
 
@@ -173,62 +119,7 @@ proptest! {
 
 For data structures with operations (queues, maps, trees), use `proptest-state-machine`:
 
-```rust
-use proptest_state_machine::{ReferenceStateMachine, StateMachineTest};
-
-struct MyQueueRef { state: VecDeque<i32> }
-struct MyQueueSut { sut: MyQueue<i32> }
-
-#[derive(Debug, Clone)]
-enum Op { Push(i32), Pop }
-
-impl ReferenceStateMachine for MyQueueRef {
-    type State = VecDeque<i32>;
-    type Transition = Op;
-
-    fn init_state() -> BoxedStrategy<Self::State> {
-        Just(VecDeque::new()).boxed()
-    }
-    fn transitions(_: &Self::State) -> BoxedStrategy<Self::Transition> {
-        prop_oneof![
-            any::<i32>().prop_map(Op::Push),
-            Just(Op::Pop),
-        ].boxed()
-    }
-    fn apply(mut state: Self::State, transition: &Self::Transition) -> Self::State {
-        match transition {
-            Op::Push(x) => state.push_back(*x),
-            Op::Pop => { state.pop_front(); }
-        }
-        state
-    }
-}
-
-impl StateMachineTest for MyQueueSut {
-    type SystemUnderTest = MyQueue<i32>;
-    type Reference = MyQueueRef;
-
-    fn init_test(_: &<Self::Reference as ReferenceStateMachine>::State) -> Self::SystemUnderTest {
-        MyQueue::new()
-    }
-    fn apply(mut sut: Self::SystemUnderTest, _: &VecDeque<i32>, transition: Op) -> Self::SystemUnderTest {
-        match transition {
-            Op::Push(x) => sut.push(x),
-            Op::Pop => { sut.pop(); }
-        }
-        sut
-    }
-    fn check_invariants(sut: &Self::SystemUnderTest, state: &VecDeque<i32>) {
-        assert_eq!(sut.len(), state.len());
-        // also check head/tail/iteration order...
-    }
-}
-
-proptest_state_machine::prop_state_machine! {
-    #[test]
-    fn queue_matches_vecdeque(sequential 1..50 => MyQueueSut);
-}
-```
+Implement `ReferenceStateMachine` with reference State, Transition, initial-state strategy, transition strategy and apply. Implement `StateMachineTest` for the real structure, applying the same transitions and checking public invariants after each step. Register it with `prop_state_machine!` and a bounded sequence length (the recipe uses `sequential 1..50`).
 
 You define a reference implementation (`VecDeque` here), proptest fuzzes operations against both, asserts invariants every step. This is the technique for finding bugs in lock-free or complex containers.
 
@@ -240,10 +131,7 @@ When a property fails, proptest reduces the input to a minimal counter-example. 
 
 When a property test fails, proptest writes the failing input to `proptest-regressions/<test_name>.txt`. Commit this directory. Future runs replay these failing inputs first, so the bug stays fixed forever.
 
-```
-proptest-regressions/
-└── parse_color.txt   # commit this
-```
+Keep replay inputs in the committed `proptest-regressions/` directory.
 
 ## Insta — setup
 
@@ -267,41 +155,14 @@ cargo install cargo-insta
 ## Insta — basic snapshots
 
 ```rust
-#[test]
-fn renders_default_help() {
-    let output = render_help();
-    insta::assert_snapshot!(output);
-}
+insta::assert_snapshot!(render_help());
 ```
 
 First run: creates `src/snapshots/mycrate__renders_default_help.snap.new`. Run `cargo insta review`, press `a` to accept, the `.new` extension is dropped. Subsequent runs diff against the committed snapshot; mismatches fail the test.
 
 ## Insta — typed snapshots
 
-```rust
-#[derive(Debug, serde::Serialize)]
-struct Result {
-    status: String,
-    user: User,
-    duration_ms: u64,
-}
-
-#[test]
-fn json_response() {
-    let value = compute();
-    insta::assert_json_snapshot!(value);
-}
-
-#[test]
-fn yaml_response() {
-    insta::assert_yaml_snapshot!(value);
-}
-
-#[test]
-fn debug_repr() {
-    insta::assert_debug_snapshot!(value);
-}
-```
+Select the macro according to the artifact type; derive Serialize for structured boundary data.
 
 Choose:
 - `assert_snapshot!` for `String`/`Display` output (CLI help, error messages, generated code).
@@ -314,34 +175,15 @@ Choose:
 For values that change every run (timestamps, UUIDs, paths):
 
 ```rust
-#[test]
-fn with_redactions() {
-    let value = ApiResponse {
-        id: uuid::Uuid::now_v7(),
-        created_at: jiff::Timestamp::now(),
-        body: "hello".into(),
-    };
-    insta::assert_json_snapshot!(value, {
-        ".id" => "[uuid]",
-        ".created_at" => "[timestamp]",
-    });
-}
+insta::assert_json_snapshot!(value, {
+    ".id" => "[uuid]",
+    ".created_at" => "[timestamp]",
+});
 ```
 
 For regex filters applied to all snapshots in a test:
 
-```rust
-#[test]
-fn with_filters() {
-    let mut settings = insta::Settings::clone_current();
-    settings.add_filter(r"/tmp/[a-z0-9-]+", "[TMP]");
-    settings.add_filter(r"\d+\.\d+ms", "[TIMING]");
-    settings.bind(|| {
-        let output = run_command();
-        insta::assert_snapshot!(output);
-    });
-}
-```
+Clone `insta::Settings::clone_current()`, add narrow regex filters for volatile fields, and call `settings.bind(|| ...)` around only the affected assertions.
 
 `Settings::bind` scopes filters to the closure.
 
@@ -366,28 +208,14 @@ fi
 ## Inline snapshots
 
 ```rust
-#[test]
-fn small_output() {
-    let value = compute();
-    insta::assert_snapshot!(value, @"hello world");
-}
+insta::assert_snapshot!(value, @"hello world");
 ```
 
 The trailing `@"..."` string is the expected snapshot, stored in source. Useful when the value is short enough that pulling out a separate file is overkill. `cargo insta accept` updates them in-place.
 
 ## Inline JSON snapshots
 
-```rust
-#[test]
-fn json_inline() {
-    insta::assert_json_snapshot!(value, @r###"
-    {
-      "status": "ok",
-      "count": 3
-    }
-    "###);
-}
-```
+Use `insta::assert_json_snapshot!` with an inline raw-string expectation for short JSON artifacts; larger stable structures belong in reviewed snapshot files.
 
 ## Anti-patterns
 
@@ -398,18 +226,7 @@ fn json_inline() {
 
 ## Combining proptest + insta
 
-```rust
-proptest! {
-    #[test]
-    fn random_inputs_render_consistently(input: ValidInput) {
-        let mut settings = insta::Settings::clone_current();
-        settings.set_snapshot_suffix(format!("{}", input.hash()));
-        settings.bind(|| {
-            insta::assert_snapshot!(render(&input));
-        });
-    }
-}
-```
+Keep randomized property assertions and fixed expected-output snapshots separate.
 
 But honestly, this is rarely a fit. Proptest tests properties, insta tests output shape. Don't snapshot random inputs - that defeats both tools.
 

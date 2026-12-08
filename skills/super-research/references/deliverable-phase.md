@@ -1,6 +1,6 @@
 # SUPER Research - deliverable contract
 
-This reference owns report state, format promises, evidence-preserving validation and the existing report-tools interface. Use the [responsibility boundary](../../super-loop/references/omp-contract.md) for working methods and permissions. Keep the requested destination/format; a demo or reproduction does not replace a promised report.
+This reference owns report state, format promises, evidence-preserving validation and the existing report-tools interface. Use the [responsibility boundary](../../super/references/omp-contract.md) for working methods and permissions. Keep the requested destination/format; a demo or reproduction does not replace a promised report.
 
 ## 1. Lanes and destination
 
@@ -28,14 +28,16 @@ format description: none (answered_by: default)
 
 ## 2. Resumable state
 
-`$SKILL_DIR` is the absolute installed directory containing the `SKILL.md` actually read. `$SESSION_DIR` is the run's research directory under `doc/super-research/`, with local timestamp basename `YYYYMMDD-HHMMSS`; a resumed journal reopens that same directory rather than an arbitrary recorded path. Always pass it explicitly. Helpers use only Node built-ins, run under Node or Bun, and never launch a browser.
+Set `$SKILL_DIR` to the installed research skill directory. Create `$SESSION_DIR` under `doc/super-research/` with the host session ID or the explicit manual run ID recorded in the brief. Initialize the promised formats before source collection. Pass the same directory to each report command.
 
 ```bash
-node "$SKILL_DIR/scripts/report-tools.mjs" outcome state --deliverable "$SESSION_DIR/report.md" --session-dir "$SESSION_DIR"
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome init --promised pdf,docx --lane template-vibe --session-dir "$SESSION_DIR"
+node "$SKILL_DIR/scripts/report-tools.mjs" outcome state --deliverable "$SESSION_DIR/report.md" --session-dir "$SESSION_DIR"
 ```
 
-`state` returns `none` for a missing/empty file, `partial` for `STATUS: draft` in its first five lines or any pending manifest row, otherwise `complete`. Resume a partial skeleton; edit a complete report in place. Create headings early with `STATUS: draft - <n> sections open` near the top (HTML/TeX comment where appropriate), and remove that marker only when content is complete. `init` creates a new manifest: use it once, not to erase resumed state.
+`state` returns `none` for a missing/empty file, `partial` for `STATUS: draft` in its first five lines or any pending manifest row, otherwise `complete`. Resume a partial skeleton; edit a complete report in place. Create headings early with `STATUS: draft - <n> sections open` near the top (HTML/TeX comment where appropriate), and remove that marker only when content is complete. `init` records the start time. Use it only for a new manifest. When continuing the same run, read its existing outcome and use `state` to inspect the deliverable.
+
+Retrying initialization with the same lane and promised formats returns the existing outcome. A conflicting initialization fails and preserves the run.
 
 ## 3. Design spec when presentation matters
 
@@ -154,6 +156,8 @@ The scan rejects absent/unbound mentions, citation mismatches, ambiguous source 
 
 The text projection is static, not the browser accessibility tree or a full Markdown renderer. It checks supported HTML/Markdown/TXT text (including inline SVG text), not raster or external chart labels, CSS-generated content/style visibility, dynamic data, TeX, or PDF text. Do not use hidden content as evidence. For unsupported representations, include the evidence in checked visible text and compare the actual visual/converted output separately. For a PDF or other binary source, retain the attributable text extraction, record how it was obtained and independently check it against the original; the snapshot only pins the material supplied. The receipt proves this local evidence/edition pairing, not that a remote site served the provided file or that the claim is true.
 
+The receipt also pins the exact ledger URL or absolute path of each qualitative citation. If a cited origin changes, check the revised attribution and run `fact verify` again.
+
 **Review derivative bytes.** For PDF, DOCX, TeX and binary slides, run `fact verify` on the real HTML, Markdown or text reading edition used to produce or compare the output (it need not itself be a promised format). Inspect the actual derivative against that reading edition and relevant captures, comparing values, units, direct quotes, citations and any unsupported visual data. Save the actual review and its scope, then attach it to that derivative:
 
 ```bash
@@ -169,31 +173,33 @@ The receipt pins the derivative bytes, verified source edition and review notes.
 When a report-tools gate returns defects, retain its JSON as `defects.json` through the host's file-writing/output facilities. The tracker accepts either the check result or its defect array:
 
 ```bash
-node "$SKILL_DIR/scripts/report-tools.mjs" repair decide --state "$SESSION_DIR/repair-state.json" --defects "$SESSION_DIR/defects.json" --artifact-bytes 24000 --renders 3 --session-dir "$SESSION_DIR"
+node "$SKILL_DIR/scripts/report-tools.mjs" repair decide --format pdf --state "$SESSION_DIR/pdf-repair.json" --defects "$SESSION_DIR/defects.json" --artifact-bytes 24000 --renders 3 --session-dir "$SESSION_DIR"
 ```
 
 The byte/render counts above are examples: supply measured counts. `repair` requests another correction and gate result; `deliver` ends report polishing and records residual defects; `block` prevents delivery of the affected artifact. Content-integrity defects cannot be waived by exhaustion. Defaults are three repairs, two non-improving attempts, repeated defect-code signature detection and fifteen minutes from the first decision. Delivery with residual defects needs proof of a usable rendered artifact (at least 512 bytes and one render). These are report tracker semantics, not a general execution/retry policy. A clean text report need not manufacture a render to use `outcome verify`.
 
 ## 6. Outcome schema and closing briefing
 
+Use a separate repair tracker for each format. Supply `--format` when the outcome has multiple deliverables. An outstanding `repair` or `block` prevents marking that edition as verified until its tracker records a `deliver` decision. If the edition cannot be delivered, record its terminal status and reason. Other editions can still pass their own checks.
+
 Use the `outcome` commands and the resulting `outcome.json` as the schema authority. Resolve every promise with a real non-empty delivered file or a reason for the other terminal status. Save a chat/post answer to a file for its manifest path. An extra format added by `set` does not become a promise. `outcome render` records an existing capture; it does not capture or inspect pixels. Record only actual gate results and preserve residual defect codes and messages from the checker.
 
 ```bash
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome set pdf delivered --path "$SESSION_DIR/report.pdf" --pages 12 --session-dir "$SESSION_DIR"
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome set docx blocked_capability --reason "no document converter available" --session-dir "$SESSION_DIR"
-node "$SKILL_DIR/scripts/report-tools.mjs" outcome verify --session-dir "$SESSION_DIR"
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome finish --session-dir "$SESSION_DIR"
+node "$SKILL_DIR/scripts/verify-state.mjs" "$SESSION_DIR/goals.json" --final
 node "$SKILL_DIR/scripts/report-tools.mjs" outcome briefing --session-dir "$SESSION_DIR"
 ```
 
-Run the last three in order, continuing only when verification succeeds. `verify` and `finish` both reject pending/unreasoned rows, missing/empty delivered files, or a missing, stale or failed edition receipt. They replay the check against the current edition, bindings, provenance and snapshot bytes; setting `proofread pass` or any other gate cannot bypass it. Existing `outcome.json` files remain resumable without reinitializing: add the missing evidence and check their existing delivered paths. `finish` writes time and source counts only after verification passes. `briefing` separates `verified_source_text`, `attested_derivative` and unverified editions, alongside sources, domains, elapsed minutes, statuses and residual defects. Include that printed block with the cited answer and artifact links, plus coverage/convergence and unresolved claims. A resolved failure is accounted for, not a successful artifact.
+`outcome finish` checks pending and unreasoned rows, existing delivered files and each edition receipt against the current edition, bindings, provenance and retained source bytes. It writes time and source counts after the checks pass. Use `outcome verify` to inspect the same checks before finishing when needed. Complete the [research checkpoint](checkpoints.md#finish-the-run), then include the printed briefing with the cited answer and artifact links. It distinguishes `verified_source_text`, `attested_derivative` and unverified editions, and reports sources, domains, elapsed time, delivery statuses and residual defects. Report the reason for any missing deliverable.
 
 ## 7. Show the HTML report
 
 After the applicable gates and outcome verification, if this client advertises OMP's `renderEmbeds`, put the **actual verified HTML report** first in the delivery message, before the summary and other artifact links. Use a standalone iframe line with a meaningful title and the real HTML artifact path relative to the session working directory:
 
 ```html
-<iframe src="doc/super-research/20261121-103000/report.html" title="Research report: evidence and findings"></iframe>
+<iframe src="doc/super-research/research-session-example/report.html" title="Research report: evidence and findings"></iframe>
 ```
 
 The example path is `$SESSION_DIR/report.html`, not a demo, printout or chart image. Use the verified delivered HTML path from `outcome.json`, or the complete, verified HTML source linked by the derivative receipt. Use the same bytes inspected in the browser, including citations, figures and source comparison pairs where applicable. Keep the report beside its `assets/` tree: references such as `assets/flow.svg` resolve relative to the HTML file, while the iframe path resolves from the session working directory. If the report or assets change, check the changed report before showing it. A reproduction or its preview never substitutes for the report.
@@ -208,7 +214,7 @@ All commands are prefixed with `node "$SKILL_DIR/scripts/report-tools.mjs"`. Exi
 | --- | --- |
 | `check <report.html>` | Required `--design-spec <spec>`; optional `--layout <boxes.json>`, `--visual-requirement <value>` (values above), repeatable `--require-section <regex>`, `--max-defects N` (default 200). Exit 1 for blockers. |
 | `layout-probe` | `--cap N` (400), `--root <selector>` (`main, article`), `--json`. |
-| `repair decide` | Required `--state <file>`, `--defects <json>`; `--artifact-bytes N`, `--renders N`, `--session-dir <dir>`, `--max-attempts N`, `--plateau-limit N`, `--wall-clock-ms N`, `--now <ISO>`. Exit 1 for `block`. |
+| `repair decide` | Required `--state <file>`, `--defects <json>`, and `--format <format>` for a multi-format outcome. Supports `--artifact-bytes N`, `--renders N`, `--session-dir <dir>`, `--max-attempts N`, `--plateau-limit N`, `--wall-clock-ms N`, `--now <ISO>`. Exit 1 for `block`. |
 | `source snapshot <S-id>` | Required `--input <saved .html/.md/.txt>`, `--origin <HTTP(S) URL or absolute path>`, `--session-dir <dir>`. |
 | `fact verify <edition>` | Required `--bindings <json>`, `--session-dir <dir>`. Exit 1 on missing or unsupported evidence, mismatches or unbound occurrences. Writes a receipt only on success. |
 | `fact derivative <artifact>` | Required `--from <verified edition>`, `--inspection <notes.txt>`, `--session-dir <dir>`. Records an inspection-linked receipt, not an automatic check of derivative content. |

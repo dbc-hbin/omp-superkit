@@ -1,88 +1,79 @@
 # Bootstrap — Runtime, Package Manager, Tooling
 
-When starting a new TypeScript project (or scripting against the world), the choice of runtime, package manager, framework, and toolchain compounds. The wrong default at minute zero costs hours every week. The right defaults for 2026:
+Use this reference for a new project. Preserve an existing repository's
+runtime, package manager, lockfile, framework, and test infrastructure.
 
-## Runtime decision tree
+## Choose the runtime
 
-```
-Is this a CLI / script / single-binary tool?
-└─ Yes → Bun (single executable, hot reload, native TS)
-        Use `bun run script.ts` directly. No build step.
+| Target | Default |
+|---|---|
+| Script / CLI | Bun; `bun run script.ts` |
+| New backend | Bun + Hono |
+| Node-only dependency or deployment | Node + Hono; pnpm |
+| Edge platform | Match the platform's supported runtime |
+| Frontend | Vite; Bun as package manager |
+| Published library | tsdown or unbuild; Node 20+ target; pnpm for monorepo workspaces |
 
-Is this a backend service?
-├─ Edge (Cloudflare Workers / Vercel / Deno Deploy) → match the platform
-├─ Bun-supported runtime          → Bun + Hono
-├─ Need Node-only deps (sharp, native modules without Bun support) → Node + Hono
-└─ Otherwise                       → Bun + Hono
+Use Bun unless compatibility requires Node. Avoid adding ts-node/tsx.
+Retain npm/yarn when required by the existing workspace; do not migrate its
+lockfile while doing an unrelated task.
 
-Is this a frontend?
-└─ Vite (regardless of framework). Bun for the package manager.
+## Backend
 
-Is this a library to publish to npm?
-└─ tsdown (or unbuild). Targets Node 20+. Use pnpm for monorepo workspaces.
-```
-
-## Bun is the default runtime
-
-Use Bun for:
-- Scripts and CLIs (`bun run` is faster than `tsx` and `ts-node`)
-- New backends (Hono runs natively, hot reload via `bun --hot`)
-- Test runner (`bun test` is built-in, faster than vitest for small suites)
-- Package manager (`bun install` is faster than `pnpm` and far faster than `npm`)
-
-Use Node when:
-- A dependency uses native modules Bun can't load (rare in 2026; check the dep's release notes)
-- Production target is a Node-specific platform (some serverless platforms don't run Bun yet)
-- You're contributing to a Node-only project
-
-`bunx` replaces `npx`. `bun create` scaffolds projects.
-
-## Package manager — pnpm > npm
-
-If you must use Node, use pnpm. NEVER npm except in legacy projects you don't control.
-
-Why pnpm:
-- Content-addressable store: 10x less disk usage on a machine with many projects
-- Strict node_modules layout: phantom dependencies fail at install time, not at runtime
-- Workspaces are first-class
-- Significantly faster than npm
-
-Why not yarn:
-- Yarn classic is unmaintained
-- Yarn berry's "PnP" mode breaks with editor tooling more often than it should
-- pnpm has caught up on every yarn berry feature people actually use
-
-Why not npm:
-- Slowest of the three
-- No proper workspace story until very recently
-- Phantom dependencies allowed by default
+The scaffold creates a minimal Hono service with Zod 3, Bun scripts, a strict
+source-only TypeScript config, and the local OXC plugin:
 
 ```bash
-# Convert npm/yarn → pnpm
-pnpm import   # reads package-lock.json or yarn.lock and produces pnpm-lock.yaml
-rm -rf node_modules package-lock.json yarn.lock
-pnpm install
+bun run "$SKILL_DIR/scripts/typescript/new-project.ts" my-api
+cd my-api
+bun install
 ```
 
-## Backend framework — Hono
+Pass `--path ./projects` to create the project under another directory.
+For an OpenAPI service, apply the package and route setup in
+[backend-hono.md](backend-hono.md) inside the generated project. Its example
+uses Zod 4 and adds the spec handler, Scalar, and Swagger UI.
 
-Use Hono for any new HTTP service. It is:
-- Type-safe end-to-end (request/response types flow through middleware)
-- Edge-compatible (runs on Bun, Node, Cloudflare Workers, Deno, AWS Lambda)
-- Faster than Express, Fastify, and most of its peers in synthetic benchmarks
-- Maintained, opinionated, and documented well
+## Strict tooling and commands
 
-When Hono → ALWAYS pair with `hono-openapi` + `@scalar/hono-api-reference` + `@hono/swagger-ui`. Full setup with copy-pasteable `app.ts`: [backend-hono.md](backend-hono.md).
+[tsconfig-strict.md](tsconfig-strict.md) owns the compiler configuration.
+[oxc-lint.md](oxc-lint.md) owns `.oxlintrc.json`, `.oxfmtrc.json`,
+the `no-em-dash-copy` / `require-suppression-reason` plugin, and its license.
+Copy the complete setup, not a reduced configuration from an app example.
 
-NEVER:
-- Express for new services. Express is the COBOL of Node — works, but writes itself out of every benchmark.
-- Fastify for new services. Hono ships with better TypeScript ergonomics.
-- NestJS for new services. The Angular-flavoured DI/decorator stack is overkill for ~95% of services.
-- Bare `Bun.serve` or `node:http` unless you have a specific reason. Lose middleware, routing, validation. Reinvent everything.
+For a Bun app with tests under `tests/`, merge these fields into the generated
+`tsconfig.json`. Keep its other compiler options. The project root covers
+both source and tests, and Bun handles builds.
 
-## Frontend tooling — Vite
+```json
+{
+  "compilerOptions": {
+    "rootDir": ".",
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noEmit": true
+  },
+  "include": ["src", "tests"]
+}
+```
 
-Vite for any frontend. Replaces webpack, parcel, rollup-as-app-bundler. Works with React, Vue, Svelte, Solid, Preact, vanilla.
+| Script | Command |
+|---|---|
+| dev | `bun run --hot src/index.ts` |
+| start | `bun run src/index.ts` |
+| build (add to `scripts` when a bundle is needed) | `bun build src/index.ts --target bun --outdir dist` |
+| typecheck | `tsc --noEmit` |
+| lint | `oxlint --type-aware --deny-warnings` |
+| fmt | `oxfmt` |
+| fmt:check | `oxfmt --check` |
+| test | `bun test` |
+
+Type-aware lint needs its installed companion and a supported target. On an
+unsupported target use syntax lint plus the compiler; report what actually ran.
+Retain ESLint, Prettier, or Biome only where already established.
+
+## Frontend and tests
 
 ```bash
 bun create vite my-app -- --template react-ts
@@ -91,95 +82,11 @@ bun install
 bun run dev
 ```
 
-## Lint + format: oxlint + oxfmt
+Use `bun test` for a Bun project without Vite-specific resolution needs.
+Use Vitest for a Vite frontend or existing DOM, browser, snapshot, or advanced
+test infrastructure. Do not introduce Jest in a new project.
 
-**Strongly prefer oxlint + oxfmt for new TS/JS projects**, including the local `no-em-dash-copy` and `require-suppression-reason` plugin. Keep ESLint, Prettier, or Biome only when the repository already uses them.
-
-```bash
-bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005
-```
-
-Copy `.oxlintrc.json`, `.oxfmtrc.json`, and the plain-JS plugin with its license from [oxc-lint.md](oxc-lint.md), or run the scaffold. The reference explains product-source scoping and verified strict rules. Use `oxlint --type-aware --deny-warnings` where the companion/runtime/project supports it, plus `oxfmt --check` and `tsc --noEmit`. On unsupported targets use syntax lint and keep the compiler gate; do not claim type-aware checks ran.
-
-## Test runner — bun test or vitest
-
-| Runner | Use when |
-|---|---|
-| `bun test` | Bun project, simple unit tests, no TypeScript path aliases that need vite-style resolution |
-| `vitest` | Vite-based frontend, complex test infrastructure (DOM testing, snapshot, in-browser tests), or you need vitest-specific features |
-
-NEVER Jest for a new project. Jest's CommonJS-first design fights every modern Node/TS project.
-
-## TypeScript
-
-`tsconfig.json` for a Bun + Hono backend:
-
-```json
-{
-  "compilerOptions": {
-    "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ESNext"],
-    "types": ["bun-types"],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-    "exactOptionalPropertyTypes": true,
-    "esModuleInterop": true,
-    "isolatedModules": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": true,
-    "verbatimModuleSyntax": true,
-    "noEmit": true
-  },
-  "include": ["src/**/*", "tests/**/*"]
-}
-```
-
-`verbatimModuleSyntax: true` enforces explicit `import type { ... }` for type-only imports — pairs with the no-excuse rule on type-only imports.
-
-`noEmit: true` because `bun run` and `bun build` handle compilation. The `tsc` command becomes a typechecker only.
-
-## Quick-start: Bun + Hono backend
-
-```bash
-mkdir my-api && cd my-api
-bun init -y
-bun add hono hono-openapi @scalar/hono-api-reference @hono/swagger-ui zod
-bun add --dev oxlint@1.89.0 oxfmt@0.74.0 oxlint-tsgolint@7.0.2005 typescript
-# Copy the configs and plugin from oxc-lint.md, including the plugin LICENSE.
-```
-
-`package.json` scripts:
-
-```json
-{
-  "scripts": {
-    "dev": "bun run --hot src/index.ts",
-    "start": "bun run src/index.ts",
-    "build": "bun build src/index.ts --target bun --outdir dist",
-    "typecheck": "tsc --noEmit",
-    "lint": "oxlint --type-aware --deny-warnings",
-    "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check",
-    "test": "bun test"
-  }
-}
-```
-
-Wire the `app.ts` from [backend-hono.md](backend-hono.md). You have a documented, validated, OpenAPI-spec-emitting service in ~15 minutes.
-
-## When NOT to bootstrap from scratch
-
-| Situation | Use |
-|---|---|
-| Internal tool with auth/admin/dashboards | Next.js (full-stack) - lots of free wiring |
-| Documentation site | Astro or VitePress |
-| Real-time features (WebRTC, complex sockets) | Bun + Hono + a real-time library |
-| Data-heavy SPA | Vite + React + TanStack Query + TanStack Router |
-
-For greenfield backend services, Bun + Hono. Always.
+Choose an existing application framework when it supplies required wiring:
+Next.js for an internal full-stack tool; Astro/VitePress for documentation;
+Vite + React + TanStack Query/Router for a data-heavy SPA; a dedicated realtime
+library for complex sockets or WebRTC.

@@ -153,14 +153,10 @@ function visitTools(layout: RequestLayout, visit: ToolVisitor): PayloadObject {
 		return config ? rewriteField(config, "tools", mapDefinitions()) : value;
 	});
 	if (kind === "responses" && body.tools === undefined && Array.isArray(body.input)) {
-		let first = true;
-		return rewriteField(body, "input", input => rewriteArray(input, item => {
-			const leading = first;
-			first = false;
-			const entry = payloadObject(item);
-			return leading && entry?.type === "additional_tools" && entry.role === "developer"
-				? rewriteField(entry, "tools", mapDefinitions()) : item;
-		}));
+		const first = payloadObject(body.input[0]);
+		if (first?.type !== "additional_tools" || first.role !== "developer") return body;
+		const next = rewriteField(first, "tools", mapDefinitions());
+		return next === first ? body : { ...body, input: [next, ...body.input.slice(1)] };
 	}
 	return rewriteField(body, "tools", mapDefinitions());
 }

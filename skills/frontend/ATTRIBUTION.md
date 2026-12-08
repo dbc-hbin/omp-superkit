@@ -241,9 +241,10 @@ cites; no source from that template is copied. It carries no third-party attribu
 that lineage note, and it grants no license to copy any target site's trademarks, brand
 assets, or proprietary copy.
 
-`frontend/references/design/grounding.md`, `frontend/scripts/perfection/check-draft-guard.ts`,
-`check-accent-stripes.ts`, `collect-files.ts`, and the `draft-guard/` and `accent-stripes/`
-modules are project-original upstream files and require no third-party attribution.
+`frontend/references/design/grounding.md` and
+`frontend/scripts/detect/core/collect-files.ts` are project-original upstream files and
+require no third-party attribution. The former draft-guard and accent-stripe scripts
+were removed during the OMP debloat.
 
 ## 6. Impeccable (Paul Bakaus): craft-floor rules
 
@@ -290,8 +291,10 @@ apply to this derived work as well.
 - **Changes (Apache-2.0 §4(b)):** a new TypeScript implementation over a browser-captured
   page snapshot instead of upstream's Rust engine and WASM bundle; every rule description
   and fix hint is rewritten; `low-contrast` is an error rather than a warning; project
-  allowlists (`allowFonts`, `allowEasings`) and design tokens are configuration rather than
-  files; a `data-detect-ignore` waiver is added beside upstream's; telemetry, the hosted
+  design tokens are configuration rather than files; the all-caps body check excludes
+  caseless and primarily CJK copy, and line-length hints distinguish Latin from other scripts;
+  style-only rules and their font/easing
+  allowlists were removed in the OMP debloat; a `data-detect-ignore` waiver is added beside upstream's; telemetry, the hosted
   design-direction service, the edit hook, the live mode and the browser extension are not
   ported.
 
@@ -336,7 +339,7 @@ The simple chart/table/diagram artifact exception in `frontend/SKILL.md` is adap
 the [Oh My OpenAgent chart correctness change `0472192d549b861abfc5c1d6f1c3f12caf6c12c8`](https://github.com/code-yeongyu/oh-my-openagent/commit/0472192d549b861abfc5c1d6f1c3f12caf6c12c8),
 reconciled with [`frontend/SKILL.md` at pinned final revision `adddd17004076e799c2de18ccfdee29e12525ace`](https://github.com/code-yeongyu/oh-my-openagent/blob/adddd17004076e799c2de18ccfdee29e12525ace/packages/shared-skills/skills/frontend/SKILL.md).
 OMP uses actual browser display and file artifacts rather than upstream inline HTML APIs.
-The exception preserves applicable build rules, draft/rendered lint, accessibility,
+The exception preserves applicable build rules, rendered lint, accessibility,
 behavior and visual QA, and does not override explicit user or project audit requirements.
 No new third-party files or runtime APIs are introduced by this policy port.
 
@@ -345,7 +348,7 @@ follows the [Oh My OpenAgent skill audit `e313b72ba1901544453e529ecbf9a22eec2ea4
 
 ## OMP port modifications (2026-11-01)
 
-The craft-floor, grounding, detect SDK and draft-guard files are copied from Oh My OpenAgent
+The original port copied the craft-floor, grounding, detect SDK and former draft-guard files from Oh My OpenAgent
 `code-yeongyu/oh-my-openagent` `dev` at `8bda141bcd911337623b357b863be0da13cf4d74`
 (`packages/shared-skills/skills/frontend`). Upstream unit tests, test-only fixtures, the
 development parity scripts and the Python Lighthouse wrapper are not shipped. OMP adaptations:
@@ -357,3 +360,55 @@ and browser-tool wording in place of Oh My OpenAgent's browser driver.
 This repository retains upstream project-original frontend references and restores omitted materialized third-party taste, brand and designpowers files from the pinned commits named above. Files with runtime routing are modified for OMP: no disabled design-family dependency, no fictional browser/provider API or agent type; local native handoff and database research replace unavailable skill routing. Native workflow/platform references and UI/UX search scripts/CSV data are copied from the installed `.agents/skills/native-ui-design` and `.agents/skills/ui-ux-pro-max` source (Next Level Builder MIT notice above), with local path/routing adaptations. The native reference provenance is preserved as historical source labels, not a dependency on those skills. Third-party role/source references are adapted to the lead-owned state and actual OMP role contracts. Their bodies are no longer claimed byte-for-byte unchanged.
 
 `references/design/component-catalogs.md` is from the upstream shared frontend skill at revision `9815894eb71f47dd2b9e0bfb70901e9913241cbe`; chart routing points to the local database. The upstream Python Lighthouse wrapper is omitted because it depends on a private Playwright websocket path and global npm installation; real installed project-runner audit guidance remains.
+
+## 8. Researched anti-slop procedure
+
+`references/design/anti-slop.md` is a scoped OMP adaptation written after reviewing the
+primary sources below on 2026-12-08. The frontend router and craft-floor reference
+delegate contextual design review to it. Source pins here document research inputs;
+they do not update the materialized libraries or install another skill/runtime.
+
+| Source and author | Reviewed revision | License | Selected contribution |
+| --- | --- | --- | --- |
+| [Anthropic frontend-design](https://github.com/anthropics/skills/blob/41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f/skills/frontend-design/SKILL.md), Anthropic | `41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f` | [Apache-2.0](https://github.com/anthropics/skills/blob/41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f/skills/frontend-design/LICENSE.txt) | Subject-specific choices, informative structure and plan/critique |
+| [Impeccable](https://github.com/pbakaus/impeccable/blob/39ae24459df910d1edbfc313ffe4ca2e5e1c53d4/skill/SKILL.src.md), Paul Bakaus | `39ae24459df910d1edbfc313ffe4ca2e5e1c53d4` | Apache-2.0; section 6 and included license text | Surface purpose, brief precedence, refinement versus redesign |
+| [Unslop](https://github.com/heydamir/unslop/blob/8091f22aaf303843caf45528541f746b4767e3de/skills/unslop/SKILL.md), Damir Sokolovsky ([@heydamir](https://x.com/heydamir)) | `8091f22aaf303843caf45528541f746b4767e3de` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Scoped correction, content preservation and language-aware review; also [CJK reference](https://github.com/heydamir/unslop/blob/8091f22aaf303843caf45528541f746b4767e3de/skills/unslop/references/cjk.md) |
+| [improve-ui](https://github.com/ibelick/skills/blob/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/improve-ui/SKILL.md), Julien Thibeaut | `aa3806d9817883d1c9d7a0a31d14d22d2da06571` | [MIT](https://github.com/ibelick/skills/blob/aa3806d9817883d1c9d7a0a31d14d22d2da06571/LICENSE) | Governing contract, affected consumer and evidence-backed correction |
+| [Taste Skill](https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/skills/taste-skill/SKILL.md), Leonxlnx | `952435f63acece7d2fcb4b4d3c1786c1c43603e0` | MIT; notice in section 2 | Comparison source; company-site-specific rules were not imported |
+| [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md), Vercel Labs | `434b7f91364665f2f733b310ec54809bf8f37937` | [MIT](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/LICENSE) | Comparison source; existing accessibility and behavior checks remain authoritative |
+
+**Changes:** selected ideas are rewritten and reconciled with OMP's existing scope,
+permission and Visual QA contracts. The Unslop-derived portions are attributed to
+Damir Sokolovsky and remain available under CC BY 4.0. No endorsement is implied.
+The adaptation omits fixed aesthetic bans, mandatory approval pauses, arbitrary
+render caps, prescribed packages and upstream runtime commands. It does not inherit
+improve-ui's plan-only scope or its accessibility exclusions. Styling heuristics are
+review candidates, while actual accessibility, behavior and explicit-reference
+violations remain findings. CJK prose is not forced into Latin character-count floors.
+Apache-2.0 text is included in `LICENSE-Apache-2.0.txt`.
+
+MIT notice for the adapted improve-ui material:
+
+```
+MIT License
+
+Copyright (c) 2026 Julien Thibeaut
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

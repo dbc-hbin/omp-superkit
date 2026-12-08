@@ -89,7 +89,7 @@ function installHostGate(host: SkillGateHost) {
     return false;
   };
 
-  // OMP 19.4.5's hideSkill only affects prompt presentation. Filter the live
+  // OMP's hideSkill only affects prompt presentation. Filter the live
   // session registry shared by the command catalog, dispatch, and skill://.
   Object.defineProperty(sessionProto, "skills", {
     ...skillProperty, get(this: Session) {
@@ -171,10 +171,6 @@ function installHostGate(host: SkillGateHost) {
       const session = sessions.get(ctx.sessionManager);
       return session ? rawSkills.call(session) : host.getActiveSkills();
     },
-    installed(ctx: SuperContext, name: string, owns: (path: string) => boolean) {
-      const session = sessions.get(ctx.sessionManager);
-      return Boolean(session && rawSkills.call(session).some(skill => skill.name === name && owns(skill.filePath)));
-    },
     async refresh(ctx: SuperContext) {
       const session = sessions.get(ctx.sessionManager);
       if (session) await session.refreshSkillsAndCommands();
@@ -188,8 +184,9 @@ function realPath(path: string): string {
   catch { return path; }
 }
 
-export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { active, initial }: {
+export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { active, admitted, initial }: {
   readonly active: (ctx: SuperContext) => boolean;
+  readonly admitted: (ctx: SuperContext) => boolean;
   readonly initial: (ctx: SuperContext) => boolean;
 }) {
   const catalog = readFileSync(join(skillRoot, "superstack/references/pstack-catalog.md"), "utf8");
@@ -197,8 +194,14 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
   const root = realPath(skillRoot);
   const extensionRoot = dirname(root);
   const prefix = root + sep;
-  const isSkillPath = (path: string) => path.startsWith(prefix) && names.has(path.slice(prefix.length).split(sep, 1)[0]);
-  const owns = (path: string) => isAbsolute(path) && (isSkillPath(path) || isSkillPath(realPath(path)));
+  const principles = join(root, "superstack", "references", "principles");
+  const principle = (path: string) => path === principles || path.startsWith(principles + sep);
+  const gated = (path: string) => principle(path) || (path.startsWith(prefix) && names.has(path.slice(prefix.length).split(sep, 1)[0]));
+  const matches = (test: (path: string) => boolean, path: string) => isAbsolute(path) && (test(path) || test(realPath(path)));
+  const owns = (path: string) => matches(gated, path);
+  const readReason = (ctx: SuperContext) => active(ctx) ? "The packaged Superstack skill is not admitted in this session." : reason;
+  const denied = (ctx: SuperContext) => !active(ctx) ? owns
+    : admitted(ctx) ? undefined : (path: string) => matches(principle, path);
 
   const host = pi.pi;
   let gate: ReturnType<typeof installHostGate> | undefined;
@@ -230,7 +233,9 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
     pi.on("session_start", initialize);
   }
   pi.on("tool_call", async (event, ctx) => {
-    if (!installedGate || active(ctx) || event.toolName !== "read" || typeof event.input.path !== "string") return;
+    if (!installedGate || event.toolName !== "read" || typeof event.input.path !== "string") return;
+    const blocked = denied(ctx);
+    if (!blocked) return;
     const [paths, urls] = await loadNativePaths();
     const router = urls.InternalUrlRouter.instance();
     const routed = (part: string) => router.canResolve(part);
@@ -257,19 +262,21 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
         const skill = qualified ?? skills.find(skill => skill.name === name);
         if (!skill) return unavailable(name, ctx);
         const member = (qualified ? tail : [head, ...tail]).map(part => decodeURIComponent(part)).join("/");
-        return owns(skill.filePath) || (member !== "" && owns(join(dirname(skill.filePath), member)));
+        return blocked(skill.filePath) || (member !== "" && blocked(join(dirname(skill.filePath), member)));
       }
       // Other internal URLs belong to the native reader, not the local path resolver.
       if (routed(normalized)) return false;
       const local = (await paths.splitPathAndSelPreferringLiteral(path, ctx.cwd)).path;
-      return owns(await paths.resolveReadPath(local, ctx.cwd));
+      return blocked(await paths.resolveReadPath(local, ctx.cwd));
     };
-    if (await deniedTarget(event.input.path)) return { block: true, reason };
+    if (await deniedTarget(event.input.path)) return { block: true, reason: readReason(ctx) };
   });
   pi.on("tool_result", (event, ctx) => {
     // Suffix recovery and resource routing can discover a path after
     // tool_call. Check the resolved file provenance before releasing bytes.
-    if (active(ctx) || event.toolName !== "read" || !event.details || typeof event.details !== "object") return;
+    if (event.toolName !== "read" || !event.details || typeof event.details !== "object") return;
+    const blocked = denied(ctx);
+    if (!blocked) return;
     const details = event.details;
     const linked = "displayReadTargetLinks" in details && Array.isArray(details.displayReadTargetLinks)
       ? details.displayReadTargetLinks : [];
@@ -282,16 +289,13 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
       source && typeof source === "object" && "type" in source && source.type === "path" && "value" in source
         ? source.value : undefined,
     ];
-    if (targets.some(target => typeof target === "string" && owns(target))) {
-      return { content: [{ type: "text", text: reason }], details: {}, isError: true };
+    if (targets.some(target => typeof target === "string" && blocked(target))) {
+      return { content: [{ type: "text", text: readReason(ctx) }], details: {}, isError: true };
     }
   });
   return {
     owns,
     ownName,
-    locked(ctx: SuperContext, name: string) {
-      return !active(ctx) && Boolean(gate?.installed(ctx, name, owns));
-    },
     sync(ctx: SuperContext) {
       gate?.admissions.set(ctx.sessionManager, () => active(ctx));
       // The native context getter binds the current SDK session before its

@@ -8,7 +8,7 @@ export const upstreamNames = Object.freeze([
 ]);
 
 export const designOriginals = Object.freeze([
-  "README.md", "_INDEX.md", "ambience-skill.md", "aside.md",
+  "README.md", "_INDEX.md", "ambience-skill.md", "anti-slop.md", "aside.md",
   "clone-from-url.md", "component-catalogs.md", "design-system-architecture.md",
   "grounding.md", "interaction-skill.md", "layout-skill.md", "lazyweb.md",
   "print-paged-media.md", "react-dev-tooling-skill.md", "stylegallery.md",

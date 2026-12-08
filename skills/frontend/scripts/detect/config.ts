@@ -28,10 +28,10 @@ const isSetting = (v: unknown): v is RuleSetting => SETTINGS.some((s) => s === v
 /** Parses a detect config from untrusted JSON; returns the config or a message naming the first bad field. */
 export function parseConfig(input: unknown): DetectConfig | string {
 	if (!isRecord(input)) return "config must be a JSON object"
-	const known = new Set(["rules", "allowFonts", "allowEasings", "designTokens"])
+	const known = new Set(["rules", "designTokens"])
 	const unknownKey = Object.keys(input).find((k) => !known.has(k))
 	if (unknownKey) return `unknown config key '${unknownKey}'`
-	const { rules, allowFonts, allowEasings, designTokens } = input
+	const { rules, designTokens } = input
 	const tokens = designTokens === undefined ? undefined : parseTokens(designTokens)
 	if (typeof tokens === "string") return tokens
 	const parsedRules: Record<string, RuleSetting> = {}
@@ -42,12 +42,8 @@ export function parseConfig(input: unknown): DetectConfig | string {
 			parsedRules[id] = setting
 		}
 	}
-	if (allowFonts !== undefined && !isStringArray(allowFonts)) return "allowFonts must be an array of family names"
-	if (allowEasings !== undefined && !isStringArray(allowEasings)) return "allowEasings must be an array of timing functions"
 	return {
 		...(rules !== undefined ? { rules: parsedRules } : {}),
-		...(allowFonts !== undefined ? { allowFonts } : {}),
-		...(allowEasings !== undefined ? { allowEasings } : {}),
 		...(tokens !== undefined ? { designTokens: tokens } : {}),
 	}
 }

@@ -20,7 +20,7 @@ For each journey step, write what the product does at its best: what the user se
 
 ## 4. Gap ledger
 
-Capture the surface under work through `/visual-qa` (on a new screen, the first draft, built after the brief; the ledger then grows as the draft is checked) (every state at 390 and 1440, both themes) and list every difference from the ideal state. Do not rank the small ones away. Then read the rule sources in full and add every violation of each: `SKILL.md`'s build floors and draft guard (plus `check-draft-guard.ts` and detect output), the `/visual-qa` checklist, every reference this request routed to, and the WCAG 2.2 AA items in `SKILL.md` ("Ground, build floors, detect and WCAG"). Capture a screenshot for each row and keep the ledger in a durable record (the `/super-loop` ledger when it runs) so no finding lives only in context. One row per gap:
+Capture the surface under work through `/visual-qa` (on a new screen, the first draft, built after the brief; the ledger then grows as the draft is checked) (every state at 390 and 1440, both themes) and list every difference from the ideal state. Do not rank the small ones away. Then read the rule sources in full and add every violation of each: `SKILL.md`'s applicable build floors and rendered quality findings, the `/visual-qa` checklist, every reference this request routed to, and the WCAG 2.2 AA items in `SKILL.md` ("Ground, build floors, detect and WCAG"). Capture a screenshot for each row and keep the ledger in a durable record so no finding lives only in context. One row per gap:
 
 | ID | Screen / state | Gap | Principle or rule broken | Evidence | Fix | Proof | Status |
 |---|---|---|---|---|---|---|---|

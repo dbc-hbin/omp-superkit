@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Log work decisions
 
-Keep one canonical decision log for the requested work. It is a local working artifact by default: `decisions.tsv` in the work directory, or `.audit/<task-slug>.tsv` when several independent efforts need separate trails. Don't stage, commit, or share it without authorization. Commit it only if the reviewer needs the trail to trust the work and the user authorizes including it. Don't mirror the TSV in a second decision log. A trail records work; it doesn't authorize starting or resuming it.
+Keep one canonical decision log for the requested work. It is a local working artifact by default: `decisions.tsv` in the work directory, or `.audit/<task-slug>.tsv` when several independent efforts need separate trails. If a workflow already owns the decision record, append there. Include the TSV in a requested handoff when the reviewer needs it to assess the work.
 
 ## Record meaningful decisions
 

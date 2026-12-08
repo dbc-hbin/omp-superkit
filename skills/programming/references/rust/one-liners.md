@@ -14,23 +14,14 @@ Write a script:
 
 ```rust
 #!/usr/bin/env rust-script
-//! Fetch a URL and print its body length.
-//!
-//! Usage:
-//!   ./fetch.rs <url>
-//!
 //! ```cargo
 //! [dependencies]
 //! anyhow = "1"
 //! reqwest = { version = "0.12", features = ["blocking"] }
 //! ```
 
-use std::env;
-
 fn main() -> anyhow::Result<()> {
-    let url = env::args().nth(1).context("usage: fetch.rs <url>")?;
-    let body = reqwest::blocking::get(&url)?.error_for_status()?.text()?;
-    println!("{} bytes", body.len());
+    // Parse input, perform bounded I/O, check status, handle output errors.
     Ok(())
 }
 ```
@@ -41,74 +32,11 @@ The `//! \`\`\`cargo` block is parsed as inline `Cargo.toml`. Everything else is
 
 ## With async
 
-```rust
-#!/usr/bin/env rust-script
-//! ```cargo
-//! [dependencies]
-//! anyhow = "1"
-//! tokio = { version = "1", features = ["full"] }
-//! reqwest = "0.12"
-//! ```
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let urls = [
-        "https://example.com",
-        "https://example.org",
-    ];
-    let client = reqwest::Client::new();
-    let bodies = futures::future::join_all(urls.iter().map(|u| {
-        let c = client.clone();
-        async move { c.get(*u).send().await?.text().await }
-    })).await;
-    for (url, body) in urls.iter().zip(bodies) {
-        match body {
-            Ok(b) => println!("{url}: {} bytes", b.len()),
-            Err(e) => eprintln!("{url}: error {e}"),
-        }
-    }
-    Ok(())
-}
-```
+Add tokio and reqwest to the inline manifest and use `#[tokio::main]`. Reuse a configured client, bound fan-out with the patterns in [async-tokio.md](async-tokio.md), call `error_for_status`, and handle every task outcome.
 
 ## With CLI parsing
 
-```rust
-#!/usr/bin/env rust-script
-//! ```cargo
-//! [dependencies]
-//! anyhow = "1"
-//! clap = { version = "4", features = ["derive"] }
-//! ```
-
-use clap::Parser;
-
-#[derive(Parser, Debug)]
-#[command(version, about = "rename files by pattern")]
-struct Cli {
-    /// Glob to match
-    pattern: String,
-    /// Replacement template (use {n} for sequence)
-    template: String,
-    /// Show what would happen without doing it
-    #[arg(long)]
-    dry_run: bool,
-}
-
-fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
-    let entries: Vec<_> = glob::glob(&cli.pattern)?.collect::<Result<_, _>>()?;
-    for (n, entry) in entries.iter().enumerate() {
-        let target = cli.template.replace("{n}", &n.to_string());
-        if cli.dry_run {
-            println!("{} -> {target}", entry.display());
-        } else {
-            std::fs::rename(entry, &target)?;
-        }
-    }
-    Ok(())
-}
-```
+Add `clap = { version = "4", features = ["derive"] }` to the inline manifest. Define a Parser with typed inputs and a `--dry-run` option for mutating scripts; parse and report proposed targets before acting. Declare every imported dependency in the manifest.
 
 ## Caching
 
@@ -191,28 +119,7 @@ A reasonable migration path: start as a script, when complexity grows past ~200 
 
 ## Inline tests in a script
 
-```rust
-#!/usr/bin/env rust-script
-//! ```cargo
-//! [dependencies]
-//! ```
-
-fn double(x: i32) -> i32 { x * 2 }
-
-fn main() {
-    println!("{}", double(21));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn doubles_ints() {
-        assert_eq!(double(5), 10);
-    }
-}
-```
+Normal `#[cfg(test)] mod tests` and `#[test]` functions work inside the script; assert public behavior with concrete inputs.
 
 Run tests: `rust-script --test ./script.rs`.
 
@@ -220,48 +127,13 @@ Run tests: `rust-script --test ./script.rs`.
 
 For ad-hoc data processing on stdin:
 
-```rust
-#!/usr/bin/env rust-script
-//! ```cargo
-//! [dependencies]
-//! serde_json = "1"
-//! ```
-
-use std::io::{self, BufRead, Write};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let stdin = io::stdin();
-    let stdout = io::stdout();
-    let mut out = stdout.lock();
-    for line in stdin.lock().lines() {
-        let line = line?;
-        let value: serde_json::Value = serde_json::from_str(&line)?;
-        if let Some(s) = value.get("level").and_then(|v| v.as_str()) {
-            if s == "error" {
-                writeln!(out, "{line}")?;
-            }
-        }
-    }
-    Ok(())
-}
-```
+For JSONL, lock stdin/stdout, read with `BufRead::lines`, propagate read/JSON errors, inspect fields with `Value::get` and typed accessors, and write matching rows with fallible `writeln!`.
 
 `cat logs.jsonl | ./filter-errors.rs` — filter JSON logs by `level == "error"`. Faster than `jq` for big files, type-safe.
 
 For numerics:
 
-```rust
-#!/usr/bin/env rust-script
-//! sum a column of numbers from stdin
-use std::io::{self, BufRead};
-fn main() {
-    let total: f64 = io::stdin().lock().lines()
-        .filter_map(|l| l.ok())
-        .filter_map(|l| l.trim().parse::<f64>().ok())
-        .sum();
-    println!("{total}");
-}
-```
+Parse numeric lines with an explicit malformed-input policy and aggregate them. Preserve I/O errors instead of dropping failed reads through `.ok()`.
 
 ## The `rust-script` shebang trick on macOS
 

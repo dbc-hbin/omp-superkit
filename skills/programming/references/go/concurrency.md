@@ -2,7 +2,6 @@
 
 Goroutines, context, errgroup, channels, locks, and the discipline that keeps them from leaking. Go makes concurrency *easy to start* and *easy to get wrong*. This document is the boring rule set.
 
----
 
 ## The four non-negotiables
 
@@ -11,48 +10,21 @@ Goroutines, context, errgroup, channels, locks, and the discipline that keeps th
 3. **`-race` on every test run.** The `Taskfile.yml` and CI both enforce it.
 4. **`goleak` in `TestMain`** for every package that spawns goroutines. Catches leaks the race detector cannot.
 
----
 
 ## `context.Context` — the cancellation backbone
 
-```go
-// GOOD — ctx as first param, propagated through
-func (s *UserService) Create(ctx context.Context, email Email) (User, error) {
-    user, err := s.store.Insert(ctx, email)
-    if err != nil {
-        return User{}, fmt.Errorf("insert: %w", err)
-    }
-    if err := s.notifier.Welcome(ctx, user); err != nil {
-        return User{}, fmt.Errorf("notify: %w", err)
-    }
-    return user, nil
-}
-
-// BAD — creates a fresh ctx, breaks request cancellation
-func (s *UserService) Create(email Email) (User, error) {
-    ctx := context.Background()  // ← contextcheck linter rejects this
-    // ...
-}
-```
+Pass the received context through every service, store and outbound-I/O call. Create the root context at the application boundary; leaf functions must not replace it with `context.Background()`.
 
 The `contextcheck` linter (enabled in `golangci-strict.md`) refuses any function that has `ctx context.Context` available but uses `context.Background()` instead.
 
 ### `context.Value` — use sparingly
 
 ```go
-// Typed key — never use a bare string
 type ctxKey struct{ name string }
 var requestIDKey = ctxKey{"request_id"}
-
-func WithRequestID(ctx context.Context, id string) context.Context {
-    return context.WithValue(ctx, requestIDKey, id)
-}
-
-func RequestID(ctx context.Context) string {
-    v, _ := ctx.Value(requestIDKey).(string)
-    return v
-}
 ```
+
+Keep typed accessors local to the package; read optional values using comma-ok assertions.
 
 **Rules**:
 - Keys are unexported struct types, not strings. Prevents collisions across packages.
@@ -70,36 +42,12 @@ if err := slow(ctx); err != nil { ... }
 
 Forgetting `defer cancel()` leaks a context goroutine until the parent expires — the `lostcancel` vet check catches it.
 
----
 
 ## `errgroup` — the structured concurrency primitive
 
 `golang.org/x/sync/errgroup` is Go's answer to Python's `asyncio.TaskGroup` or Rust's `JoinSet`. Use it instead of raw `go` for any group of related goroutines.
 
-```go
-import "golang.org/x/sync/errgroup"
-
-func FetchAll(ctx context.Context, urls []string) ([][]byte, error) {
-    g, ctx := errgroup.WithContext(ctx)
-    g.SetLimit(8)  // concurrency cap — leave unbounded = production outage
-
-    results := make([][]byte, len(urls))
-    for i, u := range urls {
-        g.Go(func() error {
-            body, err := fetch(ctx, u)
-            if err != nil {
-                return fmt.Errorf("fetch %s: %w", u, err)
-            }
-            results[i] = body
-            return nil
-        })
-    }
-    if err := g.Wait(); err != nil {
-        return nil, err
-    }
-    return results, nil
-}
-```
+Create the group with `g, ctx := errgroup.WithContext(ctx)`, call `g.SetLimit(n)` before launch, return wrapped errors from each `g.Go`, and call `g.Wait()` before reading results. Give workers disjoint result slots rather than appending to a shared slice.
 
 Properties:
 
@@ -114,21 +62,11 @@ Properties:
   // after Wait, errors.Join(errs...)
   ```
 
----
 
 ## Goroutine leaks — `goleak`
 
 ```go
-package store_test
-
-import (
-    "testing"
-    "go.uber.org/goleak"
-)
-
-func TestMain(m *testing.M) {
-    goleak.VerifyTestMain(m)
-}
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 ```
 
 This single line at the top of `*_test.go` runs goleak's check after every test in the package. If a test leaks a goroutine, the run fails — pointing at which goroutine.
@@ -143,7 +81,6 @@ goleak.VerifyTestMain(m,
 )
 ```
 
----
 
 ## Channels — the rules that hold
 
@@ -164,28 +101,7 @@ Direction restricts misuse. A consumer cannot close the producer's channel.
 - **Multiple senders → use a `sync.WaitGroup` + one closer.**
 - **Closing a closed channel panics.** Closing a `nil` channel panics. Sending on a closed channel panics. Receiving from a closed channel returns zero value with `ok = false`.
 
-```go
-// Canonical fan-in: multiple producers, one closer
-func fanIn(ctx context.Context, sources ...<-chan Item) <-chan Item {
-    out := make(chan Item)
-    var wg sync.WaitGroup
-    wg.Add(len(sources))
-    for _, src := range sources {
-        go func() {
-            defer wg.Done()
-            for item := range src {
-                select {
-                case out <- item:
-                case <-ctx.Done():
-                    return
-                }
-            }
-        }()
-    }
-    go func() { wg.Wait(); close(out) }()
-    return out
-}
-```
+For fan-in, call `wg.Add` before starting producers, have each producer `defer wg.Done()`, make blocking receives/sends cancellation-aware, and give one closer ownership of `wg.Wait(); close(out)`.
 
 ### Selecting
 
@@ -221,45 +137,14 @@ default:                    // already signaled, skip
 <-ready
 ```
 
----
 
 ## Locks — the pyramid
 
-```
-Highest level (preferred)
-  channels (message passing — "share memory by communicating")
-  errgroup / wait group
-
-  sync.RWMutex (many readers, occasional writer)
-  sync.Mutex   (mutual exclusion)
-
-  atomic.Int64 / atomic.Pointer  (single-word lock-free)
-
-Lowest level (rare)
-  unsafe.Pointer + barriers  (custom lock-free; needs -race AND review)
-```
+Prefer channels for message ownership and errgroup/WaitGroup for task lifetime. Use `sync.RWMutex` for read-heavy shared state, `sync.Mutex` for mutual exclusion, and typed atomics for single-word state. Custom lock-free code with `unsafe.Pointer` requires race checks and review.
 
 ### `sync.Mutex` — embed, don't expose
 
-```go
-type Cache struct {
-    mu    sync.RWMutex
-    items map[string]Entry
-}
-
-func (c *Cache) Get(key string) (Entry, bool) {
-    c.mu.RLock()
-    defer c.mu.RUnlock()
-    e, ok := c.items[key]
-    return e, ok
-}
-
-func (c *Cache) Set(key string, e Entry) {
-    c.mu.Lock()
-    defer c.mu.Unlock()
-    c.items[key] = e
-}
-```
+Keep both the lock and protected data private. Access a mutex-bearing struct through a pointer; lock only the critical section and defer the matching unlock.
 
 - `sync.Mutex` is **not** copyable. The `copylocks` vet check catches `var c2 = c1` where `c1` has a mutex.
 - Always `defer mu.Unlock()` immediately after `Lock()`. Forgetting is the #1 deadlock cause.
@@ -270,13 +155,7 @@ func (c *Cache) Set(key string, e Entry) {
 Replacement for `sync.Once` for typed lazy init:
 
 ```go
-var loadConfig = sync.OnceValue(func() Config {
-    var cfg Config
-    if err := env.Parse(&cfg); err != nil { panic(err) }
-    return cfg
-})
-
-func handler() { cfg := loadConfig(); ... }
+var loadConfig = sync.OnceValue(func() Config { /* initialize once */ })
 ```
 
 Type-safe, no `sync.Once` + global variable boilerplate.
@@ -293,28 +172,10 @@ n := counter.Load()
 atomic.AddInt64(&counter, 1)  // ← rejected
 ```
 
----
 
 ## Time — inject a clock for testability
 
-```go
-type Clock interface {
-    Now() time.Time
-}
-
-type realClock struct{}
-func (realClock) Now() time.Time { return time.Now() }
-
-type Service struct {
-    clock Clock
-}
-
-// Tests
-import "github.com/benbjohnson/clock"
-fake := clock.NewMock()
-fake.Set(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-svc := &Service{clock: fake}
-```
+Inject `type Clock interface { Now() time.Time }` into services. Production supplies a real clock; tests use `github.com/benbjohnson/clock`, `clock.NewMock()` and `fake.Set(...)`.
 
 **Never call `time.Now()` in domain or service code.** The `time` package becomes a hidden dependency — tests become flaky, retries become time-of-day-dependent, expirations cannot be tested.
 
@@ -323,7 +184,6 @@ svc := &Service{clock: fake}
 - `time.NewTimer` for one-shot delays.
 - `time.After` ONLY in select statements, ONLY in non-hot paths.
 
----
 
 ## Race detector — non-negotiable in CI
 
@@ -337,7 +197,6 @@ go test -race -shuffle=on -count=1 ./...
 
 If a test ONLY fails under `-race`, the bug is real. Don't disable the test; fix the race.
 
----
 
 ## Common antipatterns
 
@@ -351,7 +210,6 @@ If a test ONLY fails under `-race`, the bug is real. Don't disable the test; fix
 | `for { select { ... } }` without `<-ctx.Done()` | Cannot stop | Add ctx case in every long-lived select |
 | `sync.WaitGroup.Add(1)` inside the goroutine | Race: Wait can return before Add | Add **before** `go` |
 
----
 
 ## Sources
 

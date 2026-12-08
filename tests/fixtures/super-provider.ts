@@ -24,11 +24,17 @@ export default function probe(pi: ProbeApi): void {
     const id = ctx.sessionManager.getSessionId();
     const kind = process.env.SUPERKIT_SUPER_PROBE_CONTINUATION;
     let path: string;
-    if (kind === "loop") {
-      const dir = join(ctx.cwd, "doc/super-loop", id);
+    const research = kind === "research" || kind === "research-blocked";
+    if (research) {
+      const dir = join(ctx.cwd, "doc/super-research", id);
       mkdirSync(dir, { recursive: true });
       path = join(dir, "goals.json");
-      writeFileSync(path, JSON.stringify({ status: "active", goals: [{ status: "pending" }] }));
+      const goals = [
+        { id: "collect", status: "blocked", depends_on: [] },
+        { id: "deliver", status: "pending", depends_on: ["collect"] },
+      ];
+      if (kind === "research") goals.push({ id: "independent", status: "pending", depends_on: [] });
+      writeFileSync(path, JSON.stringify({ status: "active", goals }));
     } else if (kind === "run-native") {
       mkdirSync(join(ctx.cwd, "doc"), { recursive: true });
       path = join(ctx.cwd, "doc/boulder.json");
@@ -44,7 +50,7 @@ export default function probe(pi: ProbeApi): void {
           : "## Todos\n- [ ] 1. Local hook probe\n");
       writeFileSync(join(ctx.cwd, "doc/boulder.json"), JSON.stringify({ schema_version: 2, works: { probe: { status: "active", session_ids: ["omp:" + id], active_plan: "doc/plans/probe.md" } } }));
     }
-    if (kind !== "loop") {
+    if (!research) {
       mkdirSync(join(ctx.cwd, "doc/super-run"), { recursive: true });
       const plan = kind === "run-native" ? "local://approved-plan.md" : "doc/plans/probe.md";
       writeFileSync(join(ctx.cwd, "doc/super-run/ledger.jsonl"), JSON.stringify({ session_id: id, plan, event: "open" }) + "\n");

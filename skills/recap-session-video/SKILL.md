@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Recap the session in a video
 
-Use [Recap the current session](../recap-current-session/SKILL.md) for scoped evidence, plain language, and decision items. Set the baseline to the last user message before this request, not before an earlier Ketchup. Replace Ketchup's recap and visuals with one short silent landscape video. Writing and rendering that video in a task-owned location outside the repository is the only exception to the read-only rule. Don't run new product work, record a live screen, or install anything.
+Use [Recap the current session](../recap-current-session/SKILL.md) for evidence, language and decision items. Start at the last user message before the video request. Put the recap in one short silent landscape video, rendered in a task-owned location outside the repository. Use existing captures and work products.
 
 ## Plan the slides
 
@@ -39,6 +39,6 @@ One practical no-install route uses an already available [owned browser tab](../
 
 ## Reply
 
-Open with Ketchup's sentence about what waits on the user. Embed the verified video when the client supports playback; otherwise give a link to the actual playable artifact. Then give at most one line of remaining agent-owned work and the waiting decision items as text. Use the exact option names from the video, without repeating facts it already shows unless they are needed to decide.
+Open with the decision still waiting on the user, or say none is waiting. Embed the verified video when the client supports playback, otherwise link the playable file. Then give at most one line of remaining agent-owned work and the waiting decisions. Use the option names from the video.
 
 When there is no news, don't manufacture a video. If rendering or verification fails, state the specific failure in one line and give just the waiting decisions. Do not claim or link a verified video that doesn't exist.

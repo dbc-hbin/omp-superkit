@@ -3,7 +3,7 @@
 // https://github.com/code-yeongyu/senpi/tree/3db1d1604ef3693240377136d2b3af670b4d53b9
 
 import { buildAsyncRules, buildPendingResults, EXECUTION_ORDER, SHELL_STATE } from "./execution-tooling.js";
-import { APP_UNRUN_CHECK_RULE, SPECIALIST_REPLY, UNRUN_CHECK_RULE, buildTestDisciplineSection, categorizeTools, getToolsPromptDisplay } from "./shared-prompt.js";
+import { APP_UNRUN_CHECK_RULE, SPECIALIST_REPLY, UNRUN_CHECK_RULE, buildTestDisciplineSection, getToolsPromptDisplay } from "./shared-prompt.js";
 
 function buildIntentSection({ surface, subagent, hasAsk, compact }) {
   const stop = compact
@@ -87,7 +87,7 @@ function buildClaudeSystemPrompt(options) {
     briefUpdatesBetweenHandoffs = false, work, style, tuningSection, compact = false,
   } = options;
   const hasTool = name => selectedTools.includes(name);
-  const search = getToolsPromptDisplay(categorizeTools(selectedTools));
+  const search = getToolsPromptDisplay(selectedTools);
   const delegates = !subagent && hasTool("task");
   const todo = !subagent && hasTool("todo");
   const hasWait = hasTool("wait");

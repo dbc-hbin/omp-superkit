@@ -15,10 +15,10 @@ SUPER Research is authored for OMP. The projects below inspired research/report 
 
 ## insane-research (fivetaku)
 
-The claim-graph data-flow lock is inspired by **insane-research**: high-risk non-code assertions enter synthesis only after independent sources, counter-search and primary backing, otherwise remaining unresolved/refuted.
+The claim-graph data-flow lock and displayed-source-ID resolution are inspired by **insane-research**: high-risk non-code assertions require independent sources, counter-search and primary backing; every displayed source ID must resolve in the existing ledger.
 
-- Source: https://github.com/fivetaku/insane-research
-- License: MIT (declared in its README); copyright (c) 2026 renocrypt.
+- Source: [insane-research v2.14.0, `eba50fc`](https://github.com/fivetaku/insane-research/tree/eba50fc2cb17b453b56859723622c1bc60d23cf6), including [`eval_report.py`](https://github.com/fivetaku/insane-research/blob/eba50fc2cb17b453b56859723622c1bc60d23cf6/skills/insane-research-main/scripts/eval_report.py).
+- License: [MIT](https://github.com/fivetaku/insane-research/blob/eba50fc2cb17b453b56859723622c1bc60d23cf6/LICENSE); copyright (c) 2026 fivetaku.
 - Adaptation: idea only, no code copied.
 
 ## latex-paper-skills (yunshenwuchuxun)

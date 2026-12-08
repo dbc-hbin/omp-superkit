@@ -41,7 +41,8 @@ export interface SuperContext {
   };
   sessionModes?: {
     getState(): NativeModes;
-    set(request: { readonly mode: "goal"; readonly action: "pause" | "resume" }): Promise<
+    set(request: { readonly mode: "goal"; readonly action: "pause" | "resume" } |
+      { readonly mode: "plan"; readonly action: "enter" }): Promise<
       { readonly ok: true; readonly changed: boolean; readonly state: NativeModes } |
       { readonly ok: false; readonly code: string; readonly message: string }
     >;
@@ -132,7 +133,6 @@ const workflows: readonly Workflow[] = [
   ...([
     ["super-graph", "workflowz"],
     ["super-plan", "ultrathink"],
-    ["super-loop", "orchestrate"],
     ["super-run", "orchestrate"],
     ["super-research", "workflowz"],
   ] as const).map(([name, nativeKeyword]) => ({
@@ -223,10 +223,12 @@ export function registerSuper(pi: SuperApi, {
 } = {}): void {
   pi.registerFlag("super-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
   pi.registerFlag("super-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
+  const admitted = (ctx: SuperContext, name: string) => admittedShippedSkill(pi, ctx, name);
   const stack = createSuperstack(pi, {
     path: join(skillRoot, "superstack", "SKILL.md"),
     body: () => shippedSkillBody("superstack"),
     visible: visibleSuperText,
+    admitted: ctx => admitted(ctx, "superstack"),
   }, stackOptions);
   let armed = false;
   let rearmed = false;
@@ -256,7 +258,7 @@ export function registerSuper(pi: SuperApi, {
   };
   registerPositionalChillax(pi, withoutChillax);
 
-  const withNativeKeyword = (text: string, ctx: SuperContext): InputEventResult | undefined => {
+  const routeWorkflowInput = (text: string, ctx: SuperContext, source?: InputEvent["source"]): InputEventResult | undefined => {
     if (ctx.agent.kind !== "main" || pi.getFlag("super-workflows-disabled")) return;
     const visible = visibleSuperText(text);
     for (const workflow of workflows) {
@@ -264,11 +266,15 @@ export function registerSuper(pi: SuperApi, {
       const match = workflow.pattern.exec(visible);
       if (!match) continue;
       const end = match[0].length;
-      if (!/^(?:\s|$)/.test(visible.slice(end))) return;
-      // A user-supplied native word, even quoted or negated, owns selection.
-      if (nativeKeyword.test(text.slice(end))) return { text };
-      // Put the trigger before arguments so an unclosed fence cannot hide it.
-      return { text: `${text.slice(0, end)} ${workflow.nativeKeyword}${text.slice(end)}` };
+      const args = text.slice(end);
+      // The TUI dispatches the exact slash command before the plan guard can enter native mode.
+      const dispatchPlan = source === "interactive" && workflow.name === "super-plan";
+      if (!dispatchPlan && !/^(?:\s|$)/.test(visible.slice(end))) return;
+      const command = dispatchPlan ? "/super-plan" : text.slice(0, end);
+      // An explicit native word owns selection. Otherwise put the trigger before any fenced arguments.
+      const trigger = nativeKeyword.test(args) ? "" : " " + workflow.nativeKeyword;
+      const separator = dispatchPlan && args && !args.startsWith(" ") ? " " : "";
+      return { text: command + trigger + separator + args };
     }
   };
 
@@ -299,7 +305,7 @@ export function registerSuper(pi: SuperApi, {
       resetProgress();
       continuation.expectGoal(ctx, undefined);
     }
-    const connected = event.source === "extension" ? undefined : withNativeKeyword(event.text, ctx);
+    const connected = event.source === "extension" ? undefined : routeWorkflowInput(event.text, ctx, event.source);
     if (connected) return connected;
     // Native /goal is a TUI command; RPC text would only persist a fake command.
     if (ctx.agent.kind !== "main" || event.source !== "interactive" || pi.getFlag("super-disabled") ||
@@ -329,6 +335,18 @@ export function registerSuper(pi: SuperApi, {
           ctx.ui.notify(`The native ${name} skill from Superkit is unavailable in this session.`, "info");
           return;
         }
+        if (name === "super-plan" && !pi.getFlag("super-workflows-disabled")) {
+          if (ctx.agent.kind !== "main") return;
+          if (ctx.mode === "tui" && ctx.sessionModes) {
+            const sessionId = ctx.sessionManager.getSessionId();
+            const result = await ctx.sessionModes.set({ mode: "plan", action: "enter" });
+            if (sessionId !== ctx.sessionManager.getSessionId()) return;
+            if (!result.ok || result.state.plan?.status !== "active") {
+              ctx.ui.notify(`SUPER Plan: ${result.ok ? "OMP did not enter plan mode." : result.message}`, "warning");
+              return;
+            }
+          }
+        }
         commandPending = true;
         resetProgress();
         // Slash expansion is disabled by sendUserMessage(); the input hook
@@ -344,7 +362,7 @@ export function registerSuper(pi: SuperApi, {
         const text = name === superCommand ? `${name}${task ? ` ${task}` : ""}` : `${name}\n\n${task}`;
         const quoted = withoutChillax(text, ctx);
         const input = quoted ? await quoted : text;
-        pi.sendUserMessage(withNativeKeyword(input, ctx)?.text ?? input);
+        pi.sendUserMessage(routeWorkflowInput(input, ctx)?.text ?? input);
       },
     });
   }
@@ -353,7 +371,7 @@ export function registerSuper(pi: SuperApi, {
     const messages = stack.project(event.messages, ctx);
     return messages ? { messages } : undefined;
   });
-  registerDecisionSkills(pi, skillRoot, shippedSkillBody, stack.skills.locked);
+  registerDecisionSkills(pi, skillRoot, stack.active, admitted);
 
   pi.on("before_agent_start", (event, ctx) => {
     continuation.expectGoal(ctx, undefined);
@@ -385,9 +403,10 @@ export function registerSuper(pi: SuperApi, {
         (inputSource === undefined && process.argv.slice(2).some(arg => arg.trim() === event.prompt.trim()));
       if (invoked && !pi.getFlag("super-workflows-disabled")) {
         const name = request.workflow;
-        if (name === "super-run" || name === "super-loop" || name === "super-research") {
+        if (name === "super-plan" || name === "super-run" || name === "super-research") {
           if (!native || sameSkillPath(join(native.directory, "SKILL.md"), join(skillRoot, name, "SKILL.md"))) {
-            continuation.authorizeDisk(ctx, name === "super-run" ? "run" : "loop");
+            if (name === "super-research") continuation.authorizeDisk(ctx);
+            else continuation.clearDisk(ctx);
           }
         }
       }

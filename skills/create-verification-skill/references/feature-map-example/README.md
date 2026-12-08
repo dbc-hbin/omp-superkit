@@ -10,5 +10,5 @@ This is an illustrative map for a fictional app, not a bundled harness or eviden
 
 ## Features
 
-- [Create a note](create-note.md): save, cancellation, and persistence.
+- [Create a note](create-note.md): toolbar and shortcut entry, CLI creation, cancellation, and persistence.
 - [Search notes](search.md): title/body matching, empty and cleared controls, and CLI parity.

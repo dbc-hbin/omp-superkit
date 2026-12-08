@@ -18,7 +18,7 @@ export const REFLOW_VIEWPORTS: readonly Viewport[] = [320, 375, 768, 1024, 1440]
 
 export type DetectPageOptions = LintOptions & {
 	readonly viewports?: readonly Viewport[]
-	/** Bring your own renderer (Playwright, omowright); defaults to a Bun.WebView renderer created and closed here. */
+	/** Supply a Renderer to use an existing browser; otherwise Bun.WebView is created and closed here. */
 	readonly renderer?: Renderer
 	/** Also render at REFLOW_VIEWPORTS with content stress at 320 px, feeding the viewport-reflow rule. */
 	readonly reflow?: boolean

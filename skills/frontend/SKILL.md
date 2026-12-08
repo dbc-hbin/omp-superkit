@@ -16,7 +16,7 @@ This file is a router, not a rulebook. The rules live in four rulesets under `re
 through `skill://visualize` follows that skill's actual browser/file contract. This route
 is exempt from creating `DESIGN.md`, Lighthouse and design research lanes unless the user
 explicitly requests them or the project requires them. It still follows applicable build
-rules, the draft guard, draft and rendered-page lint, accessibility and behavior checks,
+rules, rendered-page quality lint, accessibility and behavior checks,
 and actual visual QA. This exception scopes the design-system workflow and routing below;
 it does not exempt product UI or weaken an explicit reference or project audit gate.
 
@@ -41,15 +41,14 @@ Read `references/runtime.md` before setting up or delegating browser work, image
 | An explicit performance/audit request, OR writing code where the project already has an audit gate | ALSO `references/perfection/README.md`. Lighthouse guidance is conditional on that audit scope and uses real Playwright Chromium (never the `lighthouse` CLI); ordinary implementation still retains accessibility and behavior checks. |
 | Writing or modifying web frontend code (HTML/CSS/JSX/Vue/Svelte/Astro) | ALSO `references/perfection/craft-floor.md` (computed-value floors for browser surfaces, type and spacing) and `references/perfection/detect.md` (the rendered-page lint run before `/visual-qa`). Native surfaces skip both. |
 | A new screen or flow, a redesign ("this looks bad", "make it better"), or design-system creation or rework | ALSO `references/design/grounding.md` FIRST: guideline source read in full, ideal state, gap ledger (see "Ground, build floors, detect and WCAG" below). |
+| New visual direction, redesign, or "remove AI slop" / "make this less generic" | ALSO [product-grounded anti-slop review](references/design/anti-slop.md): choose the surface's purpose, inspect evidence, preserve product identity and content, then make scoped corrections. Existing-UI polish applies only relevant checks; behavior-only edits do not trigger a redesign. |
 | A change to a user-visible read, write, precondition, saved or restored state, or multi-step flow | ALSO `references/perfection/state-and-flow.md` before implementing the changed path. Write the scoped state table below. Copy, color or spacing alone still needs rendered QA, not a state table. |
 | Looking up a concrete style, palette, font pairing, chart type, landing structure, or UX guideline — or generating a design system from keywords | `references/ui-ux-db/README.md`. A searchable CSV database with a CLI: a lookup tool, not a posture. `design` stays the source of truth for taste and the `DESIGN.md` contract. |
 | ANY implementation or redesign that creates or updates `DESIGN.md` — plus explicit operating-layer asks (personas, critique, debt, handoff, synthetic user testing) | `references/designpowers/README.md` + `references/designpowers/lane-c-review.md`. lane-c is the Phase Final flatness/critique reviewer and fills the accessibility-constraint and accepted-debt sections `DESIGN.md` requires. Load other lanes only when their phase applies. |
 
 **For explicit high-craft implementation or audit work, design + perfection load together.** Ordinary UI work follows the existing project's tools and visual language without inventing an audit or research program.
 
-**Draft guard:** before adding a decorative or state accent stripe to a rounded surface, prefer a tonal surface, accent-ink heading/eyebrow, glyph, or spacing; selection can use ink-alpha washes. This includes one-sided borders, pseudo-element bars, inset-shadow stripes, gradient `border-image`, and thin hard-stop gradient bands. Explicit user references and established project design language take precedence; do not sweep out existing styling merely for this preference. Preserve keyboard `focus-visible` indicators, validation cues, neutral hairlines, and table rules; a card nested inside a table is not itself a table rule.
-
-Before adding decorative badges, stat tiles that do not help a decision, or subtitles that repeat a heading, check whether they serve the user's task; omit unnecessary additions rather than filling space. Never invent testimonials or customer counts. Subtraction must preserve required inputs, data, and copy. This is a guard on the draft, not permission to remove existing content or override an explicit reference or established design language.
+Apply the [anti-slop procedure](references/design/anti-slop.md) when routed. Structural decoration must carry information, and product claims need evidence. Preserve required inputs, data, copy and the explicit reference or established design language; a common font, palette or component is not inherently a defect.
 
 ## State-and-flow brief
 
@@ -66,9 +65,8 @@ Set `FRONTEND_DIR` to the observed absolute directory containing this `SKILL.md`
 **Build floors (web code).** Apply `references/perfection/craft-floor.md` on the render, not the source. Its floors hold; explicit references, the brief's chosen style route, or established project design language can set overridable defaults.
 - *State-stable controls.* A control keeps one box in every state: label, icon and spinner swap inside slots that exist in all states (a min-width sized to the longest label, a spinner overlaying the hidden label), so width, height and padding never change when the state does.
 - *Pointer targets.* At least 24x24 CSS px for pointer-only layouts (WCAG 2.5.8) in addition to the touch rule.
-- *Other first-draft patterns kept out* unless the brief or route asks: invented proof (testimonials, logos, ratings, user counts, prices the project does not supply; leave a labelled empty slot instead), prop decoration (tilted devices, floating reassurance cards, sparkles), one heading treatment or image repeated across every section, and dated or borrowed surfaces (glass/blur panels, neumorphism, mesh-gradient heroes, heavy drop shadows).
 
-**Lint before visual QA.** On every stylesheet, component and HTML file written, run `bun "$FRONTEND_DIR/scripts/perfection/check-draft-guard.ts" <changed files or dirs>` (needs only Bun; checks accent stripes, promotional filler copy, emoji icons, hype badges and hard-coded vanity stats; exit 1 means a tell is in the draft). Once the page renders, run the [default web scan](references/perfection/detect.md#default-web-scan) and apply its finding rules before `/visual-qa`.
+**Lint before visual QA.** Once the page renders, run the [default web scan](references/perfection/detect.md#default-web-scan) for contrast, legibility, images, runtime errors, clipping, overlap, reflow and declared design tokens, then perform `/visual-qa`. Choose fonts, palettes, decoration and copy from the brief and existing design language; their popularity or style alone is not a lint failure.
 
 **WCAG 2.2 AA result.** Every web UI or design-system deliverable states it as a table (PR body, change description, or reply), one row per item, PASS / FAIL / N/A with evidence from the real browser: contrast (1.4.3, 1.4.11: text 4.5:1, large 3:1, icons and control edges 3:1, both themes, placeholders included); focus (2.4.7, 2.4.11: every ring visible, none entirely hidden by a sticky bar or overlay); target size (2.5.8); keyboard (2.1.1, 2.1.2: every action reachable, no trap); reflow and text spacing (1.4.10, 1.4.12: no sideways scroll at 320 CSS px except two-dimensional content; nothing clips with WCAG text-spacing overrides); dragging, authentication, help and redundant entry (2.5.7, 3.3.8, 3.2.6, 3.3.7, N/A when absent); state-stable controls (`getBoundingClientRect()` equal across states). A FAIL is fixed, or recorded as accepted debt in `DESIGN.md` section 8 with the user's sign-off. On the grounded path, close the gap ledger row by row, each with its before/after pair and proving check.
 
@@ -175,7 +173,8 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 | "Aside-style AI browser / browser agent page" | `design/README.md` + `design/aside.md` + `design/taste-skill.md` + `perfection/README.md` |
 | "Linear-style landing page" | `design/README.md` + `design/linear.app.md` + `design/taste-skill.md` + `perfection/README.md` |
 | "Premium SaaS hero like Stripe" | `design/README.md` + `design/stripe.md` + `design/soft-skill.md` + `perfection/README.md` |
-| "Improve this existing dashboard" | `design/README.md` + `design/redesign-skill.md` + `perfection/README.md` |
+| "Improve this existing dashboard" | `design/README.md` + [anti-slop review](references/design/anti-slop.md); preserve its current identity for polish, add `design/redesign-skill.md` for a requested redesign, and scope audit guidance as above |
+| "Remove AI slop" / "make this less generic" | [anti-slop review](references/design/anti-slop.md) + `design/README.md`; choose correction scope from observed issues, not a blanket style ban |
 | "Add micro-interactions" / "animate this" / "make it feel alive" / "polish the interactions" | `design/README.md` + `design/interaction-skill.md` on top of the current style skill + `perfection/README.md` |
 | "Make the hero stunning" / "add an animated background" / "animate the headline" / "count-up / typewriter / marquee" / "spotlight or tilt cards" | `design/README.md` + `design/ambience-skill.md` on top of the current style skill + `perfection/README.md` |
 | "Build this screenshot / Imagen mock / Stitch output exactly" | `design/README.md` + `design/image-to-code-skill.md` + `perfection/README.md` + `/visual-qa` reference-fidelity mode |
@@ -194,7 +193,7 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 - **Never weaken UX OR flatten the surface to buy points.** No dropping animations, hiding content, simplifying interactions, or replacing rendered/lit material with flat fills and flat geometric primitives for an explicitly requested Lighthouse audit or a deadline.
 - **No emojis as icons.** SVG icon sets only (Lucide, Heroicons, Radix, Phosphor).
 - **GPU-composited animation only** — `transform`, `opacity`, `filter`; never animate layout properties.
-- **Slop animation is forbidden — motion serves meaning.** Every animation or hover must map to a real interaction, state change, or affordance. A hover that changes nothing, motion on a non-interactive element, or a decorative micro-animation with no informational purpose is slop — do not add it.
+- **Motion follows the surface's purpose.** Task UI favors interaction and state feedback. A requested expressive experience may use an intentional ambient or reveal treatment under the ambience route's reduced-motion and runtime checks; avoid unrelated motion competing with the content.
 - **Done is the `visual-qa` gate, not your own glance.** The verifier owns its HIG-based checklist, the applicable capture matrix across all affected surfaces, and the dual-oracle completion gate on fresh evidence. The state table supplies expected behavior, not a second checklist or a larger visual matrix.
 
 ## When to load something else instead

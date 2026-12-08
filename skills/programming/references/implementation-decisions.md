@@ -10,7 +10,7 @@ State the existing contracts and the decision that would move. Compare keeping a
 
 Parse and normalize untrusted input at the adapter into a typed value with named invariants. Reject invalid or incompatible input there, preserving valid input and error behavior; do not trust a cast or duplicate validation downstream. Pass effectful dependencies such as time and I/O from the edge. At a public or persisted boundary, use the [change-risk review](../../review-work/references/change-risk.md) as well.
 
-Give distinct concepts distinct types. Use constructors when their checked result removes impossible states, and tagged cases when legal variant data or transitions differ. Do not replace a clear local branch with a new domain model unless more than one part of the code needs to share that invariant. Keep legal empty collections or other supported states legal. Use the language reference for implementation details.
+Give distinct concepts distinct types. Use constructors when their checked result removes impossible states, and tagged cases when legal variant data or transitions differ. A model can earn its place in one stateful owner when it removes repeated branches or impossible states; leave clear local logic alone. Keep legal empty collections or other supported states legal. Use the language reference for implementation details.
 
 ## Prevent a recurring mistake
 
@@ -18,10 +18,10 @@ Use this only on explicit prevention intent or distinct observed incidents shari
 
 ## Retry, replay, or resume a write
 
-Name the operation and retry identity separately from its attempts. Trace where the effect becomes durable, where its receipt is written, and what happens if a crash, lost response, or racing attempt occurs between them. Reuse atomic ownership or a supported upstream idempotency key rather than guessing based on an error or a local check-then-write. Define what duplicate and conflicting requests return; make an unknown outcome observable when the effect cannot safely be repeated. Prove the normal case and the relevant replay or interruption at the consumer.
+Name the operation and retry identity separately from its attempts. Trace each distinct durable-effect and acknowledgment boundary and what happens after an interruption or racing attempt there. Reuse atomic ownership or a supported upstream idempotency key rather than guessing based on an error or a local check-then-write. Define what duplicate and conflicting requests return; make an unknown outcome observable when the effect cannot safely be repeated. Check the normal case and each distinct replay gap at the consumer, including a committed effect with a lost acknowledgment. Verify that independent requests with equal payloads still have independent effects.
 
 ## Concurrent writers
 
 Identify the shared target, writers, and invariant. First separate independent outputs or give the common decision one owner. If multiple writers truly must serialize, use the narrowest mechanism that covers all of them and protects the whole read/modify/write contract, including failure and cancellation. Do not lock unrelated work. Prove a conflicting interleaving is safe and independent work still runs without that coordination.
 
-Report the section used, the concrete choice, and evidence or the missing check. See [source attribution](../../superstack/ATTRIBUTION.md).
+Report the concrete choice and its evidence or missing check in the existing result format. See [source attribution](../../superstack/ATTRIBUTION.md).

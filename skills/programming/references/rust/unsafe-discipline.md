@@ -1,6 +1,6 @@
 # Unsafe Discipline
 
-The reason Chris Allen's "implementing a persistent memory arena in Rust was not hard" works: the unsafe surface area is microscopic, it lives behind one newtype with one constructor, and every block has a SAFETY comment that names a specific invariant. Coding agents follow the pattern mechanically once the shape is established.
+Keep unsafe operations behind a small wrapper and justify each operation with its specific invariant.
 
 ## The Three Required Components
 
@@ -12,80 +12,9 @@ Every `unsafe` block needs all three. No exceptions.
 
 ## The Wrapper Pattern (`NonNull<T>` style)
 
-Reference the screenshot Chris Allen quoted - `std::ptr::NonNull<T>`. Mirror this shape for every raw pointer, raw slice, raw transmute, or uninit memory operation in your own code.
+Keep the raw pointer private in a small wrapper built around `NonNull<T>` and appropriate lifetime/ownership markers. Construction must establish non-nullness, alignment, initialization, validity for the required lifetime and the aliasing rules. Checks for null/alignment alone cannot establish the other obligations; a constructor delegating them to the caller is unsafe and documents them in `# Safety`. Safe accessors return references tied to the wrapper borrow. Decide Send/Sync separately from pointer representation and justify each unsafe impl with the actual ownership/threading contract.
 
-```rust
-use core::marker::PhantomData;
-use core::ptr::NonNull;
-
-/// A non-null, properly aligned, initialized pointer that does not alias.
-///
-/// All invariants are upheld by [`Self::new`] (checked) or [`Self::new_unchecked`]
-/// (delegated to the caller's contract). Once you hold an `InitPtr<T>`, every
-/// public method on it is safe to call.
-#[derive(Debug)]
-#[repr(transparent)]
-pub struct InitPtr<T> {
-    inner: NonNull<T>,
-    _marker: PhantomData<T>,
-}
-
-// Send/Sync are NOT automatic for raw-pointer-bearing types. Decide deliberately.
-// SAFETY: `InitPtr<T>` owns no concurrency state of its own; whether it is
-// Send/Sync depends on `T`. The bounds below mirror `Box<T>`.
-unsafe impl<T: Send> Send for InitPtr<T> {}
-unsafe impl<T: Sync> Sync for InitPtr<T> {}
-
-impl<T> InitPtr<T> {
-    /// Wrap a raw pointer after checking alignment and non-null. The
-    /// initialization invariant is not statically checkable here; callers must
-    /// only feed pointers to memory that was written before this call.
-    pub fn new(ptr: *mut T) -> Option<Self> {
-        if !ptr.is_aligned() {
-            return None;
-        }
-        // SAFETY: alignment checked above; `NonNull::new` filters null. The
-        // caller is documented to provide an initialized location.
-        NonNull::new(ptr).map(|inner| Self { inner, _marker: PhantomData })
-    }
-
-    /// Wrap a raw pointer the caller asserts is valid.
-    ///
-    /// # Safety
-    ///
-    /// - `ptr` is non-null.
-    /// - `ptr` is aligned to `align_of::<T>()`.
-    /// - `*ptr` is initialized at the time of this call.
-    /// - For the lifetime of the returned value, no other `&T` or `&mut T`
-    ///   aliases `*ptr`.
-    pub unsafe fn new_unchecked(ptr: *mut T) -> Self {
-        // SAFETY: caller upholds non-null per the function contract.
-        Self { inner: unsafe { NonNull::new_unchecked(ptr) }, _marker: PhantomData }
-    }
-
-    pub fn as_ref(&self) -> &T {
-        // SAFETY: the constructor's invariants guarantee `inner` points at an
-        // initialized, aligned, non-aliased `T`. Reborrowing through `&self`
-        // ties the resulting lifetime to `self`, enforcing the rest via
-        // standard borrow rules.
-        unsafe { self.inner.as_ref() }
-    }
-
-    pub fn as_mut(&mut self) -> &mut T {
-        // SAFETY: `&mut self` proves no other reference can alias `inner` for
-        // the lifetime of the returned `&mut T`; remaining invariants come
-        // from construction.
-        unsafe { self.inner.as_mut() }
-    }
-}
-```
-
-The list of features this single shape gives you:
-
-- The agent cannot construct `InitPtr<T>` without going through a checked path or accepting the `unsafe` obligation explicitly.
-- The agent cannot leak the raw pointer; `as_ref` / `as_mut` return safe references with proper lifetimes.
-- The agent cannot accidentally Send/Sync where it shouldn't - the `unsafe impl` is explicit per-bound.
-- `#[repr(transparent)]` means the type is layout-compatible with `*mut T` for FFI, without exposing the raw pointer.
+Use `#[repr(transparent)]` when FFI requires the wrapper's underlying pointer layout; keep the raw pointer private.
 
 ## SAFETY Comment Grammar
 
@@ -124,46 +53,9 @@ A persistent memory arena (PMA) is an `mmap`-backed bump allocator that survives
 
 Shape:
 
-```rust
-pub struct Arena {
-    map: Mmap,          // wraps `mmap(2)` - safe wrapper from `memmap2` crate
-    head: AtomicUsize,  // current bump offset, atomic for multi-writer if needed
-}
+An mmap-backed arena owns the mapping and bump offset. Allocation computes Layout, aligns the offset, uses checked addition, verifies mapping bounds and claims a disjoint region (CAS/retry for concurrent writers) before pointer arithmetic or initialization. Each unsafe operation has its own SAFETY explanation. Return a private-pointer handle whose lifetime is tied to the arena, so the mapping outlives all accesses.
 
-impl Arena {
-    pub fn open(path: &Path, capacity: usize) -> std::io::Result<Self> { /* mmap, init header */ }
-
-    pub fn alloc<T>(&self, value: T) -> Result<Handle<T>, ArenaFull> {
-        let layout = Layout::new::<T>();
-        let aligned = align_up(self.head.load(Acquire), layout.align());
-        let next = aligned.checked_add(layout.size()).ok_or(ArenaFull)?;
-        if next > self.map.len() { return Err(ArenaFull); }
-        // CAS the head forward; retry on contention.
-        // ... omitted for brevity ...
-
-        // SAFETY: `aligned + layout.size() <= self.map.len()` was just proven.
-        // The mmap region is exclusively owned by this arena while we hold the
-        // bump. `aligned` is aligned to `layout.align()` by `align_up`. No
-        // other writer can have observed this offset because the CAS above
-        // returned `Ok`.
-        let ptr = unsafe { self.map.as_mut_ptr().add(aligned) }.cast::<T>();
-        // SAFETY: `ptr` is non-null (mmap base + offset), aligned (above),
-        // exclusively owned (CAS), and we are about to initialize it.
-        unsafe { ptr::write(ptr, value) };
-
-        // SAFETY: same invariants; we wrap the now-initialized pointer in the
-        // safe handle which encapsulates further accesses.
-        Ok(unsafe { Handle::new_unchecked(ptr, self) })
-    }
-}
-
-pub struct Handle<'a, T> {
-    inner: InitPtr<T>,
-    _arena: PhantomData<&'a Arena>,
-}
-```
-
-Three `unsafe` blocks, three SAFETY comments, one safe handle type emerging on the other side. The agent now uses `Handle<T>` everywhere - never `*mut T`.
+Callers use the safe handle, never the raw pointer. Keep one justified unsafe operation per block.
 
 ## Miri Invocation
 
@@ -231,31 +123,7 @@ Certain paths are off-limits for miri: most syscalls beyond a curated allowlist,
 
 When `unsafe` participates in a concurrent algorithm (lock-free queue, hazard pointers, custom Arc), miri's single-thread model is insufficient. Use `loom`:
 
-```rust
-#[cfg(loom)]
-use loom::sync::atomic::{AtomicUsize, Ordering};
-#[cfg(not(loom))]
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[cfg(loom)]
-    fn concurrent_push_pop() {
-        loom::model(|| {
-            let queue = std::sync::Arc::new(MyQueue::new());
-            let q1 = std::sync::Arc::clone(&queue);
-            let q2 = std::sync::Arc::clone(&queue);
-            let h1 = loom::thread::spawn(move || q1.push(1));
-            let h2 = loom::thread::spawn(move || q2.pop());
-            h1.join().unwrap();
-            h2.join().unwrap();
-        });
-    }
-}
-```
+Use loom imports under `#[cfg(loom)]` for atomics, Arc and threads, with std equivalents otherwise. Put a small invariant check inside `loom::model`, spawn a bounded number of operations, and join them. See [concurrency.md](concurrency.md#loom--model-checking-lock-free-code) for the configuration.
 
 Run: `RUSTFLAGS="--cfg loom" cargo test --release`. Loom systematically explores the interleavings its bounded model allows for the test scope; combined with miri on the single-thread paths, that is strong machine-checked evidence, not a proof over every execution.
 

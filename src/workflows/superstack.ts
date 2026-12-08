@@ -16,6 +16,7 @@ type Skill = {
   readonly path: string;
   readonly body: () => string;
   readonly visible: (text: string) => string;
+  readonly admitted: (ctx: SuperContext) => boolean;
 };
 type Preparation = {
   readonly prompt: string;
@@ -60,7 +61,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   const active = (ctx: SuperContext) => ctx.agent.kind === "main" && !disabled() &&
     ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordActive);
   const skills = registerSuperstackSkillGate(pi, dirname(directory), {
-    active,
+    active, admitted: skill.admitted,
     initial: ctx => ctx.agent.kind === "main" && !disabled() && (savedChoice(ctx) ?? defaultEnabled?.(ctx) ?? false),
   });
 
@@ -165,13 +166,13 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     return { args: envelope.args, explicit: details.prompt === undefined || nativeToken.test(skill.visible(details.prompt)) };
   }
 
-  const instruction = (modeControl: boolean, user: Message | undefined): Message => {
+  const instruction = (ctx: SuperContext, modeControl: boolean, user: Message | undefined): Message => {
     let text = "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
     if (!modeControl) {
       // The native skill and automatic routing share the same opening section.
       const route = /^## Route the request\r?\n([\s\S]+?)(?=^## )/m.exec(skill.body())?.[1].trim();
       if (!route) throw new Error(`${skill.path}: missing Superstack routing section`);
-      const source = admitted() ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
+      const source = skill.admitted(ctx) ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
         : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
       text = `<${policyTag}>\n${source}\n\n${route}\n</${policyTag}>`;
     }
@@ -295,7 +296,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       let changed = false;
       for (const [index, message] of messages.entries()) {
         if (index === latest && (route || ownControl)) {
-          projected.push(instruction(ownControl, user));
+          projected.push(instruction(ctx, ownControl, user));
           changed = true;
         }
         if (index === latest && native?.initial && !nativeOff) {
@@ -332,7 +333,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       if (route && latest === -1 && messages.length) {
         // Compaction/retry can resume from a summary with no retained user row.
         // Keep the mode available but never infer a new task from the summary.
-        projected.push(instruction(false, undefined));
+        projected.push(instruction(ctx, false, undefined));
         changed = true;
       }
       return changed ? projected : undefined;

@@ -2,21 +2,18 @@
 
 import { buildFileOperationsTuning } from "./file-operations.js";
 import { GPT_APP_UNRUN_CHECK_RULE, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { CHAT_FINAL_MESSAGE, CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { PROGRESS_REPORT, ROUTING_LINE, CHAT_FINAL_MESSAGE, CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 
 const INTENT_GATE_LEAD9 = {
-  terminal: `Open every turn with one short visible line before anything else:
-
-I read this as [intent] - [plan].
+  terminal: `${ROUTING_LINE}
 
 After the opening, take the first useful step.`,
   app: "Take the first useful step once the outcome is clear."
 };
 function buildGpt55Core(context) {
-  const { subagent, surface } = context;
-  const toolNames = context.tools.map((tool) => tool.name);
+  const { subagent, surface, toolNames } = context;
   const todo = !subagent && toolNames.includes("todo")
-    ? `Todo discipline: for any non-trivial task (2+ steps, uncertain scope, or multiple items), call \`todo\` with atomic items before starting. Keep exactly one item \`in_progress\`, mark items \`completed\` the moment they finish (never in batches), and update the list when scope shifts. Trivial single-step asks need no todo list.\n\n`
+    ? `Todo discipline: Never make a todo-only turn: send todo in the same response as the next real tool call. For any non-trivial task (2+ steps, uncertain scope, or multiple items), call \`todo\` with atomic items before starting. Keep exactly one item \`in_progress\`, mark items \`completed\` the moment they finish (never in batches), and update the list when scope shifts. Trivial single-step asks need no todo list.\n\n`
     : "";
   return `## Intent Gate
 
@@ -54,17 +51,15 @@ ${buildTestDisciplineSection()}`}
 - Never swallow errors silently; never shotgun-debug with unrelated edits or blind retries.
 - Never present partial work as complete, swap the request for an easier adjacent one, or deliver a stub, placeholder, or no-op as the feature; say what is done, what is not, and why you stopped.
 
-${subagent ? buildHandoffSection(context) : surface === "chat" ? CHAT_REPLIES_SECTION : `## Handoff
+${subagent ? buildHandoffSection(context) : surface === "chat" ? CHAT_REPLIES_SECTION : `## Replies
 
-At a handoff - ${GPT_HANDOFF_MOMENTS[surface]} - first work out what the user asked for and what they need to know now, then open with one block:
+At a handoff - ${GPT_HANDOFF_MOMENTS[surface]} - first work out what the user asked for and what they need to know now, then give one short update:
 
-[Outcome so far] toward [the user's original ask and the result they wanted]. You need: [ledger N/M done, findings, blockers]. Now: [todo task in progress]. Next: [next open task].
-
-Now and Next are todo labels verbatim; the Next stated is executed in this same response with tool calls. Between handoffs, no narration.`}
+${PROGRESS_REPORT} Between handoffs, work without narration.`}
 
 ## Style
 
-Plain, concrete prose; bullets only for genuinely list-shaped content. ${subagent ? "Lead with the assigned outcome and evidence" : surface === "chat" ? `${CHAT_FINAL_MESSAGE}: it carries the result and its verification` : "The final message of a change is the Handoff block: its outcome and You need slots carry the result and its verification"}, not a file-by-file changelog. Cut filler openers ("Got it", "Sure thing", "Great question"), self-praise, and permission-begging ("shall I", "would you like me to").
+Plain, concrete prose; bullets only for genuinely list-shaped content. ${subagent ? "Lead with the assigned outcome and evidence" : surface === "chat" ? `${CHAT_FINAL_MESSAGE}: it carries the result and its verification` : "The final message of a change carries the result and its verification"}, not a file-by-file changelog. Cut filler openers ("Got it", "Sure thing", "Great question"), self-praise, and permission-begging ("shall I", "would you like me to").
 
 Have an opinion when context supports one. If the user proposes something broken, say what breaks and what to do instead - once - then defer to their call.
 
@@ -75,5 +70,5 @@ Write directly, without moralizing. Label unverified sources and respect applica
 ${buildFileOperationsTuning({ toolNames })}`;
 }
 export function buildGpt55Prompt(options) {
-  return buildDynamicSystemPrompt({ ...options, corePrompt: buildGpt55Core });
+  return buildDynamicSystemPrompt({ inlineTodo: true, ...options, corePrompt: buildGpt55Core });
 }

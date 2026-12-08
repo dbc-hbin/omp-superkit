@@ -1,6 +1,6 @@
 # OMP visual runtime
 
-Source: upstream frontend workflow, adapted to native OMP APIs. Use `skill://browser` for source and connection routing, and [browser setup](skill://visual-qa/references/browser-setup.md) for scoped capture and evidence, including native windows and authorized desktop fallback. Do not import OmOWright/BrowserSkill.
+Source: upstream frontend workflow, adapted to native OMP APIs. Use `skill://browser` for source and connection routing, and [browser setup](skill://visual-qa/references/browser-setup.md) for scoped capture and evidence, including native windows and authorized desktop fallback.
 
 For delegated source capture, interaction or browser QA, follow [delegated page work](../../browser/SKILL.md#delegated-page-work) and include the applicable capture matrix and semantic checks in the child brief.
 

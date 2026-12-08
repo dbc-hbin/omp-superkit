@@ -10,6 +10,7 @@ ${surface === "terminal" ? "The intent gate routing line is required every turn.
 }
 export function buildKimiK26Prompt(options) {
   return buildDynamicSystemPrompt({
+    routingEveryTurn: true,
     ...options,
     tuningSection: [
       buildExecutionToolingSection({ toolNames: options.selectedTools, dialect: "kimi", subagent: options.subagent }),

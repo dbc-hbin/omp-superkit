@@ -22,7 +22,7 @@ A requested quick ballpark can use one labeled run: check questions 4 and 7, and
 
 ## Use and report the result
 
-Vet the baseline before planning from it and every number used to judge the change. For a [Perf issue](../../../superstack/references/perf-issue.md), vet the before/after measurements alongside the real traces. For [Hillclimb](../../../superstack/references/hillclimb.md), vet the harness before it is frozen and require completed-work and error counts for each comparison. Those playbooks own diagnosis, changes, and stop rules; a measurement-only request stops at the measured result.
+Vet the baseline before planning from it and every number used to judge the change. When Superstack is active, [Perf issue](../../../perf-issue/SKILL.md) uses the before/after measurements alongside real traces, and [Hillclimb](../../../hillclimb/SKILL.md) vets the harness before freezing it and records completed-work and error counts on each attempt. Those workflows own their changes and stop rules. This checklist works independently; a measurement-only request stops at the measured result.
 
 Lead with **faster**, **slower**, **no measurable difference** (valid comparison within variation), or **inconclusive**. A claimed difference is inconclusive if work or errors were not checked, the sides did not do equivalent successful work, a side was untuned for the comparison, or the limiter is unknown. Name the gap.
 

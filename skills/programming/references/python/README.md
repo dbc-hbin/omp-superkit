@@ -32,7 +32,7 @@ For a new `uv` project, the CI gate is `uv run ruff format --check . && uv run r
 
 1. **Frozen by default** — `@dataclass(frozen=True, slots=True)`. Pydantic: `model_config = ConfigDict(frozen=True)`. Mutable only when mutation is the documented purpose.
 2. **Use types that carry the domain meaning.** Use `NewType` for distinct IDs, `StrEnum` or `Literal` for closed sets, `Decimal` for decimal money, timezone-aware `datetime` for instants and `timedelta` for durations. Never pass a raw `int` where the project defines a `UserId`.
-3. **`match` only for variants, `if` only for booleans** — **NEVER** use `if/elif/else` to discriminate on type (`isinstance`), enum value, or literal variant. `match/case` is mandatory for these — non-negotiable. **ALWAYS** end with `case unreachable: assert_never(unreachable)` — bare `case _: pass` and `case _: raise ValueError` are banned (they silently swallow new variants). `if/else` is fine only for boolean expressions, range checks, and predicate calls that aren't variant discrimination. See "Why `if/elif` on variants is banned" below for examples.
+3. **`match` only for variants, `if` only for booleans** — use `match/case` for type, enum, and literal variants, ending with `case unreachable: assert_never(unreachable)`. Do not substitute `if/elif`, `case _: pass`, or a generic default exception. Boolean expressions, range checks, and non-variant predicates use `if/else`. See [error-handling.md](error-handling.md).
 4. **Protocol over ABC** — `typing.Protocol` for interfaces. ABC only when you need shared method implementation.
 5. **Type collection parameters for what the function needs.** Prefer `Iterable[T]`, `Sequence[T]` or `Mapping[K, V]` when the code need not mutate the caller's concrete container. Use a `TypedDict`, dataclass or Pydantic model for records with named fields. Internal scratch dicts are fine.
 6. **Parse, don't validate** — constructors produce typed objects or raise. Never pass unvalidated data deeper into the call stack.
@@ -40,7 +40,7 @@ For a new `uv` project, the CI gate is `uv run ruff format --check . && uv run r
 8. **Final for constants** — module-level constants use `Final`. Mutable module globals are a code smell.
 9. **Explicit None** — annotate `-> X | None`. Never return `None` from a function whose signature omits it.
 10. **Context managers for resources** — files, DB connections, HTTP clients, locks. No manual `.close()`.
-11. **No Any, no object** — both are banned as type annotations. `object` erases all structural information (zero callable attributes, zero narrowing). Use `Protocol` (structural typing), `TypeVar` (generic pass-through), explicit union (known variants), or `TypedDict` (dict shapes).
+11. **No Any, no object** — both are banned as type annotations by this stack. Use `Protocol` for structural contracts, `TypeVar` for generic pass-through, a union for known variants, or `TypedDict` for dict shapes.
 12. **No cast** — `cast()` is banned. Redesign the types.
 13. **No type: ignore** — fix the type error. The checker is right; you are wrong.
 14. **No broad except** — `except Exception` and `except BaseException` are banned. Catch the **specific** exception you expect. A broad catch swallows bugs you need to see — `KeyError`, `AttributeError`, `TypeError` all vanish silently. If you genuinely need a catch-all at a top-level boundary (CLI entry, HTTP handler), use `# noqa: BROAD_EXCEPT_OK` and log + re-raise.
@@ -51,118 +51,6 @@ For a new `uv` project, the CI gate is `uv run ruff format --check . && uv run r
 - `ruff` with `select = ["ALL"]`. Override specific rules per project in `pyproject.toml`, never globally disable the strict baseline.
 - Every new function must have a `docstring` unless its name + signature makes it completely obvious (e.g. `def full_name(first: str, last: str) -> str:`).
 - Use `X | Y` union syntax (PEP 604), never `Union[X, Y]` or `Optional[X]`.
-
-### Why `object` is banned
-
-`object` pretends to be safe ("it's the top type!") but gives **zero** narrowing and **zero** attributes. Even `Any` is more honest — it admits the boundary is untyped.
-
-```python
-# BANNED
-def process(data: object) -> object: ...
-def store(items: list[object]) -> None: ...
-results: dict[str, object] = {}
-
-# GOOD — Protocol for structural typing
-class Serializable(Protocol):
-    def serialize(self) -> bytes: ...
-def process(data: Serializable) -> ProcessResult: ...
-
-# GOOD — TypeVar for generic pass-through
-def identity[T](x: T) -> T: ...
-def first[T](items: Sequence[T]) -> T: ...
-
-# GOOD — explicit union for known variants
-def parse(raw: str | bytes) -> Document: ...
-```
-
-### Why `if/elif` on variants is banned
-
-`if/elif/else` chains on type, enum, or literal values lose compile-time exhaustiveness. When a new variant is added, nothing warns you. `match/case` + `assert_never` does.
-
-```python
-# BANNED — if/elif for type discrimination
-if isinstance(event, Click):
-    handle_click(event.x, event.y)
-elif isinstance(event, Scroll):
-    handle_scroll(event.delta)
-else:
-    raise ValueError(f"Unknown: {event}")  # runtime bomb
-
-# BANNED — if/elif for enum discrimination
-if status == Status.PENDING:
-    start_review()
-elif status == Status.ACTIVE:
-    continue_processing()
-elif status == Status.CLOSED:
-    archive()
-
-# BANNED — non-exhaustive match (swallows new variants)
-match event:
-    case Click(x, y): handle_click(x, y)
-    case _: pass
-
-# GOOD — exhaustive match with assert_never
-match event:
-    case Click(x=x, y=y):
-        handle_click(x, y)
-    case Scroll(delta=delta):
-        handle_scroll(delta)
-    case unreachable:
-        assert_never(unreachable)
-
-# GOOD — enum match
-match status:
-    case Status.PENDING: start_review()
-    case Status.ACTIVE:  continue_processing()
-    case Status.CLOSED:  archive()
-    case unreachable:    assert_never(unreachable)
-```
-
-`if/else` is fine for boolean conditions and range checks — things that aren't variant discrimination:
-
-```python
-# FINE — boolean, not variant
-if age >= 18:
-    grant_access()
-else:
-    deny_access()
-```
-
-### Why broad `except` is banned
-
-`except Exception` catches **every** non-system exception — `KeyError`, `TypeError`, `AttributeError`, `ValueError` all vanish. You lose the stack trace that would have told you exactly what went wrong. The fix is always to name the exception you expect.
-
-```python
-# BANNED — swallows bugs
-try:
-    result = api.fetch(url)
-except Exception as e:
-    logger.error(e)
-    return None
-
-# BANNED — catch-and-ignore
-try:
-    parse(data)
-except Exception:
-    pass
-
-# GOOD — catch what you expect
-try:
-    result = api.fetch(url)
-except httpx.HTTPStatusError as e:
-    logger.error("API %d: %s", e.response.status_code, e.request.url)
-    return None
-except httpx.ConnectError:
-    raise ServiceUnavailableError(service="api") from None
-
-# GOOD — top-level boundary (only place broad catch is acceptable)
-def main() -> int:  # noqa: BROAD_EXCEPT_OK
-    try:
-        return run()
-    except Exception:
-        logger.exception("unhandled error")
-        return 1
-```
 
 ### Async
 
@@ -203,20 +91,8 @@ If you need `# noqa: MUTABLE_OK`, the class docstring must say why mutation is r
 
 ### Libraries
 
-Canonical defaults (override only if `pyproject.toml` explicitly picks something else):
-
-| Domain | Library | Reason |
-|---|---|---|
-| CLI | `typer` | Type-annotated CLI from function sigs |
-| Pretty output | `rich` | Tables, progress, tracebacks, markdown |
-| HTTP client | [`httpx2`](https://github.com/pydantic/httpx2) | Next-gen HTTP client (Pydantic stewardship), HTTP/2, brotli+zstd. Always `httpx2[http2,brotli,zstd]`. See `httpx2-optimization.md` |
-| Validation | `pydantic` v2 | Fast native validator, JSON Schema |
-| Web API | `fastapi` | Async, Pydantic-native, OpenAPI |
-| ORM | `sqlalchemy` 2.x async | `Mapped[]` types, async sessions |
-| DB driver (Postgres) | `asyncpg` (via SQLAlchemy) | Fastest PG driver |
-| AI agents | `pydantic-ai` | Typed deps, structured output |
-| TUI | `textual` | Rich-based, CSS layout, widgets |
-| Logging | `rich.logging.RichHandler` | Pretty; swap to `structlog` in prod |
+Use [libraries.md](libraries.md) for domain defaults and their detailed
+references. The project's explicit choices override these new-project defaults.
 
 ## pyproject.toml — the one true config
 

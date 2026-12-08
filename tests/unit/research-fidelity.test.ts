@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const cliPath = fileURLToPath(new URL("../../skills/super-research/scripts/report-tools.mjs", import.meta.url));
+const checkpointPath = fileURLToPath(new URL("../../skills/super-research/scripts/verify-state.mjs", import.meta.url));
 const roots: string[] = [];
 const origin = "https://example.org/annual-review";
 const count = "The venue welcomed 12.5 million visitors.";
@@ -20,7 +21,7 @@ afterEach(() => {
 function dossier() {
   const root = mkdtempSync(join(tmpdir(), "omp-research-fidelity-"));
   roots.push(root);
-  const dir = join(root, "20261018-120000");
+  const dir = join(root, "host-session-research");
   mkdirSync(dir);
   const cli = (...args: string[]) => spawnSync("node", [cliPath, ...args, "--session-dir", dir], { encoding: "utf8" });
   const succeed = (...args: string[]) => {
@@ -60,13 +61,74 @@ function failure(result: ReturnType<ReturnType<typeof dossier>["cli"]>, codes: s
 
 test.each(["html", "md"] as const)("delivers the exact source-backed %s edition at outcome finish", (format) => {
   const { report, bindings, succeed } = sourcedDossier(format);
-  succeed("outcome", "init", "--promised", format);
+  succeed("outcome", "init", "--promised", format, "--now", "2026-10-18T12:00:00.000Z");
   succeed("fact", "verify", report, "--bindings", bindings);
   succeed("outcome", "set", format, "delivered", "--path", report);
 
-  const outcome = succeed("outcome", "finish");
+  const outcome = succeed("outcome", "finish", "--now", "2026-10-18T12:15:00.000Z");
 
+  expect(outcome.elapsedMinutes).toBe(15);
   expect(outcome.editions).toEqual([{ format, path: report, fidelity: "verified_source_text", facts: 2 }]);
+});
+
+test("final research checkpoint checks its finished outcome and current edition evidence", () => {
+  const { dir, report, bindings, succeed, write } = sourcedDossier("md");
+  const checkpoint = (...args: string[]) => spawnSync("node", [checkpointPath, ...args], { cwd: dir, encoding: "utf8" });
+  const inputs = write("inputs.json", JSON.stringify([bindings]));
+  const capture = checkpoint("snapshot-files", inputs);
+  expect(capture.status, capture.stderr).toBe(0);
+  const criterion = {
+    id: "claims", scenario: "Check the bound report", pass_condition: "Cited findings match retained observations",
+    expected_evidence: bindings, artifacts: [bindings], evidence: "Compared the retained source and report",
+    status: "pass", adversarial_classes: [{ name: "source attribution", status: "pass", evidence: bindings }],
+    ...JSON.parse(capture.stdout),
+  };
+  const goals = write("goals.json", JSON.stringify({
+    schema_version: 1, run_id: "host-session-research", status: "active", objective: "Deliver a cited report", when_to_stop: "Delivery resolved",
+    goals: [{ id: "delivery", objective: "Verify delivery", status: "complete", criteria: [criterion] }],
+  }));
+  write("brief.md", "Deliver a cited report for host-session-research.");
+  const ledger = write("ledger.jsonl", JSON.stringify({ goal: "delivery", criterion: "claims", result: "pass", evidence: bindings }) + "\n");
+  succeed("outcome", "init", "--promised", "md,pdf");
+  expect(checkpoint(goals, "--final").stderr).toContain("research outcome unfinished");
+  succeed("fact", "verify", report, "--bindings", bindings);
+  succeed("outcome", "set", "md", "delivered", "--path", report);
+  succeed("outcome", "set", "pdf", "blocked_capability", "--reason", "Converter unavailable");
+  succeed("outcome", "finish");
+  const final = checkpoint(goals, "--final");
+  expect(final.status, final.stderr).toBe(0);
+  expect(JSON.parse(final.stdout).criteria_checked).toBe(1);
+  const active = JSON.parse(readFileSync(goals, "utf8"));
+  for (const override of [{ status: "cancelled" }, { status: "paused" }, { status: "blocked" }, { run_id: "different-session" }]) {
+    write("goals.json", JSON.stringify({ ...active, ...override }));
+    expect(checkpoint(goals, "--final").status, JSON.stringify(override)).toBe(1);
+  }
+  write("goals.json", JSON.stringify(active));
+  const retainedLedger = readFileSync(ledger, "utf8");
+  rmSync(ledger);
+  expect(checkpoint(goals, "--final").status).toBe(1);
+  write("ledger.jsonl", retainedLedger);
+  const manifest = () => JSON.parse(readFileSync(join(dir, "outcome.json"), "utf8"));
+  const render = write("render.txt", "Page capture");
+  for (const update of [
+    ["outcome", "set", "pdf", "skipped", "--reason", "Print edition cancelled"],
+    ["outcome", "gate", "proofread", "pass"],
+    ["outcome", "render", render, "--page", "1"],
+    ["repair", "decide", "--format", "md", "--state", join(dir, "repair.json"), "--defects", write("defects.json", "[]")],
+  ]) {
+    succeed(...update);
+    expect(manifest()).toMatchObject({ finishedAt: null, elapsedMinutes: null, sources: null });
+    expect(checkpoint(goals, "--final").stderr).toContain("research outcome unfinished");
+    const closed = succeed("outcome", "finish");
+    expect(manifest()).toMatchObject({ finishedAt: closed.finishedAt, elapsedMinutes: closed.elapsedMinutes, sources: { total: 1, domains: 1 } });
+  }
+  succeed("outcome", "render", render, "--page", "1");
+  succeed("outcome", "gate", "proofread", "pass");
+  expect(checkpoint(goals, "--final").status).toBe(0);
+  writeFileSync(report, "Changed report edition");
+  const changed = checkpoint(goals, "--final");
+  expect(changed.status).toBe(1);
+  expect(changed.stderr).toContain("checked artifact bytes changed");
 });
 
 test.each([
@@ -179,6 +241,101 @@ test.each([
   if (changed === "bindings") bind(rows.slice(1));
 
   failure(cli("outcome", "verify"), [issue]);
+});
+
+test.each([
+  { issue: "unknown", ledger: `[S1] ${origin}\n` },
+  { issue: "duplicate", ledger: `[S999] ${origin}\n[Source 999] ${origin}\n` },
+  { issue: "duplicate without an origin", ledger: `[S999]\n[S999] ${origin}\n` },
+  { issue: "invalid origin", ledger: "[S999] relative/path\n" },
+])("rejects a qualitative citation when its ledger entry is $issue", ({ ledger }) => {
+  const { cli, write, bind } = dossier();
+  write("sources-ledger.md", ledger);
+  const report = write("report.md", "Demand exceeded expectations. [S999]\n");
+
+  failure(cli("fact", "verify", report, "--bindings", bind([])), ["source_attribution"]);
+});
+
+test("verifies registered qualitative citations without snapshots and rechecks the ledger at delivery", () => {
+  const { cli, succeed, write, bind } = dossier();
+  const report = write("report.html", "<p>Demand exceeded expectations. [Source 1]</p>");
+  write("sources-ledger.md", `[S1] ${origin} Annual review\n`);
+  succeed("outcome", "init", "--promised", "html");
+  succeed("outcome", "set", "html", "delivered", "--path", report);
+  succeed("fact", "verify", report, "--bindings", bind([]));
+  expect(succeed("outcome", "verify").editions).toEqual([{ format: "html", path: report, fidelity: "verified_source_text", facts: 0 }]);
+
+  write("sources-ledger.md", "[S1] https://other.example/replacement\n");
+  failure(cli("outcome", "verify"), ["fidelity_receipt_changed"]);
+  write("sources-ledger.md", `[S2] ${origin}\n`);
+  failure(cli("outcome", "verify"), ["source_attribution"]);
+});
+
+test("retries preserve the run's promises, completed clock and registered source counts", () => {
+  const { dir, cli, succeed, write } = dossier();
+  const config = ["--promised", "md", "--lane", "no-format"];
+  succeed("outcome", "init", ...config, "--now", "2026-10-18T12:00:00Z");
+  write("sources-ledger.md", `[S1] ${origin} Mentioned https://other.example/ in notes\n[S2] </local/path with spaces> Related https://third.example/\n`);
+  succeed("outcome", "set", "md", "failed", "--reason", "Source unavailable");
+  const finished = succeed("outcome", "finish", "--now", "2026-10-18T12:10:00Z");
+  expect(finished.sources).toEqual({ total: 2, domains: 1 });
+  expect(succeed("outcome", "briefing", "--json", "--now", "2026-10-19T12:10:00Z").minutes).toBe(10);
+  expect(succeed("outcome", "finish", "--now", "2026-10-19T12:10:00Z").finishedAt).toBe(finished.finishedAt);
+  const saved = readFileSync(join(dir, "outcome.json"), "utf8");
+  succeed("outcome", "init", ...config);
+  expect(cli("outcome", "init", "--promised", "pdf").status).not.toBe(0);
+  expect(readFileSync(join(dir, "outcome.json"), "utf8")).toBe(saved);
+});
+
+test("only retained nonempty renders count as delivery evidence", () => {
+  const { dir, cli, succeed, write } = dossier();
+  succeed("outcome", "init", "--promised", "pdf");
+  succeed("outcome", "set", "pdf", "failed", "--reason", "No converter");
+  const render = join(dir, "capture.png");
+  expect(cli("outcome", "render", render, "--page", "1").status).not.toBe(0);
+  write("capture.png", "");
+  expect(cli("outcome", "render", render, "--page", "1").status).not.toBe(0);
+  write("capture.png", "Retained capture");
+  succeed("outcome", "render", render, "--page", "1");
+  succeed("outcome", "finish");
+  rmSync(render);
+  failure(cli("outcome", "verify"), ["render_missing"]);
+});
+
+test("outstanding repairs block their own delivered edition until resolved", () => {
+  const { dir, cli, succeed, report, bindings, write } = sourcedDossier("md");
+  succeed("outcome", "init", "--promised", "md,pdf");
+  succeed("fact", "verify", report, "--bindings", bindings);
+  succeed("outcome", "set", "md", "delivered", "--path", report);
+  succeed("outcome", "set", "pdf", "failed", "--reason", "Page integrity check failed");
+  const defects = write("defects.json", JSON.stringify([{ code: "missing_citation_section" }]));
+  const unused = join(dir, "unassigned.json");
+  const before = readFileSync(join(dir, "outcome.json"), "utf8");
+  for (const selection of [[], ["--format", "html"]]) {
+    expect(cli("repair", "decide", ...selection, "--state", unused, "--defects", defects).status).toBe(2);
+    expect(existsSync(unused)).toBe(false);
+    expect(readFileSync(join(dir, "outcome.json"), "utf8")).toBe(before);
+  }
+  const repair = (format: string) => cli("repair", "decide", "--format", format, "--state", join(dir, format + "-repair.json"), "--defects", defects, "--artifact-bytes", "600", "--renders", "1");
+  expect(repair("pdf").status).toBe(0);
+  expect(repair("pdf").status).toBe(1);
+  expect(cli("repair", "decide", "--format", "md", "--state", join(dir, "pdf-repair.json"), "--defects", defects).status).toBe(2);
+  succeed("outcome", "finish");
+  expect(repair("md").status).toBe(0);
+  failure(cli("outcome", "verify"), ["repair_unresolved"]);
+  expect(repair("md").status).toBe(1);
+  succeed("outcome", "set", "md", "delivered", "--path", report);
+  failure(cli("outcome", "finish"), ["repair_unresolved"]);
+  write("defects.json", "[]");
+  expect(repair("pdf").status).toBe(0);
+  failure(cli("outcome", "finish"), ["repair_unresolved"]);
+  expect(repair("md").status).toBe(0);
+  succeed("outcome", "finish");
+  write("defects.json", JSON.stringify([{ code: "image_missing_alt" }]));
+  expect(repair("md").status).toBe(0);
+  const remaining = repair("md");
+  expect(JSON.parse(remaining.stdout).decision.action).toBe("deliver");
+  succeed("outcome", "finish");
 });
 
 test("a post without numbers or quotes verifies without inventing source bindings", () => {

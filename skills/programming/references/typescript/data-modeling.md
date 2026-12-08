@@ -1,202 +1,70 @@
 # Data Modeling
 
-Which construct to use, how to structure data, and why readonly is the default.
+Follow [Boundaries and types](../implementation-decisions.md#boundaries-and-types)
+and the [TypeScript rules](README.md). Choose types from real caller invariants.
+Reuse the repository's runtime schema library. Zod is the default for a new setup
+and the example syntax below, not a dependency to add for a single guard.
 
----
+## Construct selection
 
-## Decision flowchart
-
-```
-Is it a fixed set of named constants?
-  YES → as const object + literal union type
-  NO ↓
-Is it just branding a primitive (string, number)?
-  YES → Branded type
-  NO ↓
-Is it an interface / contract?
-  YES → interface (structural typing is the default in TS)
-  NO ↓
-Does the data cross a trust boundary (user input, API, file)?
-  YES → Zod schema + z.infer<typeof schema>
-  NO ↓
-Is it a union of possible outcomes?
-  YES → Discriminated union (kind/type field)
-  NO ↓
-Is it structured data with named fields?
-  YES → type alias with readonly properties
-  NO → you probably don't need a new type
-```
-
----
-
-## Container reference
-
-### type alias — internal data
-
-The default for structured data inside your codebase. Zero runtime cost.
-
-```typescript
-type User = {
-  readonly id: UserId
-  readonly name: string
-  readonly email: string
-}
-
-type Point = {
-  readonly x: number
-  readonly y: number
-}
-```
-
-All properties `readonly`. Mutable only when mutation is the documented purpose.
-
-### interface — contracts and extension
-
-Use when you need declaration merging or `extends`.
-
-```typescript
-interface Repository<T> {
-  get(id: string): Promise<T | null>
-  save(entity: T): Promise<void>
-}
-
-interface UserRepository extends Repository<User> {
-  findByEmail(email: string): Promise<User | null>
-}
-```
-
-### interface vs type — when to use which
-
-| Use | When |
+| Need | Representation |
 |---|---|
-| `type` | Union types, intersections, mapped types, utility types, internal data shapes |
-| `interface` | Contracts that will be `implements`ed or `extends`ed, declaration merging needed |
-| **Default** | **`type` — unless you have a specific reason for `interface`** |
+| External input: API, user, or file | Project schema + its inferred type |
+| Internal record | `type` with `readonly` properties |
+| Alternative states or outcomes | Discriminated union |
+| Implementation contract / declaration merging | `interface` |
+| Closed constants | `as const` object or array + literal union |
+| Distinct ID or unit | Branded type |
+| Key-value map | `Record<K, V>` or a suitable index signature |
 
-### Zod schema — trust boundary guardian
+Default to `type` for internal shapes, unions, intersections, and mapped types.
+Use `interface` when extension, implementation, or declaration merging is
+needed. Keep runtime schemas at trust boundaries; internal values use plain types.
 
-Use when data enters your system. Validates at runtime, infers types at compile time.
+## State and collections
+
+Properties and arrays are readonly by default. Mutation needs an explicit
+owner and purpose, such as framework state, an accumulator, or ORM updates.
+`Readonly<T>` is shallow; do not label it a deep-readonly transform.
+
+Model alternatives with a discriminant and keep each variant's required
+fields together. Avoid combinations of optional fields that admit invalid
+states. Consumers must handle variants exhaustively.
+
+Strengthen a collection only when its current type admits a value that
+violates an actual caller invariant. Keep `readonly T[]` when empty input is
+valid. If non-emptiness is guaranteed and callers otherwise need `!`, a cast,
+or an impossible-empty throw, construct/parse `readonly [T, ...T[]]` at the
+invariant's owner. Do not narrow a public input that legitimately accepts an
+empty collection.
+
+When adjacent elements form a pair, use `readonly (readonly [T, T])[]` so a trailing unpaired value cannot be constructed. For a time range with a nonnegative span, parse the duration at the boundary and derive the end from the start and validated duration. A plain number still admits negative values.
+
+## Parse, don't validate
+
+Parse external data into the type used downstream. Checking a raw string and
+then passing that same unconstrained string loses the guarantee. Branded
+boundary schemas can retain it:
 
 ```typescript
 import { z } from "zod"
 
-const CreateUserSchema = z.object({
-  name: z.string().min(1),
-  email: z.string().email(),
-  age: z.number().int().min(0),
-})
-type CreateUser = z.infer<typeof CreateUserSchema>
-
-const UserResponseSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string(),
-  email: z.string(),
-})
-type UserResponse = z.infer<typeof UserResponseSchema>
-```
-
-**The one rule**: data crosses a trust boundary → Zod. Everything else → plain type/interface.
-Never use Zod for internal-only data. The runtime validation cost and Zod coupling are unnecessary.
-
-### as const — fixed constants
-
-Replaces `enum` entirely. Type-safe, tree-shakeable, no runtime overhead.
-
-```typescript
-const ROLES = ["admin", "user", "guest"] as const
-type Role = (typeof ROLES)[number]
-
-const STATUS = {
-  ACTIVE: "active",
-  INACTIVE: "inactive",
-  DELETED: "deleted",
-} as const
-type Status = (typeof STATUS)[keyof typeof STATUS]
-```
-
-### Discriminated union — multiple outcomes
-
-```typescript
-type GetUserResult =
-  | { readonly kind: "found"; readonly user: User }
-  | { readonly kind: "not_found"; readonly id: UserId }
-  | { readonly kind: "forbidden"; readonly reason: string }
-```
-
-Each variant has a `kind` discriminant. TypeScript narrows on `switch (result.kind)`.
-
----
-
-## Quick lookup
-
-| Situation | Use |
-|---|---|
-| User input, API request/response | Zod schema + `z.infer` |
-| Internal value object | `type` with `readonly` properties |
-| Function with multiple outcomes | Discriminated union |
-| Contract for implementations | `interface` |
-| Fixed constants | `as const` + literal union |
-| Distinct primitive (UserId vs OrderId) | Branded type |
-| Dict shape / key-value map | `Record<K, V>` or index signature |
-
----
-
-## Readonly by default
-
-Every property is `readonly` unless mutation is the documented purpose.
-
-```typescript
-// DEFAULT — readonly
-type Config = {
-  readonly apiUrl: string
-  readonly timeout: number
-}
-
-// Arrays too
-function getUsers(): readonly User[] { ... }
-
-// Utility for existing types
-type ReadonlyUser = Readonly<User>
-type DeepReadonlyConfig = Readonly<Config>
-```
-
-For mutable state (rare), document why:
-
-```typescript
-/** Counter state — mutation is the entire purpose. */
-type CounterState = {
-  count: number  // intentionally mutable
-}
-```
-
----
-
-## Parse, don't validate
-
-Validate at the boundary. Inside the boundary, types are proof of validity.
-
-```typescript
-// BAD — validate then pass raw data
-function processEmail(email: string): void {
-  if (!email.includes("@")) throw new Error("invalid")
-  // still a raw string downstream
-}
-
-// GOOD — parse into typed value at boundary
 const EmailSchema = z.string().email().brand("Email")
 type Email = z.infer<typeof EmailSchema>
-
-function sendWelcome(email: Email): void { ... }
-
-// Boundary code
-const parsed = EmailSchema.parse(rawInput)  // Email or throws
-sendWelcome(parsed)  // no re-validation needed
 ```
 
----
+Construct the value with `EmailSchema.parse(rawInput)` (or handle
+`safeParse` explicitly); do not assert the brand onto unvalidated input.
+
+Use the project's schema for external `unknown` and its inference helper for the downstream type (`z.infer` with Zod). When a contract already exists, select from its exported type or signature with `Pick`, `Omit`, `Parameters`, `ReturnType`, `Awaited`, or `typeof`. Keep one definition of the shape.
+
+Inside typed code, narrow variants by their discriminant first. Use property presence, `typeof`, or `instanceof` when they express the distinction. An `isX` or `hasX` predicate must verify every part of its claim. Use the [type patterns](type-patterns.md) for exhaustive handling and `satisfies`.
+
+For calls with swappable arguments of the same type, use a named options object such as `move({ from, to })`. Keep simple or measured hot-path calls positional when that better fits the caller.
 
 ## Sources
 
-- TypeScript Handbook: [Object Types](https://www.typescriptlang.org/docs/handbook/2/objects.html)
-- Zod: [docs](https://zod.dev)
-- Total TypeScript: [Type vs Interface](https://www.totaltypescript.com/type-vs-interface-which-should-you-use)
+- [TypeScript object types](https://www.typescriptlang.org/docs/handbook/2/objects.html)
+- [Zod](https://zod.dev)
+- [Type vs interface](https://www.totaltypescript.com/type-vs-interface-which-should-you-use)
+- [pstack source and MIT notice](../../../superstack/ATTRIBUTION.md)

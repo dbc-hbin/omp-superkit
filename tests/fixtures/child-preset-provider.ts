@@ -54,7 +54,7 @@ interface FixtureApi {
 
 // One factory brackets the real extension in registration order, in every native session.
 // No production role, tool, or prompt is overridden by the fixture.
-export default function childPresetFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): void {
+export default async function childPresetFixture(api: Parameters<typeof installPreset>[0] & FixtureApi): Promise<void> {
   const base = process.env.SUPERKIT_CHILD_PRESET_BASE_URL;
   if (!base || new URL(base).hostname !== "127.0.0.1") throw new Error("Child probe requires its loopback provider");
   api.registerProvider(provider, {
@@ -80,6 +80,6 @@ export default function childPresetFixture(api: Parameters<typeof installPreset>
     if (!response.ok) throw new Error(`Probe observer failed: ${response.status}`);
   };
   api.on("before_agent_start", observe("before"));
-  installPreset(api);
+  await installPreset(api);
   api.on("before_agent_start", observe("after"));
 }
