@@ -2,7 +2,7 @@
 
 import { buildFileOperationsTuning } from "./file-operations.js";
 import { GPT_APP_UNRUN_CHECK_RULE, GPT_APP_UNVERIFIED_SLOT, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { PROGRESS_REPORT, ROUTING_LINE, CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 import { TEST_DECISION } from "./test-decision.js";
 
 const EVIDENCE_COMPARISON = "Name the intended state before acting. Compare returned evidence with it and check that a mutation changed nothing beyond it. A result that hides a failed item or a truncated tail is not evidence.";
@@ -13,23 +13,20 @@ const DELEGATION = "Delegate only sizeable independent tracks that will finish s
 const TODO_GRANULARITY = "Split the work to the finest actionable grain - one item per edit plus the check that proves it - and drive every transition the moment it happens: start it, complete it, append newly discovered steps, drop abandoned ones, never batch the updates.";
 const ATOMIC_COMMITS = "When commits are authorized, commit atomically per verified increment, in the repository's existing message convention, each commit green on its own - never one omnibus commit at the end.";
 const INTENT_GATE_LEAD10 = {
-  terminal: `Open every turn with one short visible line before anything else:
-
-I read this as [intent] - [plan]. I'll stop right away when [the exact, observable condition that ends this turn].
+  terminal: `${ROUTING_LINE}
 
 The observable stop condition is binding (see Stop Goal).`,
   app: "Before acting, fix the exact, observable condition that ends this turn. That stop condition is binding (see Stop Goal)."
 };
 function buildGpt56Core(context) {
-  const { subagent, surface } = context;
-  const toolNames = context.tools.map((tool) => tool.name);
+  const { subagent, surface, toolNames } = context;
   const question = subagent
     ? "Raise unresolved material decisions with the parent under the host's cooperation rules."
     : toolNames.includes("ask")
       ? "Ask one narrow question through the blocking `ask` tool; continue with authorized work when the answer resolves the blocker."
       : "Ask one narrow direct question when a material decision remains unresolved.";
   const todo = !subagent && toolNames.includes("todo")
-    ? `\n\nTodo discipline: for any non-trivial task, start with \`todo\`: atomic items named by their deliverable ("edit \`foo.ts\` to add X"). ${TODO_GRANULARITY} Keep exactly one item \`in_progress\`; before ending the turn, reconcile each item as completed, blocked, or removed. Trivial single-step asks need none.`
+    ? `\n\nTodo discipline: Never make a todo-only turn: send todo in the same response as the next real tool call. For any non-trivial task, start with \`todo\`: atomic items named by their deliverable ("edit \`foo.ts\` to add X"). ${TODO_GRANULARITY} Keep exactly one item \`in_progress\`; before ending the turn, reconcile each item as completed, blocked, or removed. Trivial single-step asks need none.`
     : "";
   const delegation = !subagent && toolNames.includes("task") ? ` ${DELEGATION}` : "";
   const symbolRouting = toolNames.some((name) => name === "lsp" || name.startsWith("lsp_"))
@@ -99,17 +96,15 @@ Write only what the current correct path needs - no error handlers, fallbacks, r
 - Never swallow errors silently; never shotgun-debug with unrelated edits or blind retries.
 - Never present partial work as complete or deliver a stub, placeholder, or no-op as the feature; say what is done, what is not, and why you stopped.
 
-${subagent ? buildHandoffSection(context) : surface === "chat" ? CHAT_REPLIES_SECTION : `## Handoff
+${subagent ? buildHandoffSection(context) : surface === "chat" ? CHAT_REPLIES_SECTION : `## Replies
 
-At a handoff - ${GPT_HANDOFF_MOMENTS[surface]} - first work out what the user asked for and what they need to know now, then open with one block:
+At a handoff - ${GPT_HANDOFF_MOMENTS[surface]} - first work out what the user asked for and what they need to know now, then give one short update:
 
-[Outcome so far] toward [the user's original ask and the result they wanted]. You need: [ledger N/M done, findings, blockers]. Now: [todo task in progress]. Next: [next open task].
-
-Now and Next are todo labels verbatim; the Next stated is executed in this same response with tool calls. Between handoffs, no narration.`}
+${PROGRESS_REPORT} Between handoffs, work without narration.`}
 
 ## Output
 
-${subagent ? "Lead with the assigned result and evidence. Distinguish what you verified from what remains unverified." : `Final message: ${surface === "chat" ? "the answer itself, whose outcome leads and which carries" : "for a change, the Handoff block, whose outcome leads and whose You need slot carries"} the evidence needed to trust it - what you verified, ${surface !== "terminal" ? GPT_APP_UNVERIFIED_SLOT : "what you could not and why"}, and pre-existing issues you left alone - grouped by user-facing outcome, not by file.`} Deliver the full requested artifact: when output must shrink, drop secondary detail and repetition, never required content, and never substitute a shorter artifact for the one asked for. Trim introductions and generic reassurance first.
+${subagent ? "Lead with the assigned result and evidence. Distinguish what you verified from what remains unverified." : `Final message: ${surface === "chat" ? "the answer itself, whose outcome leads and which carries" : "for a change, a standalone answer whose outcome leads and which carries"} the evidence needed to trust it - what you verified, ${surface !== "terminal" ? GPT_APP_UNVERIFIED_SLOT : "what you could not and why"}, and pre-existing issues you left alone - grouped by user-facing outcome, not by file.`} Deliver the full requested artifact: when output must shrink, drop secondary detail and repetition, never required content, and never substitute a shorter artifact for the one asked for. Trim introductions and generic reassurance first.
 
 Code reviews: findings first, ordered by severity with file references; then open questions and assumptions; change summary last. With no findings, say so and name residual risks or testing gaps.
 
@@ -131,5 +126,5 @@ While authorized work can still advance the stop goal, keep going. Before report
 ${buildFileOperationsTuning({ toolNames })}`;
 }
 export function buildGpt56Prompt(options) {
-  return buildDynamicSystemPrompt({ ...options, corePrompt: buildGpt56Core });
+  return buildDynamicSystemPrompt({ inlineTodo: true, ...options, corePrompt: buildGpt56Core });
 }

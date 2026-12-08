@@ -1,6 +1,6 @@
-# Original pstack skills in Superkit
+# pstack procedures in Superkit
 
-Source: [backnotprop/pstack at `c3fd895`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). The linked names are the Superkit IDs used by `/skill:<id>` and `skill://<id>` while Superstack is active. Off means these skills are absent from the OMP command catalog and cannot be invoked or read through OMP's skill routes. When a name differs, its original pstack ID is shown after it. See [provenance](../ATTRIBUTION.md#standalone-pstack-catalog) and [authority and host differences](../ATTRIBUTION.md#authority-and-host-differences).
+Source: [backnotprop/pstack at `c3fd8951`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). Superkit exposes 38 workflow skills while Superstack is active. Its 24 decision principles are reference documents, read only when a decision needs them. OMP discovers `SKILL.md` entrypoints; a reference path is not a command. See [provenance](../ATTRIBUTION.md#standalone-pstack-catalog) and [host differences](../ATTRIBUTION.md#authority-and-host-differences).
 
 ## Superkit entry points
 
@@ -11,6 +11,10 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 - [`refactor`](../../refactor/SKILL.md) — Refactoring
 - [`skill-authoring`](../../skill-authoring/SKILL.md) — Authoring a skill
 - [`trace-forensics`](../../trace-forensics/SKILL.md) — Trace forensics
+- [`perf-issue`](../../perf-issue/SKILL.md) — Perf issue: trace one slowdown and verify a requested fix.
+- [`hillclimb`](../../hillclimb/SKILL.md) — Hillclimb: improve one metric with a frozen harness and logged attempts.
+- [`compare-approaches`](../../compare-approaches/SKILL.md) — Prototype and Eval: compare alternatives or run a blinded evaluation.
+- [`verify-pull-requests`](../../verify-pull-requests/SKILL.md) — Babysit and Shipping: inspect review claims and verify current PR dependencies.
 
 ## Workflow
 
@@ -39,13 +43,11 @@ The upstream `poteto-mode`, `poteto-help`, and `setup-pstack` are not separately
 
 - [`design-code-architecture`](../../design-code-architecture/SKILL.md) ← pstack `architect`
 - [`build-bot-webhook-ui`](../../build-bot-webhook-ui/SKILL.md) ← pstack `make-bot-ui`
-- [`typescript-best-practices`](../../typescript-best-practices/SKILL.md)
 - [`test-first-bug-fix`](../../test-first-bug-fix/SKILL.md) ← pstack `tdd`
 - [`remove-redundant-code-comments`](../../remove-redundant-code-comments/SKILL.md) ← pstack `no-comments`
 - [`assess-change-impact`](../../assess-change-impact/SKILL.md) ← pstack `blast-radius`
-- [`benchmark-checklist`](../../benchmark-checklist/SKILL.md) — vet a performance measurement, comparison, or hillclimb harness.
 
-The original performance playbooks remain references, not new commands: [Perf issue](perf-issue.md) for one issue, [Hillclimb](hillclimb.md) for sustained metric improvement.
+The original `typescript-best-practices` now lives in [Programming's TypeScript rules](../../programming/references/typescript/README.md) and [modeling examples](../../programming/references/typescript/data-modeling.md). The original `benchmark-checklist` lives in [Debugging's measurement checklist](../../debugging/references/methodology/benchmark-checklist.md). Both are shared references; their owning skills remain usable without Superstack.
 
 ## Verification
 
@@ -64,29 +66,33 @@ The original performance playbooks remain references, not new commands: [Perf is
 
 ## Decision principles
 
-Use the canonical IDs below. See [intentional compatibility removals](../ATTRIBUTION.md#intentional-compatibility-removals) for the four retired unprefixed IDs.
+These documents are gated with Superstack and do not appear as slash commands. Read a matching reference in full with `skill://superstack/references/principles/<name>.md`; an already delivered full body counts for an unchanged decision. The source ID is `principle-<name>` unless an original ID is shown.
 
-- [`principle-attack-the-premise`](../../principle-attack-the-premise/SKILL.md)
-- [`principle-validate-system-boundaries`](../../principle-validate-system-boundaries/SKILL.md) ← pstack `principle-boundary-discipline`
-- [`principle-build-rerunnable-tools`](../../principle-build-rerunnable-tools/SKILL.md) ← pstack `principle-build-the-lever`
-- [`principle-enforce-recurring-rules`](../../principle-enforce-recurring-rules/SKILL.md) ← pstack `principle-encode-lessons-in-structure`
-- [`principle-exhaust-the-design-space`](../../principle-exhaust-the-design-space/SKILL.md)
-- [`principle-experience-first`](../../principle-experience-first/SKILL.md)
-- [`principle-justify-measurements`](../../principle-justify-measurements/SKILL.md) ← pstack `principle-explain-the-number`
-- [`principle-fix-root-causes`](../../principle-fix-root-causes/SKILL.md)
-- [`principle-design-core-structure-first`](../../principle-design-core-structure-first/SKILL.md) ← pstack `principle-foundational-thinking`
-- [`principle-guard-the-context-window`](../../principle-guard-the-context-window/SKILL.md)
-- [`principle-prefer-smallest-complete-change`](../../principle-prefer-smallest-complete-change/SKILL.md) ← pstack `principle-laziness-protocol`
-- [`principle-make-operations-idempotent`](../../principle-make-operations-idempotent/SKILL.md)
-- [`principle-migrate-callers-then-delete-legacy-apis`](../../principle-migrate-callers-then-delete-legacy-apis/SKILL.md) — move callers and retire an unsupported internal API in one verified change.
-- [`principle-minimize-reader-load`](../../principle-minimize-reader-load/SKILL.md)
-- [`principle-model-the-domain`](../../principle-model-the-domain/SKILL.md)
-- [`principle-use-reversible-defaults`](../../principle-use-reversible-defaults/SKILL.md) ← pstack `principle-never-block-on-the-human`
-- [`principle-converge-on-verified-target`](../../principle-converge-on-verified-target/SKILL.md) ← pstack `principle-outcome-oriented-execution`
-- [`principle-verify-at-real-consumer`](../../principle-verify-at-real-consumer/SKILL.md) ← pstack `principle-prove-it-works`
-- [`principle-redesign-from-first-principles`](../../principle-redesign-from-first-principles/SKILL.md)
-- [`principle-separate-before-serializing-shared-state`](../../principle-separate-before-serializing-shared-state/SKILL.md)
-- [`principle-sequence-verifiable-units`](../../principle-sequence-verifiable-units/SKILL.md)
-- [`principle-subtract-before-you-add`](../../principle-subtract-before-you-add/SKILL.md)
-- [`principle-test-behavior-not-implementation`](../../principle-test-behavior-not-implementation/SKILL.md)
-- [`principle-type-system-discipline`](../../principle-type-system-discipline/SKILL.md)
+| Reference | Apply when |
+|---|---|
+| [attack-the-premise](principles/attack-the-premise.md) | Different fixes relying on one premise fail the same check. |
+| [validate-system-boundaries](principles/validate-system-boundaries.md) ← `principle-boundary-discipline` | Validating external input or designing an adapter boundary. |
+| [build-rerunnable-tools](principles/build-rerunnable-tools.md) ← `principle-build-the-lever` | Nontrivial work benefits from a reusable transformation or check. |
+| [enforce-recurring-rules](principles/enforce-recurring-rules.md) ← `principle-encode-lessons-in-structure` | Repeated prose can become a check at the actual owner. |
+| [exhaust-the-design-space](principles/exhaust-the-design-space.md) | A novel interaction or architecture needs competing prototypes. |
+| [experience-first](principles/experience-first.md) | User experience and implementation convenience pull apart. |
+| [justify-measurements](principles/justify-measurements.md) ← `principle-explain-the-number` | Measuring, reporting or acting on a performance or eval result. |
+| [fix-root-causes](principles/fix-root-causes.md) | Choosing the owner and mechanism of a defect fix. |
+| [design-core-structure-first](principles/design-core-structure-first.md) ← `principle-foundational-thinking` | Choosing core types, data structures or shared state before logic. |
+| [guard-the-context-window](principles/guard-the-context-window.md) | Bulk output or delegation threatens useful working context. |
+| [prefer-smallest-complete-change](principles/prefer-smallest-complete-change.md) ← `principle-laziness-protocol` | Sizing a change or considering a new abstraction. |
+| [make-operations-idempotent](principles/make-operations-idempotent.md) | Designing a write that may be retried, replayed or resumed. |
+| [migrate-callers-then-delete-legacy-apis](principles/migrate-callers-then-delete-legacy-apis.md) | Replacing an internal API with known consumers. |
+| [minimize-reader-load](principles/minimize-reader-load.md) | Reducing hidden state, indirection or tracing burden. |
+| [model-the-domain](principles/model-the-domain.md) | Stateful logic repeats conditions or shape assumptions. |
+| [use-reversible-defaults](principles/use-reversible-defaults.md) ← `principle-never-block-on-the-human` | An authorized reversible choice needs a practical default. |
+| [converge-on-verified-target](principles/converge-on-verified-target.md) ← `principle-outcome-oriented-execution` | A migration risks stopping at an intermediate architecture. |
+| [verify-at-real-consumer](principles/verify-at-real-consumer.md) ← `principle-prove-it-works` | Choosing proof before declaring a requested outcome complete. |
+| [redesign-from-first-principles](principles/redesign-from-first-principles.md) | Integrating a requirement that changes the existing design. |
+| [separate-before-serializing-shared-state](principles/separate-before-serializing-shared-state.md) | Concurrent actors may write the same target. |
+| [sequence-verifiable-units](principles/sequence-verifiable-units.md) | Ordering a migration, sweep or dependent delivery units. |
+| [subtract-before-you-add](principles/subtract-before-you-add.md) | Selecting a code, test or behavior-bearing configuration change. |
+| [test-behavior-not-implementation](principles/test-behavior-not-implementation.md) | Adding, changing or retaining a test. |
+| [type-system-discipline](principles/type-system-discipline.md) | Choosing domain types or function signatures. |
+
+The shared [formal-check technique](formal-check.md) remains a reference for formal verification workflows. It does not duplicate their creation, maintenance or model-report entrypoints.

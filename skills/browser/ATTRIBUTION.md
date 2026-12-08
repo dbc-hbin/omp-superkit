@@ -27,7 +27,7 @@ by the original documentation do not replace the license for that documentation.
 The browser-related sections of upstream `packages/prompts-core/prompts/ultrawork/{codex,default,gemini,glm,gpt}.md`
 are represented by the shared native browser guidance and the existing local SUPER workflow pointers.
 They do not add another model-specific execution policy. Debugging, frontend, review-work,
-SUPER Run, SUPER mode, SUPER Loop, visual-qa and visualize retain their own deliverables while routing
+SUPER Run, SUPER mode, SUPER Research, visual-qa and visualize retain their own deliverables while routing
 page work through this skill; native desktop work follows OMP's native Eval `computer`
 contract (`help://eval/computer`).
 

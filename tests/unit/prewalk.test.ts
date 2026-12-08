@@ -68,7 +68,7 @@ test.each([
   "continue",
   "계속해",
   "super",
-  "/ulw-execute local://approved-plan.md",
+  "/custom-workflow local://approved-plan.md",
   "orchestrate",
   "superstack",
   "/superstack",

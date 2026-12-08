@@ -110,7 +110,7 @@ These artifacts have different formats:
   authorized content on a capable backend. Save via `harStop({ path: actualEvidencePath })` to a
   task-owned path. Confirm the expected retained entries and bodies, not just the file's existence.
 - A Chromium performance trace (`traceStart({ screenshots: true })`, then
-  `traceStop({ path: actualTracePath })`) is not OmOWright's `trace.jsonl` step log. Tracing is
+  `traceStop({ path: actualTracePath })`) records browser performance. Tracing is
   connection-level and can conflict with another trace on a shared browser.
 - Console/errors, DOM/a11y and performance metrics answer different questions. Screenshots and
   the action log show before/after state. CPU profiles and video are optional, separate evidence.

@@ -5,7 +5,7 @@ All reference files live flat in this directory. Three layers:
 - **Layer A — taste skills** (12 files): how to execute. Discipline, motion, spacing, anti-slop, output completeness.
 - **Layer B — design systems** (70 files): what it should look like. Brand-specific color/type/component tokens.
 
-**Resolve Phase 0 scope first.** Greenfield, explicit design-system/high-craft, and concrete-reference work follow the gate in the sibling `README.md`; ordinary existing-UI changes follow current rendered UI and component patterns without creating `DESIGN.md` or selecting a new brand direction. When a new direction is required, most non-trivial tasks load **one Layer A + one Layer B** together. Specialized phases (interaction and motion, app-shell layout, URL clones, real-product screen research) load the matching project-original operating reference — see the final section of this index. Rendered visual QA and accessibility/behavior checks remain required.
+**Resolve Phase 0 scope first.** Greenfield, explicit design-system/high-craft, and concrete-reference work follow the gate in the sibling `README.md`; ordinary existing-UI changes follow current rendered UI and component patterns without creating `DESIGN.md` or selecting a new brand direction. When a new direction is required, most non-trivial tasks load **one Layer A + one Layer B** together. Specialized phases (interaction and motion, app-shell layout, URL clones, real-product screen research) load the matching operating reference routed by `README.md`. [Anti-slop review](anti-slop.md) is an OMP-owned procedure for new directions and redesigns, not another Layer A style or Layer B brand. Rendered visual QA and accessibility/behavior checks remain required.
 
 ---
 

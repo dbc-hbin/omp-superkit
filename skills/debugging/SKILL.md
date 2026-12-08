@@ -28,11 +28,11 @@ For an existing profile, heap snapshot or spindump, use [recorded trace forensic
 
 ### Diagnose a performance issue, measure a change, or audit a claim
 
-Use [Perf issue](skill://superstack/references/perf-issue.md) to diagnose a reported slowdown on the real path and verify a fix when requested. Use [Hillclimb](skill://superstack/references/hillclimb.md) for sustained, authorized iteration against one metric. For an authorized baseline, before/after measurement, or comparative verdict alone, use the [benchmark checklist](references/methodology/benchmark-checklist.md). For an existing claim, use the same checklist to assess the recorded evidence without running anything unless authorized.
+Use the working loop and [benchmark checklist](references/methodology/benchmark-checklist.md) to diagnose or measure the real path. When Superstack is active, [Perf issue](skill://perf-issue) adds its one-fix trace workflow and [Hillclimb](skill://hillclimb) adds sustained iteration against one metric. Ordinary Debugging does not depend on either gated skill. For an existing claim, apply the checklist to its recorded evidence and distinguish inspection from any requested new measurements.
 
 ## Load references only when needed
 
-Start the investigation from the loop above; don't reopen references already read or load adjacent workflows. For unresolved native behavior, see the [OMP host reference](../super-loop/references/omp-contract.md).
+Start the investigation from the loop above; don't reopen references already read or load adjacent workflows. For unresolved native behavior, see the [OMP host reference](../super/references/omp-contract.md).
 
 Read the matching runtime reference **before attaching a debugger or instrumenting that runtime**, not merely because code uses that language:
 

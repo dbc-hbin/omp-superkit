@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Use this for an existing project verifier with Launch, Drive, and a feature map. Resolve ambiguity about which guide before acting. If none exists, stop and point to [Create a verification skill](../create-verification-skill/SKILL.md). The unit of coverage is the feature, not every sentence in the guide.
 
-Only correct the authorized verifier's own guide, feature map and harness. Don't change product code, install dependencies or managed skills, or cause unapproved target side effects. Keep temporary run notes in scratch, out of the change.
+Keep maintenance edits in the verifier's own guide, feature map and harness. Record product defects separately. Keep temporary run notes in scratch.
 
 ## 1. Audit the feature map and source
 

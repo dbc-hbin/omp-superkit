@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempDisposableSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { resolveSafeDocPath, scaffold } from "../../skills/super-plan/scripts/scaffold-plan.mjs";
 
 const root = resolve(import.meta.dir, "../../skills");
 
@@ -11,33 +10,6 @@ function runNode(cwd: string, script: string, status: number, ...args: string[])
   expect(result.exitCode, `${script}: ${result.stderr}`).toBe(status);
   return result;
 }
-
-test("plan scaffolding uses doc, preserves existing files and rejects unsafe paths", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "workflow-doc-"));
-  const cwd = temp.path;
-  mkdirSync(join(cwd, "doc"));
-  writeFileSync(join(cwd, "doc/guide.md"), "Existing documentation");
-  const options = { slug: "storage", intent: "clear", reviewRequired: true };
-  const draftPath = join("doc", "drafts", "storage.md");
-  const planPath = join("doc", "plans", "storage.md");
-  expect(await scaffold(cwd, { ...options, draftOnly: true })).toEqual([{ relPath: draftPath, status: "created" }]);
-  expect(existsSync(join(cwd, "doc/plans"))).toBe(false);
-  expect(readFileSync(join(cwd, draftPath), "utf8").match(/^plan_path: (.+)$/m)?.[1]).toBe("doc/plans/storage.md");
-  expect(await scaffold(cwd, options)).toEqual([{ relPath: draftPath, status: "exists" }, { relPath: planPath, status: "created" }]);
-  expect((await scaffold(cwd, options)).every(result => result.status === "exists")).toBe(true);
-  expect(readFileSync(join(cwd, "doc/guide.md"), "utf8")).toBe("Existing documentation");
-  expect(existsSync(join(cwd, ".omo"))).toBe(false);
-  for (const path of ["../doc/plans/escape.md", "src/doc/plans/escape.md", "doc/../escape.md", ".omo/plans/old.md", "doc/plans/invalid.json"]) expect(() => resolveSafeDocPath(cwd, path)).toThrow();
-  const cli = runNode(cwd, "super-plan/scripts/scaffold-plan.mjs", 0, "storage", "--stdout", "--review-required");
-  const output = JSON.parse(cli.stdout.toString());
-  expect(output.draft.path).toBe(draftPath);
-  expect(output.plan.path).toBe(planPath);
-  rmSync(join(cwd, "doc/plans"), { recursive: true });
-  mkdirSync(join(cwd, "outside"));
-  symlinkSync(join(cwd, "outside"), join(cwd, "doc/plans"));
-  await expect(scaffold(cwd, options)).rejects.toThrow(/symlink/);
-  expect(readdirSync(join(cwd, "outside"))).toEqual([]);
-});
 
 test("registered skill metadata and relative resource links resolve inside the shipped tree", () => {
   const names = new Set<string>();
@@ -64,7 +36,7 @@ test("registered skill metadata and relative resource links resolve inside the s
 });
 
 test("workflow templates resolve the matching SUPER skill resources", () => {
-  for (const command of ["superstack", "super-plan", "super-run", "super-loop", "super-research", "super-graph"]) {
+  for (const command of ["superstack", "super-plan", "super-run", "super-research", "super-graph"]) {
     const template = new URL(`../../prompts/${command}.md`, import.meta.url);
     const source = readFileSync(template, "utf8");
     const target = source.split("`")[1];
@@ -73,12 +45,12 @@ test("workflow templates resolve the matching SUPER skill resources", () => {
   }
 });
 
-test("SUPER Loop and Research CLI entry points run under Node", () => {
+test("Research checkpoint and report CLI entry points run under Node", () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "super-cli-"));
   writeFileSync(join(temp.path, "inputs.json"), JSON.stringify(["evidence.txt"]));
   writeFileSync(join(temp.path, "evidence.txt"), "Relevant input.");
   for (const [script, args, output] of [
-    ["super-loop/scripts/verify-state.mjs", ["snapshot-files", "inputs.json"], { tree: "explicit-files", capture_inputs: ["evidence.txt"] }],
+    ["super-research/scripts/verify-state.mjs", ["snapshot-files", "inputs.json"], { tree: "explicit-files", capture_inputs: ["evidence.txt"] }],
     ["super-research/scripts/report-tools.mjs", ["--help", "--json"], { commands: expect.arrayContaining(["fact verify", "outcome verify"]) }],
   ] as const) {
     expect(lstatSync(join(root, script)).isFile()).toBe(true); // npm does not include symlinks

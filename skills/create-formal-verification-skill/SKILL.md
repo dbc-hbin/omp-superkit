@@ -30,6 +30,6 @@ Discard the scratch break and any owned run state; keep the evidence separately.
 
 ## 4. Hand off
 
-Report the property and harm, tool and why it fits, run command, exact inputs and bounds, negative-control and unchanged results, findings in implementation terms, and what remains outside scope. Don't install dependencies or skills, publish, or cause unapproved target side effects as part of the procedure. Point to [Maintain a formal verification skill](../maintain-formal-verification-skill/SKILL.md) for drift; suggest a second target only if the investigation identified a close one.
+Report the property and harm, tool choice, run command, exact inputs and bounds, negative-control and unchanged results, findings in implementation terms, and what remains outside scope. Point to [Maintain a formal verification skill](../maintain-formal-verification-skill/SKILL.md) for drift. Suggest a second target only if the investigation identified a close one.
 
 Source: [pinned pstack procedure](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/create-formal-verification-skill/SKILL.md). [Attribution and license](../superstack/ATTRIBUTION.md).

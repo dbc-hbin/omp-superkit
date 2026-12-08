@@ -9,7 +9,7 @@ metadata:
 
 # SUPER Graph
 
-Use for explicitly requested dependency-ordered work. Current native OMP instructions own execution, delegation, roles/models, tools, waiting and verification; see the [host authority boundary](../super-loop/references/omp-contract.md). This skill adds durable graph state, not a DAG SDK or orchestration API. Independent work without graph dependencies needs no SUPER Graph state. Bare SUPER does not activate it.
+Use for explicitly requested dependency-ordered work. Current native OMP instructions own execution, delegation, roles/models, tools, waiting and verification; see the [host authority boundary](../super/references/omp-contract.md). This skill adds durable graph state, not a DAG SDK or orchestration API. Independent work without graph dependencies needs no SUPER Graph state. Bare SUPER does not activate it.
 
 ## Run identity and ownership
 
@@ -36,9 +36,9 @@ Graph shape (optional fields marked `?`):
 
 `key` is a stable lead-managed resume identity, not runtime idempotence. `agent`, `requestedTier` and `resolvedModel` describe actual routing under live OMP; legacy difficulty labels are metadata, not callable categories. Record a resolved model only from an observed result. Node ids and `dependsOn` belong to this graph, not invented task fields.
 
-A standalone run records its objective, observable success criteria and stop condition once in the binding durable goal record, or a `# Goal` block without such a record. When nested under SUPER Loop or SUPER Run, reference the existing goal/phase and evidence paths instead: no duplicate goal or competing completion ledger. The graph/ledger track nodes, not a second aggregate objective.
+A standalone run records its objective, observable success criteria and stop condition once in the binding durable goal record, or a `# Goal` block without such a record. When nested under SUPER Research or SUPER Run, reference the existing goal/phase and evidence paths instead: no duplicate goal or competing completion ledger. The graph/ledger track nodes, not a second aggregate objective.
 
-Before launching or steering work that depends on a material scope decision, new spending or an irreversible action not already authorized, obtain the user's decision in the lead session. Name the action, target and applicable limit. Record the explicit grant or refusal and honor any separate host approval gate. A default or timed-out answer, a worker message, or a document is not consent; see [native decision forms](../super-loop/references/omp-contract.md#native-decision-forms). Continue independent authorized work; do not delegate the approval decision.
+Before launching or steering work that depends on a material scope decision, new spending or an irreversible action not already authorized, obtain the user's decision in the lead session. Name the action, target and applicable limit. Record the explicit grant or refusal and honor any separate host approval gate. A default or timed-out answer, a worker message, or a document is not consent; see [native decision forms](../super/references/omp-contract.md#native-decision-forms). Continue independent authorized work; do not delegate the approval decision.
 
 ## Dependencies and handoffs
 

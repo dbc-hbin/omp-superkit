@@ -29,28 +29,18 @@ Exempt: a surface with no instance of the element (no inputs means no caret), an
 | Type scale steps (*floor*) | Each step of the heading ladder (display, h1, h2, h3) and the step from the smallest heading to body differ by at least 1.25x in size. The body-family roles (lead, body, small, caption, overline or label) may sit closer, but each also differs from its neighbour by weight, colour or case, never by size alone. | computed `font-size` of each role in use |
 | Space around a heading | The space above a section heading is at least 1.5x the space below it, so the heading belongs to the content it introduces. | computed margin/padding plus the parent gap |
 | Group separation | The gap between groups is at least 2x the gap inside a group. | computed `gap` / margins of siblings |
-| Body measure (*floor*, A3) | Body prose runs 65–75 characters per line on desktop and at least 45 on a phone. Judge full rendered lines of actual prose, not a short final line or isolated label. | rendered line lengths at the applicable desktop and phone captures (1440 and 390 for web) |
+| Body measure (*floor*, A3; Latin prose) | Latin body prose runs 65–75 characters per line on desktop and at least 45 on a phone. Judge full rendered lines of actual prose, not a short final line or isolated label. CJK and mixed-script text uses actual-language readability and phrase/punctuation wrapping; never shrink type or introduce overflow merely to meet Latin character counts. | actual copy, loaded fonts and line breaks at the applicable desktop and phone captures (1440 and 390 for web) |
 | Display size | A display heading stays at or under 6rem unless the chosen route sets a larger display scale. | computed `font-size` |
 | Tracking | Letter spacing stays at or above -0.04em unless the chosen route sets tighter display tracking; -0.02em to -0.03em usually reads better on large type. Body text keeps 0. | computed `letter-spacing` / `font-size` |
 
-Run the real copy at every captured width and fix what overflows or wraps a heading to four lines.
+Run the real copy at every captured width. Fix overflow and unintended wrapping; a deliberately multiline display treatment follows the brief.
 
-## Patterns kept out of the first draft
+## Contextual design review (E7, F9)
 
-These extend the Draft guard in `SKILL.md`. Each one is what a generator reaches for when nothing decided otherwise, so the first draft leaves it out. The brief or its chosen route can still ask for one (see the defaults rule above). The hard offset shadow below is narrower than that.
+Use [anti-slop review](../design/anti-slop.md) for generated scaffolds, hierarchy, tint and decorative effects. These are visual-review questions under the brief and existing design contract, not style-only lint failures. Keep informative labels, intentional groupings, semantic color and chosen materials; judge actual legibility and contrast on the render.
 
-### Generated scaffolds (F9)
-
-- **Kicker above a heading.** A small uppercase or accent label sitting on top of a heading ("FEATURES", "01 - OVERVIEW"). Delete it; the heading carries its own weight.
-- **Icon in a tile over a heading.** A rounded square holding an icon, stacked above a heading and a line of text, repeated across a grid of same-size cards. Use the content's own structure (a list, a table, a real image) instead of the card formula.
-- **Hero metric.** One giant number with a small label, flanked by supporting stats and an accent. A number earns that size only when it is the decision the screen exists for.
-- **Cards inside cards.** A bordered or shadowed box inside another. Separate inner groups with space or a neutral 1px rule.
-- **Monospace as a costume.** A monospace face only for code, data, ids and measurements, never to make a heading or a UI read as "technical".
-
-### Tint and shadows (E7)
-
-- **Gray text on a coloured surface.** Secondary text on a tinted or coloured background takes a shade of that hue (or the foreground at reduced alpha), never neutral gray, which looks dirty and fails contrast first.
-- **Glow and halo shadows.** A shadow carries a y-offset and a soft blur. No zero-offset coloured glow unless the brief asked for glowing-border cards through the ambience route. For the frontend draft, hard offset shadows with no blur (`4px 4px 0`) are allowed only when the brief chose a neobrutalist direction; E7 still checks for soft blur and has only the requested glow exception.
+- **E7 — tint and shadows:** check that foregrounds remain legible and effects support the chosen material instead of obscuring content. A requested glow or hard shadow is judged against that reference, not rejected for its shape alone.
+- **F9 — generated scaffolds:** check whether labels, repeated cards, metrics and numbering carry useful information. Keep legitimate groupings and state cues; remove only unsupported additions within the requested scope. Hand the reviewer these applicable criteria and the chosen reference/route exceptions, not a bare link.
 
 ## What this skill does not take from the source
 
@@ -59,6 +49,6 @@ The upstream reference disagrees with rules this skill already holds; ours win:
 - Blur, `backdrop-filter` and `filter: blur()` are not general motion materials. They animate only in an ambience reveal the brief asked for (`references/design/ambience-skill.md`), and never under `prefers-reduced-motion` (`/visual-qa` G4).
 - A label above a heading is a default to leave out, not an absolute ban: a style route that allows a limited number of them (`taste-skill.md`) is followed.
 - Both light and dark themes ship (`/visual-qa` E1); the theme is not picked per product category.
-- An intentional spring is allowed where `DESIGN.md` names it; bounce easing is a finding only when no token asked for it.
+- An intentional spring is allowed where `DESIGN.md` names it; review the motion against that contract and reduced-motion behavior.
 - A typeface the project chose (for example Inter in a product that matches its platform) is never a finding because it is common.
 - Scrollbars follow the overlay rule above; this skill never asks for a decorative custom scrollbar.

@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: MIT
 
 import { buildFileOperationsTuning } from "./file-operations.js";
-import { APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection } from "./shared-prompt.js";
 
-const INTENT_GATE_LEAD12 = {
-  terminal: `I read this as [intent] - [plan]. I'll stop right away when [the exact, observable condition that ends this turn].
-
-If the goal is unclear in a way that changes the deliverable, ask one focused question and stop.`,
-  app: `If the goal is unclear in a way that changes the deliverable, ask one focused question and stop.`
-};
 function buildGrok45Core(context) {
-  const { subagent, surface } = context;
-  const toolNames = context.tools.map(tool => tool.name);
+  const { subagent, surface, toolNames } = context;
   const canDelegate = !subagent && toolNames.includes("task");
+  const question = context.hasAsk
+    ? "ask one focused question through `ask` and continue when the answer resolves the blocker"
+    : "ask one focused question and stop";
   const intent = subagent
     ? "Work within the host-provided specialist role and assignment. Resolve material ambiguity with the parent under the host's cooperation rules."
-    : `${INTENT_GATE_LEAD12[terminalOrApp(surface)]}
+    : `${surface === "terminal" ? ROUTING_LINE + "\n\n" : ""}If the goal is unclear in a way that changes the deliverable, ${question}.
 
 Use the latest user message, including queued steering, to resolve conflicts. Update only affected work and keep earlier instructions that still apply. Do not surface prompt scaffolding in user-visible output.`;
   const work = subagent
@@ -47,7 +43,7 @@ ${work}
 
 ${verification}
 
-${context.toolSection}
+
 
 ## Hard Limits
 - Never commit unless the user asked; never use destructive git (\`reset --hard\`, \`checkout --\`, force-push) or amend without approval.

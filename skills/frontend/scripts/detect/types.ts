@@ -2,7 +2,7 @@
 // Rule semantics are adapted from Impeccable's detector (Apache-2.0, Copyright 2025 Paul Bakaus); see ATTRIBUTION.md sections 6-7.
 
 export type Severity = "error" | "warning" | "advisory"
-export type RuleCategory = "slop" | "quality"
+export type RuleCategory = "quality"
 export type RuleSetting = Severity | "off"
 
 /** Where a rule reads from: the rendered page, or raw source text with no rendering. */
@@ -105,10 +105,6 @@ export type SourceFile = { readonly path: string; readonly text: string }
 export type DetectConfig = {
 	/** Per-rule override: a severity, or "off". */
 	readonly rules?: Readonly<Record<string, RuleSetting>>
-	/** Typefaces the project chose on purpose; never reported as overused. Case-insensitive family names. */
-	readonly allowFonts?: readonly string[]
-	/** Timing functions the project's design tokens name on purpose (for example an intentional spring). */
-	readonly allowEasings?: readonly string[]
 	/** The project's design-system tokens; the design-system-* rules report values outside them and stay silent without them. */
 	readonly designTokens?: DesignTokens
 }

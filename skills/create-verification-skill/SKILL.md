@@ -37,6 +37,6 @@ List real entry points and record which were exercised; verifying one does not v
 
 Follow the written instructions end to end from empty state: Launch, Doctor, drive one mapped feature on the real surface, capture evidence, and clean up. Correct failed guide steps and follow cleanup after every attempt. After cleanup, confirm the evidence still exists at the named location. For a stand-in run, list every setup step the stand-in performed that the target will not, and leave those steps and any other real-target gaps unverified.
 
-Deliver the skill, map, exercised entry point and retained evidence. If the run, proof, or authorized destination is unavailable, return an editable draft, the exact blocker and the unverified scope. This procedure does not authorize dependency or managed-skill installation, product fixes, unapproved target side effects, or publication. Point to [Maintain a verification skill](../maintain-verification-skill/SKILL.md) for upkeep; suggest a cadence only if asked.
+Deliver the skill, map, exercised entry point and retained evidence. If the procedure could not run, identify the draft and the precise missing proof. Point to [Maintain a verification skill](../maintain-verification-skill/SKILL.md) for upkeep. Suggest a cadence only if asked.
 
 Source: [pinned pstack procedure](https://github.com/backnotprop/pstack/blob/c3fd8951cf011a176f0885005688110bc66e4f8d/skills/create-verification-skill/SKILL.md). [Attribution and license](../superstack/ATTRIBUTION.md).

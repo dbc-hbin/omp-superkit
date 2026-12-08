@@ -91,6 +91,7 @@ function validateDeliverable(row, index, errors) {
 	check(errors, DELIVERABLE_FORMATS.includes(row.format), `${at}.format must be one of ${DELIVERABLE_FORMATS.join(", ")}`)
 	check(errors, DELIVERABLE_STATUSES.includes(row.status), `${at}.status must be one of ${DELIVERABLE_STATUSES.join(", ")}`)
 	check(errors, typeof row.promised === "boolean", `${at}.promised must be a boolean`)
+	if (row.outstandingRepair !== undefined) check(errors, ["repair", "block"].includes(row.outstandingRepair), `${at}.outstandingRepair must be repair or block`)
 	check(errors, typeof row.updatedAt === "string" && ISO_DATE.test(row.updatedAt), `${at}.updatedAt must be an ISO timestamp`)
 	for (const key of ["path", "reason"]) {
 		if (row[key] !== undefined) check(errors, typeof row[key] === "string", `${at}.${key} must be a string`)

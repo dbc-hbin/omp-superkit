@@ -84,7 +84,7 @@ await tool.task({
 });
 ```
 
-Record returned child IDs in a pending set and collect results under the [native wait contract](../../../super-loop/references/omp-contract.md#waiting-for-native-results). Validate each delivered terminal result or its actual `agent://` output; use `structured.data` only when the runtime returns it. Do not declare the investigation complete with pending children. Message actual roster IDs via write, not fictional team recipients.
+Record returned child IDs in a pending set and collect results under the [native wait contract](../../../super/references/omp-contract.md#waiting-for-native-results). Validate each delivered terminal result or its actual `agent://` output; use `structured.data` only when the runtime returns it. Do not declare the investigation complete with pending children. Message actual roster IDs via write, not fictional team recipients.
 
 ## Evidence capture discipline (both paths)
 

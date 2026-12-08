@@ -70,6 +70,105 @@ const skillBody = (name: string) => readFileSync(join(skillDirectory(name), "SKI
 const expandedSkill = (name: string, args: string, directory = skillDirectory(name)) =>
   `[IMPORTANT: User invoked the "${name}" skill; follow its instructions. Full skill below.]\n\n${skillBody(name)}\n\n---\n\n[Skill directory: ${directory}]\nResolve relative paths in this skill against this directory.${args ? `\n\nUser: ${args}` : ""}`;
 
+describe("native SUPER Plan admission", () => {
+  test("enters the native read-only mode before submitting the planning request", async () => {
+    const host = new Host();
+    host.context.mode = "tui";
+    const state = { goal: { status: "inactive" as const }, plan: { status: "active" as const } };
+    host.context.sessionModes = {
+      getState: () => state,
+      set: async request => {
+        expect(request).toEqual({ mode: "plan", action: "enter" });
+        expect(host.submitted).toBeUndefined();
+        return { ok: true, changed: true, state };
+      },
+    };
+    await host.command("super-plan", "Plan the import");
+    expect(host.submitted).toBe("super-plan ultrathink\n\nPlan the import");
+    expect(host.entries).toEqual([]);
+    expect(host.emit("input", { text: "super-plan inspect only", source: "interactive" }))
+      .toEqual({ text: "/super-plan ultrathink inspect only" });
+  });
+
+  test.each(["busy", "conflict", "disabled", "invalid_request"])("a native %s refusal submits no model request", async code => {
+    const host = new Host();
+    host.context.mode = "tui";
+    host.context.sessionModes = {
+      getState: () => ({ goal: { status: "inactive" } }),
+      set: async () => ({ ok: false, code, message: "Native " + code }),
+    };
+    await host.command("super-plan", "Plan the import");
+    expect(host.submitted).toBeUndefined();
+    expect(host.warnings).toEqual(["SUPER Plan: Native " + code]);
+  });
+
+  test("routes accepted terminal spellings through the canonical command and preserves the arguments", () => {
+    const host = new Host();
+    host.context.mode = "tui";
+    for (const [text, expected] of [
+      ["SUPER-PLAN Keep Case", "/super-plan ultrathink Keep Case"],
+      ["  /SuPeR-pLaN orchestrate Keep Case", "/super-plan orchestrate Keep Case"],
+      ["super-plan: Compare A:B", "/super-plan ultrathink : Compare A:B"],
+      ["super-plan. jevify Keep Case", "/super-plan . jevify Keep Case"],
+    ]) {
+      expect(host.emit("input", { text, source: "interactive" })).toEqual({ text: expected });
+    }
+    for (const text of ["super-plan.md", "super-plan./notes", "/super-plan/notes", "`SUPER-PLAN`",
+      "> super-plan: quoted", "Do not use super-plan: Keep Case", "/skill:super-plan Keep Case"]) {
+      expect(host.emit("input", { text, source: "interactive" })).toBeUndefined();
+    }
+  });
+
+  test("an inactive result or a changed session cannot dispatch the request", async () => {
+    for (const stale of [false, true]) {
+      const host = new Host();
+      host.context.mode = "tui";
+      host.context.sessionModes = {
+        getState: () => ({ goal: { status: "inactive" } }),
+        set: async () => {
+          if (stale) host.sessionId = "another-session";
+          return { ok: true, changed: false, state: {
+            goal: { status: "inactive" }, plan: { status: stale ? "active" : "inactive" },
+          } };
+        },
+      };
+      await host.command("super-plan", "Plan the import");
+      expect(host.submitted).toBeUndefined();
+    }
+  });
+
+  test("a surface without mode control keeps the planning-only skill route", async () => {
+    const host = new Host();
+    host.context.mode = "rpc";
+    host.context.sessionModes = {
+      getState: () => ({ goal: { status: "inactive" } }),
+      set: async () => { throw new Error("RPC mode control is unavailable even when the host exposes a stub"); },
+    };
+    await host.command("super-plan", "Return a plan only");
+    expect(host.submitted).toBe("super-plan ultrathink\n\nReturn a plan only");
+    expect(host.entries).toEqual([]);
+    expect(host.warnings).toEqual([]);
+    const prepared = host.prepare(host.submitted!, "extension");
+    expect(prepared?.message?.content).toContain(skillDirectory("super-plan"));
+  });
+
+  test("disabled workflows keep ordinary input and child commands cannot enter planning", async () => {
+    for (const child of [false, true]) {
+      const host = new Host();
+      host.context.mode = "tui";
+      if (child) host.context.agent.kind = "sub";
+      else host.flags.set("super-workflows-disabled", true);
+      host.context.sessionModes = {
+        getState: () => ({ goal: { status: "inactive" } }),
+        set: async () => { throw new Error("Unexpected mode transition"); },
+      };
+      await host.command("super-plan", "Plan the import");
+      if (child) expect(host.submitted).toBeUndefined();
+      else expect(host.submitted).toBe("super-plan\n\nPlan the import");
+    }
+  });
+});
+
 describe("Native SUPER session behavior", () => {
   function activeGoalHost() {
     const host = new Host();
@@ -295,7 +394,7 @@ describe("Native SUPER session behavior", () => {
   });
   test("registered SUPER commands select their workflow and native mode", async () => {
     for (const [name, keyword] of [
-      ["super", ""], ["super-plan", "ultrathink"], ["super-loop", "orchestrate"],
+      ["super", ""], ["super-plan", "ultrathink"],
       ["super-run", "orchestrate"], ["super-research", "workflowz"], ["super-graph", "workflowz"],
     ]) {
       const host = new Host();
@@ -318,7 +417,6 @@ describe("Native SUPER session behavior", () => {
     for (const [text, connected] of [
       ["/super-plan", "/super-plan ultrathink"],
       ["super-plan task", "super-plan ultrathink task"],
-      ["super-loop task", "super-loop orchestrate task"],
       ["super-run task", "super-run orchestrate task"],
       ["super-research task", "super-research workflowz task"],
       ["super-graph task", "super-graph workflowz task"],
@@ -327,12 +425,13 @@ describe("Native SUPER session behavior", () => {
       ["/super-run use workflowz.", "/super-run use workflowz."],
       ["/super-run use workflowz.ts", "/super-run orchestrate use workflowz.ts"],
       ["/super-plan jevify task", "/super-plan jevify task"],
-      ["/super-loop don't use orchestrate", "/super-loop don't use orchestrate"],
+      ["/super-run don't use orchestrate", "/super-run don't use orchestrate"],
     ]) {
       const host = new Host();
       for (const source of ["interactive", "rpc"]) {
-        expect(host.emit("input", { text, source })).toEqual({ text: connected });
-        expect(host.emit("input", { text: connected, source })).toEqual({ text: connected });
+        const expected = source === "interactive" && text.startsWith("super-plan ") ? "/" + connected : connected;
+        expect(host.emit("input", { text, source })).toEqual({ text: expected });
+        expect(host.emit("input", { text: expected, source })).toEqual({ text: expected });
       }
     }
   });
@@ -354,7 +453,7 @@ describe("Native SUPER session behavior", () => {
     expect(host.emit("input", { text: "/super-plan task", source: "rpc" })).toBeUndefined();
   });
 
-  test("direct SUPER input enters native goal mode while workflow-specific commands keep their durable loop", () => {
+  test("direct SUPER input enters native goal mode", () => {
     const host = new Host();
     for (const text of ["super ship the fix", "/super ship the fix", "/SUPER 사진에서 셰이더 후보를 좁혀줘.", "/super"]) {
       const result = host.emit("input", { text, source: "interactive" });
@@ -362,7 +461,7 @@ describe("Native SUPER session behavior", () => {
     }
     expect(host.prepare("super ship the fix")?.systemPrompt.some(block => block.startsWith("<omp-super-policy>"))).toBe(true);
 
-    for (const text of ["Explain `/super`", "Explain /super", "What does /super-plan do?", "Read /super/notes.md", "Explain super", "Please use super-loop for this task"]) {
+    for (const text of ["Explain `/super`", "Explain /super", "What does /super-plan do?", "Read /super/notes.md", "Explain super", "Please use super-research for this task"]) {
       expect(host.emit("input", { text, source: "interactive" })).toBeUndefined();
     }
     for (const source of ["rpc", "extension"]) {
@@ -379,12 +478,11 @@ describe("Native SUPER session behavior", () => {
       host.emit("goal_updated", { goal: status ? { status } : null, state: { enabled: false } });
       expect(host.emit("input", { text: "super start the next goal", source: "interactive" })).toEqual({ text: "/goal super start the next goal" });
     }
-    expect(host.emit("input", { text: "super-loop continue the ledger", source: "interactive" })).toEqual({ text: "super-loop orchestrate continue the ledger" });
   });
 
   test("explicit specialised invocations never create a competing plain goal, including with pointers disabled", () => {
     for (const disabled of [false, true]) {
-      for (const text of ["/super-loop the task", "super-plan the task", "/super-run the task", "super-research the task", "super-graph the task"]) {
+      for (const text of ["super-plan the task", "/super-run the task", "super-research the task", "super-graph the task"]) {
         const host = new Host();
         host.flags.set("super-workflows-disabled", disabled);
         const result = host.emit("input", { text, source: "interactive" }) as { text: string } | undefined;
@@ -407,7 +505,7 @@ describe("Native SUPER session behavior", () => {
   });
   test("quoted keywords, pointer blocks, skill-name-only commands and extension input cannot arm SUPER", () => {
     const host = new Host();
-    for (const text of ["ordinary task", "/skill:super-plan", "`super`", "``super``", "```js\nsuper\n```", "~~~\nsuper\n~~~", "```\nsuper", "<omp-super-loop-pointer>super-loop</omp-super-loop-pointer>", "<super-mode>super</super-mode>", "<omp-super-reminder>super-loop resume</omp-super-reminder>"]) {
+    for (const text of ["ordinary task", "/skill:super-plan", "`super`", "``super``", "```js\nsuper\n```", "~~~\nsuper\n~~~", "```\nsuper", "<omp-super-research-pointer>super-research</omp-super-research-pointer>", "<super-mode>super</super-mode>", "<omp-super-reminder>super-research resume</omp-super-reminder>"]) {
       expect(host.prepare(text)).toBeUndefined();
     }
     expect(host.prepare("super build this", "extension")).toBeUndefined();
@@ -440,7 +538,7 @@ describe("Native SUPER session behavior", () => {
   });
 
   test("native expanded skills activate only from user arguments, never their bodies", () => {
-    for (const name of ["review-work", "super", "super-plan", "super-run", "super-loop", "super-research", "super-graph"]) {
+    for (const name of ["review-work", "super", "super-plan", "super-run", "super-research", "super-graph"]) {
       for (const args of ["", "inspect the contract", "super fix this", "inspect first\nsuper fix this", "super-plan plan this", "Explain `super-plan`", "Do not use super; inspect this", "super-graph do this"]) {
         const expanded = expandedSkill(name, args);
         const slash = `/skill:${name} ${args}`;
@@ -463,9 +561,9 @@ describe("Native SUPER session behavior", () => {
     }
   });
 
-  test("retired skill IDs are not remapped in saved native skill messages", () => {
+  test("custom skill IDs are preserved in native skill messages", () => {
     const host = new Host();
-    const name = "ulw-plan";
+    const name = "custom-plan";
     const directory = skillDirectory(name);
     const args = "Read this saved plan.";
     const text = `[IMPORTANT: User invoked the "${name}" skill; follow its instructions. Full skill below.]\n\nSaved plan instructions.\n\n---\n\n[Skill directory: ${directory}]\nResolve relative paths in this skill against this directory.\n\nUser: ${args}`;
@@ -479,12 +577,12 @@ describe("Native SUPER session behavior", () => {
 
   test("references, prohibitions and relayed text do not arm or emit workflow pointers", () => {
     for (const text of [
-      "Explain super", "Explain /super", "What does /super-plan do?", "Please use super-loop for this task",
-      "check doc/super-loop/notes.md, then super the fix", "Do not use tmux, but /super the fix", "don't run the old one; super the new one", "> old super-plan\n/super fix it",
+      "Explain super", "Explain /super", "What does /super-plan do?", "Please use super-research for this task",
+      "check doc/super-research/notes.md, then super the fix", "Do not use tmux, but /super the fix", "don't run the old one; super the new one", "> old super-plan\n/super fix it",
       "super-plan.md", "super.md", "branch fix/super-plan-gate", "super-graph-runner", "super-research_v2", "super-run/ledger.jsonl", "read C:\\super-plan\\notes.md",
-      "Do not use super; fix this normally", "Don't load super-graph or super-research", "never run super-loop or any skill here",
-      "> super-plan the old task", "[REPORT] worker mentioned super-loop", "[worker -> parent] super-research", "Worker (abc), parent: super-loop",
-      'Explain "super-plan"', "Explain \u201Csuper-loop\u201D", "see https://example.com/search?q=super&page=2", "https://example.com/super-plan",
+      "Do not use super; fix this normally", "Don't load super-graph or super-research", "never run super-research or any skill here",
+      "> super-plan the old task", "[REPORT] worker mentioned super-research", "[worker -> parent] super-research", "Worker (abc), parent: super-research",
+      'Explain "super-plan"', "Explain \u201Csuper-research\u201D", "see https://example.com/search?q=super&page=2", "https://example.com/super-plan",
     ]) {
       const host = new Host();
       expect({ text, prepared: host.prepare(text) }).toEqual({ text, prepared: undefined });
@@ -494,7 +592,7 @@ describe("Native SUPER session behavior", () => {
   });
 
   test("leading SUPER invocations activate while references and contrast clauses remain arguments", () => {
-    for (const text of ["super-loop fix it", "SUPER: fix it", "super-plan.", "/super check doc/super-loop/notes.md", "/super Do not use tmux, but fix it", "  /super-loop fix this", "\nSUPER fix this"]) {
+    for (const text of ["super-research fix it", "SUPER: fix it", "super-plan.", "/super check doc/super-research/notes.md", "/super Do not use tmux, but fix it", "  /super-research fix this", "\nSUPER fix this"]) {
       expect(new Host().prepare(text)?.systemPrompt.some(block => block.startsWith("<omp-super-policy>"))).toBe(true);
     }
     const graph = new Host();
@@ -530,11 +628,11 @@ describe("Native SUPER session behavior", () => {
     expect(cli.emit("before_agent_start", { prompt: "super task", systemPrompt: ["host"] })).toBeDefined();
     const child = new Host();
     child.context.agent.kind = "sub";
-    for (const prompt of ["SUPER: implement only your assigned unit", "super-plan", "super-research", "super-graph", "super-loop", "super-run"]) {
+    for (const prompt of ["SUPER: implement only your assigned unit", "super-plan", "super-research", "super-graph", "super-run"]) {
       expect(child.prepare(prompt)).toBeUndefined();
       expect(child.emit("before_agent_start", { prompt, systemPrompt: ["host"] })).toBeUndefined();
     }
-    await child.command("super-loop", "the assigned unit");
+    await child.command("super-research", "the assigned unit");
     expect(child.prepare(child.submitted!, "extension")).toBeUndefined();
     expect(child.entries).toHaveLength(0);
     child.entries = [...cli.entries];
@@ -545,11 +643,9 @@ describe("Native SUPER session behavior", () => {
     expect(child.emit("session_stop", { signal: new AbortController().signal })).toBeUndefined();
   });
 
-  test("retired names cannot register commands, arm SUPER, select a workflow or inject keywords", () => {
+  test("unknown names cannot register commands, arm SUPER, select a workflow or inject keywords", () => {
     const host = new Host();
-    for (const name of ["ulw", "ultrawork", "ulw-plan", "ulw-loop", "ulw-execute", "ulw-research", "mass-ulw",
-      "ULTRAWORK", "ulw plan", "ulwplan", "ulw loop", "ulwloop", "ulw execute", "ulwexecute", "ulw research",
-      "ulwresearch", "mass ulw", "massulw", "ulw mass", "ulwmass", "mulw", "meth", "mass ulw research", "methresearch"]) {
+    for (const name of ["custom-workflow", "super-extra", "super-plan-old"]) {
       expect(host.commands.has(name)).toBe(false);
       for (const text of [`${name} a task`, `/${name} a task`]) {
         for (const source of ["interactive", "rpc"] as const) {
@@ -566,7 +662,7 @@ describe("Native SUPER session behavior", () => {
     const host = new Host();
     host.flags.set("super-disabled", true);
     host.flags.set("super-workflows-disabled", true);
-    expect(host.prepare("super-loop task")).toBeUndefined();
+    expect(host.prepare("super-research task")).toBeUndefined();
     expect(host.entries).toHaveLength(0);
   });
 });
@@ -654,125 +750,77 @@ describe("Superstack routing boundaries", () => {
 });
 
 describe("evidence-bound SUPER continuations", () => {
-  function openRunLedger(cwd: string, plan = "doc/plans/test.md", session_id = "test-session") {
-    mkdirSync(join(cwd, "doc/super-run"), { recursive: true });
-    writeFileSync(join(cwd, "doc/super-run/ledger.jsonl"), JSON.stringify({ event: "open", plan, session_id }) + "\n");
-  }
-
-  test("native plans continue from session-owned execution progress without a filesystem plan or checkbox rewrite", () => {
+  test("retired run records never schedule work or change retained evidence", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "omp-super-test-"));
     try {
-      const host = new Host(cwd);
-      mkdirSync(join(cwd, "doc"));
-      const path = join(cwd, "doc/boulder.json");
-      const work = {
-        status: "active", session_ids: ["omp:other-session"], active_plan: "local://approved-plan.md",
-        execution_tasks: [{ plan_ref: "Approach step 1", status: "pending" }, { plan_ref: "Verification", status: "pending" }],
+      mkdirSync(join(cwd, "doc/plans"), { recursive: true });
+      mkdirSync(join(cwd, "doc/super-run"));
+      const records = {
+        "doc/plans/test.md": "## Todos\n- [ ] 1. An approved old task\n",
+        "doc/boulder.json": JSON.stringify({ works: { test: {
+          status: "active", session_ids: ["omp:test-session"], active_plan: "doc/plans/test.md",
+          execution_tasks: [{ plan_ref: "Approach step 1", status: "pending" }],
+        } } }),
+        "doc/super-run/ledger.jsonl": JSON.stringify({ session_id: "test-session", plan: "doc/plans/test.md", event: "open" }) + "\n",
       };
-      const save = () => writeFileSync(path, JSON.stringify({ works: { test: work } }));
+      for (const [path, content] of Object.entries(records)) writeFileSync(join(cwd, path), content);
+      const host = new Host(cwd);
+      host.prepare("/super-run execute the approved plan", "rpc");
       const signal = new AbortController().signal;
-      save();
-      openRunLedger(cwd, "local://approved-plan.md");
-      host.prepare("/super-run execute the approved native plan", "rpc");
       expect(host.emit("session_stop", { signal })).toBeUndefined();
-      work.session_ids = ["omp:test-session"];
-      for (const status of ["pending", "blocked", "complete"]) {
-        work.execution_tasks = [{ plan_ref: "Approach step 1", status }, { plan_ref: "Verification", status: status === "complete" ? "complete" : "pending" }];
-        save();
-        const before = readFileSync(path, "utf8");
-        const result = host.emit("session_stop", { signal }) as Continued;
-        expect(result.continue).toBe(true);
-        expect(result.additionalContext).toContain("local://approved-plan.md");
-        expect(host.emit("session_stop", { signal })).toBeUndefined();
-        expect(readFileSync(path, "utf8")).toBe(before);
-      }
-      work.execution_tasks = [{ plan_ref: "Approach step 1", status: "blocked" }, { plan_ref: "Verification", status: "complete" }];
-      save();
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      work.execution_tasks = [{ plan_ref: "Approach step 1", status: "pending" }];
-      for (const status of ["paused", "blocked", "complete", "cancelled"]) {
-        work.status = status;
-        save();
-        expect(host.emit("session_stop", { signal })).toBeUndefined();
-      }
-      expect(existsSync(join(cwd, "doc/plans"))).toBe(false);
+      await host.command("resume-continuation");
+      expect(host.submitted).toBeUndefined();
+      for (const [path, content] of Object.entries(records)) expect(readFileSync(join(cwd, path), "utf8")).toBe(content);
+      // A retired record is not parsed, even if it contains an interrupted write.
+      writeFileSync(join(cwd, "doc/boulder.json"), "{");
+      await host.command("resume-continuation");
+      expect(host.warnings).toEqual([]);
+      expect(host.submitted).toBeUndefined();
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   });
 
-  test("native plan continuation requires a nonempty valid execution task set", () => {
+  test("selecting native planning or execution releases Research continuation", () => {
     const cwd = mkdtempSync(join(tmpdir(), "omp-super-test-"));
     try {
-      openRunLedger(cwd, "local://approved-plan.md");
-      for (const execution_tasks of [undefined, [], [{ plan_ref: "", status: "pending" }], [{ plan_ref: "Approach step 1", status: "approved" }], [{ plan_ref: "Approach step 1", status: "pending" }, null]]) {
-        writeFileSync(join(cwd, "doc/boulder.json"), JSON.stringify({ works: { test: {
-          status: "active", session_ids: ["omp:test-session"], active_plan: "local://approved-plan.md", execution_tasks,
-        } } }));
+      const dir = join(cwd, "doc/super-research/test-session");
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, "goals.json");
+      const state = { status: "active", goals: [{ status: "pending" }] };
+      const signal = new AbortController().signal;
+      for (const name of ["super-plan", "super-run"]) {
         const host = new Host(cwd);
-        host.prepare("/super-run execute the approved native plan", "rpc");
-        expect(host.emit("session_stop", { signal: new AbortController().signal })).toBeUndefined();
-      }
-    } finally { rmSync(cwd, { recursive: true, force: true }); }
-  });
-
-  test("SUPER Run closes blocked rows while independent and final-verification tasks continue", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "omp-super-test-"));
-    try {
-      const host = new Host(cwd);
-      mkdirSync(join(cwd, "doc/plans"), { recursive: true });
-      const plan = join(cwd, "doc/plans/test.md");
-      const boulder = join(cwd, "doc/boulder.json");
-      const work = { status: "active", session_ids: ["omp:test-session"], active_plan: "doc/plans/test.md" };
-      writeFileSync(boulder, JSON.stringify({ works: { test: work } }));
-      openRunLedger(cwd);
-      host.prepare("/super-run execute the approved plan", "rpc");
-      const signal = new AbortController().signal;
-      const blocked = "## Todos\n- [~] 1. Missing product behavior\n- [~] 2. blocked by 1\n";
-      for (const remaining of ["- [ ] 3. Independent task\n\n## Final verification wave\n- [ ] F1. Verify delivered work\n", "- [x] 3. Independent task\n\n## Final verification wave\n- [ ] F1. Verify delivered work\n", "- [x] 3. Independent task\n\n## Final verification wave\n- [x] F1. Verify delivered work\n", ""]) {
-        writeFileSync(plan, blocked + remaining);
-        const result = host.emit("session_stop", { signal });
-        if (remaining.includes("- [ ]")) expect((result as Continued).continue).toBe(true);
-        else expect(result).toBeUndefined();
+        writeFileSync(path, JSON.stringify(state));
+        host.prepare("/super-research continue selected work", "rpc");
+        expect((host.emit("session_stop", { signal }) as Continued).continue).toBe(true);
+        const next = JSON.stringify({ ...state, revision: 2 });
+        writeFileSync(path, next);
+        host.prepare("/" + name + " use native progress", "rpc");
         expect(host.emit("session_stop", { signal })).toBeUndefined();
-        expect(readFileSync(plan, "utf8")).toBe(blocked + remaining);
-        expect(JSON.parse(readFileSync(boulder, "utf8")).works.test.status).toBe("active");
+        expect(readFileSync(path, "utf8")).toBe(next);
       }
-      work.status = "blocked";
-      writeFileSync(boulder, JSON.stringify({ works: { test: work } }));
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      host.emit("session_switch");
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   });
 
-  test("structured plans count only labeled rows under the actual TODO and final headings", () => {
+  test("Research resumes only when a goal's prerequisites are complete", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "omp-super-test-"));
     try {
-      mkdirSync(join(cwd, "doc/plans"), { recursive: true });
-      const plan = join(cwd, "doc/plans/test.md");
-      writeFileSync(join(cwd, "doc/boulder.json"), JSON.stringify({ works: { test: {
-        status: "active", session_ids: ["omp:test-session"], active_plan: "doc/plans/test.md",
-      } } }));
       const host = new Host(cwd);
-      openRunLedger(cwd);
-      host.prepare("/super-run execute the approved plan", "rpc");
+      const dir = join(cwd, "doc/super-research", host.sessionId);
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, "goals.json");
+      const collect = { id: "collect", status: "blocked", depends_on: [] };
+      const deliver = { id: "deliver", status: "pending", depends_on: ["collect"] };
+      const save = (...goals: typeof deliver[]) => writeFileSync(path, JSON.stringify({ status: "active", goals }));
       const signal = new AbortController().signal;
-      const notes = [
-        "## Scope", "- [ ] 1. Illustration not a task",
-        "## Todos ##", "### Wave A", "- [~] T1. Work blocked", "- [ ] Unnumbered note",
-        "  - [ ] 2. Nested acceptance", "- [ ] F2. Wrong section",
-        "<!--", "- [ ] T3. Commented example", "-->",
-        "````markdown", "```", "- [ ] T4. Fenced example", "`````",
-        "## Examples", "- [ ] 5. Under the examples heading",
-        "## FINAL VERIFICATION WAVE", "- [ ] 6. Not a final verification ID",
-      ].join("\r\n");
-      writeFileSync(plan, `${notes}\r\n- [X] F1. Verification was done\r\n`);
+      save(collect, deliver);
+      await host.command("resume-continuation");
+      expect(host.submitted).toBeUndefined();
+      host.prepare("/super-research continue", "rpc");
       expect(host.emit("session_stop", { signal })).toBeUndefined();
-      writeFileSync(plan, `${notes}\r\n- [ ] F1. Verification remains\r\n`);
-      expect((host.emit("session_stop", { signal }) as Continued).continue).toBe(true);
-      writeFileSync(plan, "## Notes\n- [ ] 1. Example\n## Todos\n- [ ] Not a numbered task\n");
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      writeFileSync(plan, "~~~markdown\n## Todos\n- [x] 1. Fake structure\n~~~\n* [ ] Unsectioned checkbox\n");
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
+      save(collect, deliver, { id: "independent", status: "in_progress", depends_on: [] });
+      expect(host.emit("session_stop", { signal })).toMatchObject({ continue: true });
+      save({ ...collect, status: "complete" }, deliver);
+      expect(host.emit("session_stop", { signal })).toMatchObject({ continue: true });
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   });
 
@@ -781,38 +829,22 @@ describe("evidence-bound SUPER continuations", () => {
     try {
       const host = new Host(cwd);
       const paths = ["test-session", "other-session"].map(id => {
-        const dir = join(cwd, "doc/super-loop", id);
+        const dir = join(cwd, "doc/super-research", id);
         mkdirSync(dir, { recursive: true });
         return join(dir, "goals.json");
       });
-      const loop = JSON.stringify({ status: "active", goals: [{ status: "in_progress" }] });
-      for (const path of paths) writeFileSync(path, loop);
-      mkdirSync(join(cwd, "doc/plans"));
-      const boulder = join(cwd, "doc/boulder.json");
-      const plan = join(cwd, "doc/plans/test.md");
-      const boulderState = JSON.stringify({ works: { test: {
-        status: "active", session_ids: ["omp:test-session"], active_plan: "doc/plans/test.md",
-      } } });
-      writeFileSync(boulder, boulderState);
-      const approvedPlan = "## Todos\n- [ ] 1. Owned task\n";
-      writeFileSync(plan, approvedPlan);
+      const checkpoint = JSON.stringify({ status: "active", goals: [{ status: "in_progress" }] });
+      for (const path of paths) writeFileSync(path, checkpoint);
       const signal = new AbortController().signal;
-      host.prepare("/super-run execute the approved plan", "rpc");
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      openRunLedger(cwd, "doc/plans/other.md");
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      openRunLedger(cwd, "doc/plans/test.md", "other-session");
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      openRunLedger(cwd);
-      expect((host.emit("session_stop", { signal }) as Continued).additionalContext).toContain(plan);
+      host.prepare("/super-research continue selected work", "rpc");
+      expect((host.emit("session_stop", { signal }) as Continued).additionalContext).toContain(paths[0]);
 
       await host.command("stop-continuation");
       await host.command("stop-continuation");
       expect(host.entries.filter(entry => entry.customType === "omp-super:continuation")).toHaveLength(1);
       expect(host.submitted).toBeUndefined();
       expect(host.emit("session_stop", { signal })).toBeUndefined();
-      expect(readFileSync(boulder, "utf8")).toBe(boulderState);
-      for (const path of paths) expect(readFileSync(path, "utf8")).toBe(loop);
+      for (const path of paths) expect(readFileSync(path, "utf8")).toBe(checkpoint);
 
       const restored = new Host(cwd);
       restored.entries = [...host.entries];
@@ -839,9 +871,9 @@ describe("evidence-bound SUPER continuations", () => {
       restored.flags.set("super-continuation-disabled", false);
       expect(restored.emit("session_stop", { signal })).toBeUndefined();
       await restored.command("resume-continuation");
-      expect(restored).toMatchObject({ submitted: expect.stringContaining(plan) });
+      expect(restored).toMatchObject({ submitted: expect.stringContaining(paths[0]) });
       expect(restored.emit("session_stop", { signal })).toBeUndefined();
-      expect(readFileSync(plan, "utf8")).toBe(approvedPlan);
+      expect(readFileSync(paths[0], "utf8")).toBe(checkpoint);
 
       restored.sessionId = "not-yet-owned";
       restored.emit("session_switch");
@@ -849,11 +881,11 @@ describe("evidence-bound SUPER continuations", () => {
       await restored.command("stop-continuation");
       await restored.command("resume-continuation");
       expect(restored.submitted).toBeUndefined();
-      const later = join(cwd, "doc/super-loop", restored.sessionId);
+      const later = join(cwd, "doc/super-research", restored.sessionId);
       mkdirSync(later);
-      writeFileSync(join(later, "goals.json"), loop);
+      writeFileSync(join(later, "goals.json"), checkpoint);
       expect(restored.emit("session_stop", { signal })).toBeUndefined();
-      restored.prepare("/super-loop continue the selected work", "rpc");
+      restored.prepare("/super-research continue the selected work", "rpc");
       expect((restored.emit("session_stop", { signal }) as Continued).additionalContext).toContain(later);
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   });
@@ -1039,17 +1071,19 @@ describe("evidence-bound SUPER continuations", () => {
     }
   });
 
-  test("loop continuation is session-owned, progress-sensitive, cancellation-aware and stops for paused/blocked/completed work", () => {
+  test("Research continuation is session-owned, progress-sensitive, cancellation-aware and stops for paused/blocked/completed work", () => {
     const cwd = mkdtempSync(join(tmpdir(), "omp-super-test-"));
     try {
       const host = new Host(cwd);
-      const dir = join(cwd, "doc/super-loop/test-session");
+      const dir = join(cwd, "doc/super-research/test-session");
       mkdirSync(dir, { recursive: true });
       const path = join(dir, "goals.json");
       const state = { status: "active", goals: [{ status: "pending" }], attempt: 1 };
       writeFileSync(path, JSON.stringify(state));
       const signal = new AbortController().signal;
-      host.prepare("/super-loop continue selected work", "rpc");
+      host.prepare("/super-research continue selected work", "extension");
+      expect(host.emit("session_stop", { signal })).toBeUndefined();
+      host.prepare("/super-research continue selected work", "rpc");
       expect(host.emit("session_stop", { signal })).toMatchObject({
         continue: true, additionalContext: expect.stringContaining(path),
       });
@@ -1072,7 +1106,7 @@ describe("evidence-bound SUPER continuations", () => {
       expect(host.emit("session_stop", { signal })).toBeUndefined();
       expect(host.warnings).toHaveLength(1);
       const bounded = new Host(cwd);
-      bounded.prepare("/super-loop continue selected work", "rpc");
+      bounded.prepare("/super-research continue selected work", "rpc");
       for (let attempt = 0; attempt < 8; attempt++) {
         writeFileSync(path, JSON.stringify({ ...state, attempt }));
         expect((bounded.emit("session_stop", { signal }) as Continued).continue).toBe(true);
@@ -1084,41 +1118,4 @@ describe("evidence-bound SUPER continuations", () => {
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   });
 
-  test("SUPER Run continuation finishes final gates after checkboxes and stops only at terminal or stale state", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "omp-super-test-"));
-    try {
-      const host = new Host(cwd);
-      mkdirSync(join(cwd, "doc/plans"), { recursive: true });
-      const plan = join(cwd, "doc/plans/test.md");
-      writeFileSync(plan, "## Todos\n- [ ] 1. Deliver the criterion\n");
-      const boulder = join(cwd, "doc/boulder.json");
-      const work = { status: "active", session_ids: ["omp:other-session"], active_plan: "doc/plans/test.md" };
-      writeFileSync(boulder, JSON.stringify({ works: { test: work } }));
-      openRunLedger(cwd);
-      host.prepare("/super-run execute the approved plan", "rpc");
-      const signal = new AbortController().signal;
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      work.session_ids = ["omp:test-session"];
-      writeFileSync(boulder, JSON.stringify({ works: { test: work } }));
-      expect((host.emit("session_stop", { signal }) as Continued).continue).toBe(true);
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      writeFileSync(plan, "## Todos\n- [x] 1. Deliver the criterion\n");
-      expect((host.emit("session_stop", { signal }) as Continued).continue).toBe(true);
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-      for (const status of ["complete", "paused", "blocked", "failed", "cancelled"]) {
-        work.status = status;
-        writeFileSync(boulder, JSON.stringify({ works: { test: work } }));
-        expect(host.emit("session_stop", { signal })).toBeUndefined();
-      }
-      work.status = "active";
-      writeFileSync(boulder, JSON.stringify({ works: { test: work } }));
-      for (const text of ["No countable tasks\n", "```markdown\n- [ ] Example only\n```\n"]) {
-        writeFileSync(plan, text);
-        expect(host.emit("session_stop", { signal })).toBeUndefined();
-      }
-      writeFileSync(plan, "## Todos\n- [X] 1. Deliver the criterion\n");
-      expect((host.emit("session_stop", { signal }) as Continued).continue).toBe(true);
-      expect(host.emit("session_stop", { signal })).toBeUndefined();
-    } finally { rmSync(cwd, { recursive: true, force: true }); }
-  });
 });

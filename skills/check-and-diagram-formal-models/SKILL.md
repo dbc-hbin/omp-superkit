@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Check and diagram formal models
 
-Draw how a system changes state or how a proof is supported, in the reader's words. A request to draw a chart is not permission to run a checker. Start from the supplied model, proof, or existing run artifacts; label a diagram based only on reading as **not checked**. For an authorized formal check, use the project's already available, approved tool and the [formal-check procedure](../superstack/references/formal-check.md). If a required tool, trusted input, or permission is missing, report the missing part and still provide any diagram the source supports.
+Use for a TLA+ state diagram or a Lean 4 proof diagram. For a source-only diagram, read the supplied model, proof or existing results and label any unchecked claim **not checked**. When the request calls for checking, use the project's configured tool and [formal-check procedure](../superstack/references/formal-check.md). If the check cannot run, report the reason and draw what the available evidence supports.
 
 Keep three outputs distinct: **checker/proof audit evidence**, **Mermaid source**, and **optional rendered image**. A missing or successful image says nothing about a check. Superkit doesn't bundle the upstream runner, view loader, proof extractor, or render engine. The [pinned optional reporting tools](references/rich-report.md) describe richer outputs if they are separately available and approved.
 

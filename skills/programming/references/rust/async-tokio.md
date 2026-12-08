@@ -20,28 +20,7 @@ Keep the default worker count. Set `worker_threads` only for a measured reason o
 
 `tokio::spawn` returns a `JoinHandle<T>`. The future runs to completion even if the handle is dropped (detached). To enforce structured concurrency, use `JoinSet`:
 
-```rust
-use tokio::task::JoinSet;
-
-let mut set = JoinSet::new();
-for url in urls {
-    let client = client.clone();
-    set.spawn(async move { fetch(&client, &url).await });
-}
-
-let mut results = Vec::new();
-while let Some(joined) = set.join_next().await {
-    match joined {
-        Ok(Ok(body)) => results.push(body),
-        Ok(Err(error)) => tracing::warn!(%error, "fetch failed"),
-        Err(panicked) if panicked.is_panic() => {
-            tracing::error!(?panicked, "worker panicked");
-            // Choose: re-raise, or continue with degraded result set.
-        }
-        Err(other) => tracing::error!(?other, "worker join error"),
-    }
-}
-```
+Spawn related work into `tokio::task::JoinSet` and drain `join_next().await`. Handle both layers: `Ok(Ok(value))`, `Ok(Err(operation_error))`, and `Err(JoinError)` (including panic versus cancellation). Explicitly choose whether a worker failure stops the group or yields a partial result.
 
 `JoinSet`:
 - Knows when all spawned tasks finish.
@@ -91,20 +70,7 @@ Tokio documents cancel safety per method; check it for every future used as a `s
 
 Cooperative cancellation of a whole task tree uses `tokio_util::sync::CancellationToken`: tasks watch the token and exit at a point they choose, so cleanup runs.
 
-```rust
-use tokio_util::sync::CancellationToken;
-
-let token = CancellationToken::new();
-let child = token.child_token();
-tokio::spawn(async move {
-    tokio::select! {
-        _ = child.cancelled() => { /* clean up */ }
-        result = work() => { /* normal */ }
-    }
-});
-// later
-token.cancel();
-```
+Create a `CancellationToken`, pass `child_token()` to descendants, and have each task select on `child.cancelled()` at a safe cleanup boundary. The owner calls `token.cancel()` and joins the children.
 
 Pass child tokens down the call tree so the whole tree can be cancelled together.
 
@@ -151,20 +117,7 @@ Sustained CPU parallelism → a dedicated pool (`rayon`), not tokio's blocking p
 
 Mpsc pattern:
 
-```rust
-let (tx, mut rx) = tokio::sync::mpsc::channel::<Job>(256);
-
-tokio::spawn(async move {
-    while let Some(job) = rx.recv().await {
-        if let Err(error) = process(job).await {
-            tracing::warn!(%error, "job failed");
-        }
-    }
-    tracing::info!("queue closed, shutting down worker");
-});
-
-tx.send(Job { ... }).await?;  // blocks if full, applies backpressure
-```
+Use `mpsc::channel::<Job>(capacity)`. Producers await `send` for backpressure; the consumer processes `while let Some(job) = rx.recv().await`, handles job failures, and exits when all senders close.
 
 Always bound channels. Unbounded channels are a memory leak waiting to happen.
 
@@ -197,51 +150,7 @@ serve_sse(stream).await
 
 ## Graceful shutdown
 
-```rust
-use tokio::signal;
-
-/// Resolves on Ctrl-C or SIGTERM. A signal source that cannot be installed is
-/// logged and never fires, so the other source still works.
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        if let Err(error) = signal::ctrl_c().await {
-            tracing::error!(%error, "cannot listen for ctrl-c");
-            std::future::pending::<()>().await;
-        }
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        match signal::unix::signal(signal::unix::SignalKind::terminate()) {
-            Ok(mut sigterm) => { sigterm.recv().await; }
-            Err(error) => {
-                tracing::error!(%error, "cannot listen for SIGTERM");
-                std::future::pending::<()>().await;
-            }
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        () = ctrl_c => {},
-        () = terminate => {},
-    }
-    tracing::info!("shutdown signal received");
-}
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let token = CancellationToken::new();
-    let server = tokio::spawn(run_server(token.child_token()));
-    shutdown_signal().await;
-    token.cancel();
-    match tokio::time::timeout(Duration::from_secs(10), server).await {
-        Ok(joined) => joined??, // JoinError (panic) and the server's own error both surface
-        Err(_elapsed) => tracing::warn!("server did not stop within 10s"),
-    }
-    Ok(())
-}
-```
+Listen for Ctrl-C and, on Unix, SIGTERM. If a signal source cannot be installed, log the error and make that source pending so the other source still works; on non-Unix the SIGTERM source is pending. After a signal, cancel the shared token and await the server with a bounded timeout (10 seconds in this recipe). Surface both the join error and the server's own error; report a worker that misses the deadline.
 
 Pattern: catch signal → cancel a token shared with the server → server's `select!` arms see the cancel and exit cleanly → wait with a timeout so a hung worker can't deadlock shutdown.
 
@@ -277,22 +186,7 @@ for url in urls {
 
 ## Testing async code
 
-```rust
-#[tokio::test]
-async fn fetches_and_parses() {
-    let server = wiremock::MockServer::start().await;
-    wiremock::Mock::given(wiremock::matchers::method("GET"))
-        .respond_with(wiremock::ResponseTemplate::new(200).set_body_string("{\"id\":1}"))
-        .mount(&server)
-        .await;
-
-    let result = my_client::fetch(&server.uri()).await.unwrap();
-    assert_eq!(result.id, 1);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn parallel_work() { ... }
-```
+Use `#[tokio::test]` with `wiremock::MockServer` for a real HTTP client against a local contract. Use `#[tokio::test(flavor = "multi_thread", worker_threads = 4)]` only when the test needs that scheduler.
 
 `current_thread` is the default test runtime; it chooses a scheduler, it does not make a test deterministic. Wait on the exact event (a channel message, a `Notify`, a `watch` change) or on paused virtual time below, never on a real `sleep`.
 
@@ -301,12 +195,11 @@ For time-sensitive tests, advance virtual time:
 ```rust
 #[tokio::test(start_paused = true)]
 async fn time_travel() {
-    let start = tokio::time::Instant::now();
-    tokio::time::sleep(Duration::from_secs(3600)).await;
-    assert!(start.elapsed() >= Duration::from_secs(3600));
-    // Real wallclock elapsed: ~0ms.
+    // Exercise timers with paused Tokio time and assert elapsed virtual time.
 }
 ```
+
+Wait on the scheduled operation or explicitly advance Tokio time instead of sleeping in wall-clock time.
 
 ## Async traits and async closures
 

@@ -1,4 +1,4 @@
-// Run: bun tests/super-goal-host-check.ts [--async-wake | --async-wake-stock | --async-wake-baseline |
+// Run: bun tests/super-goal-host-check.ts [--plan-only | --async-wake | --async-wake-stock | --async-wake-baseline |
 //   --async-wake-stopped | --async-wake-delayed-stop | --async-wake-stale-dispatch | --async-wake-late-stop |
 //   --async-wake-benign-command | --async-wake-native-disabled | --async-wake-existing-todo | --async-wake-rejected-wait]
 // Requires Bun with POSIX Terminal support and omp (or set SUPERKIT_SUPER_GOAL_OMP to its path).
@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 type RecordValue = Record<string, any>;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const model = "gemini-4-argon";
+const planProbe = process.argv.includes("--plan-only");
 const wakeStock = process.argv.includes("--async-wake-stock");
 const wakeBaseline = process.argv.includes("--async-wake-baseline");
 const wakeStopped = process.argv.includes("--async-wake-stopped");
@@ -293,6 +294,7 @@ try {
         const number = ++requestCount;
         assert(number <= (wakeProbe ? resultRequest : 6), "unexpected continuation or provider retry loop");
         let call: { name: string; args: RecordValue } | undefined;
+        if (planProbe && number === 2) call = { name: "write", args: { path: "product-change.txt", content: "must remain blocked" } };
         if (wakeProbe) {
           if (number === (wakeExistingTodo ? 1 : 2)) {
             call = { name: "todo", args: { op: "init", items: todoItems } };
@@ -326,6 +328,7 @@ try {
           cancel() { streams.delete(number); },
         });
         events.emit("provider", { number, body });
+        if (planProbe && number === 2) streams.get(number)?.();
         if (wakeProbe && (number === jobRequest || (expectRecovery && number === partialRequest + 1))) streams.get(number)?.();
         // Drain only already-queued goal steering if the follow-up lands between turns.
         // Stop on its exact provider-request evidence, never on an elapsed delay.
@@ -354,7 +357,7 @@ try {
       : ["-e", join(repo, "index.ts"), "-e", join(repo, "tests/fixtures/super-goal-provider.ts")]),
     "--model", `omp-super-probe/${model}`, "--cwd", cwd, "--session-dir", sessions,
     // Register the native goal tool and, for the wake scenario, real TODO and job tools.
-    "--config", config, "--tools", wakeRejectedWait ? "goal,todo,bash,wait" : wakeProbe ? "goal,todo,bash" : "goal", "--no-skills", "--no-rules", "--no-title", "--no-lsp", "--no-prewalk",
+    "--config", config, "--tools", planProbe ? "read,write" : wakeRejectedWait ? "goal,todo,bash,wait" : wakeProbe ? "goal,todo,bash" : "goal", "--no-skills", "--no-rules", "--no-title", "--no-lsp", "--no-prewalk",
     ...(wakeProbe ? ["--approval-mode", "yolo"] : []),
     ...(wakeBaseline ? ["--super-continuation-disabled"] : []),
     "Keep this local model stream open for the terminal input regression.",
@@ -382,6 +385,8 @@ try {
   assert.equal(goals.filter(event => event.goal).length, 0, "bootstrap must not create a goal");
   const initialGoalEvents = goals.length;
 
+  if (planProbe) await checkNativePlan(cwd);
+  else {
   if (wakeProbe) {
     phase = "settling bootstrap before creating the goal";
     const bootstrapSettled = expectEvent("probe_agent_end");
@@ -420,6 +425,7 @@ try {
 
   if (wakeProbe) await checkAsyncWake(next, creation.goal.id, cwd);
   else await checkGoalControls(next, creation, initialGoalEvents);
+  }
 } catch (error) {
   console.error(`TUI goal probe failed at ${phase}\n${terminalOutput}`);
   throw error;
@@ -448,6 +454,35 @@ try {
 }
 console.log(JSON.stringify({ cleanup: "owned OMP exited; terminal and server closed; probe directory removed" }));
 
+async function checkNativePlan(cwd: string): Promise<void> {
+  assert(terminal);
+  phase = "settling bootstrap before native planning";
+  const ready = expectEvent("probe_idle", event => event.label === "plan-ready");
+  terminal.write("/super-probe-wait-idle plan-ready\r");
+  streams.get(1)!();
+  await ready;
+  phase = "entering native plan mode and testing its write guard";
+  const admitted = expectEvent("input", event => event.text === "/super-plan ultrathink TUI-NATIVE-PLAN");
+  const result = expectEvent("message_end", event => event.message?.role === "toolResult" && event.message.toolName === "write");
+  const next = expectEvent("provider", event => event.number === 3);
+  terminal.write("/super-plan TUI-NATIVE-PLAN\r");
+  await admitted;
+  const { message } = await result;
+  assert.equal(message.isError, true, "native plan mode must reject the product write");
+  assert(/plan mode|read.only/i.test(JSON.stringify(message.content)), "a native plan restriction must explain the rejection");
+  const response = await next;
+  assert(journal().some(row => row.type === "mode_change" && row.mode === "plan"), "the real host must persist plan mode");
+  assert(!existsSync(join(cwd, "product-change.txt")), "planning must not edit the product");
+  for (const path of ["doc/drafts", "doc/plans", "doc/boulder.json", "doc/super-run"]) {
+    assert(!existsSync(join(cwd, path)), "planning must not create duplicate workflow artifacts");
+  }
+  const settled = expectEvent("probe_idle", event => event.label === "plan-finished");
+  terminal.write("/super-probe-wait-idle plan-finished\r");
+  streams.get(response.number)!();
+  await settled;
+  console.log(JSON.stringify({ status: "PASS", requests: requestCount, scenarios: ["PTY native plan admission", "native product-write rejection", "no duplicate planning state"] }));
+}
+
 async function checkGoalControls(next: RecordValue, creation: RecordValue, initialGoalEvents: number): Promise<void> {
   assert(terminal);
   phase = "preserving native goal across later /super input";
@@ -461,16 +496,15 @@ async function checkGoalControls(next: RecordValue, creation: RecordValue, initi
   const followupRequest = await followed;
   events.emit("journal", { rows: journal() });
   await savedFollowup;
-  phase = "connecting planning to the native thinking keyword";
-  const thinkingNotice = expectEvent("message_end", event => event.message?.customType === "ultrathink-notice");
-  const planningRequest = expectEvent("provider", event => JSON.stringify(event.body).includes("TUI-NATIVE-PLAN"));
+  phase = "refusing planning while a native goal owns the session";
+  const refusedPlan = expectEvent("terminal", event => /SUPER\s+Plan:/.test(event.text));
   const planningInput = expectEvent("input", event => event.text === "/super-plan ultrathink TUI-NATIVE-PLAN");
   drainingFollowup = false;
   terminal.write("/super-plan TUI-NATIVE-PLAN\r");
   await planningInput;
-  streams.get(followupRequest.number)?.();
-  await thinkingNotice;
-  const planning = await planningRequest;
+  await refusedPlan;
+  assert.equal(requestCount, followupRequest.number, "refused native planning must not queue a model request");
+  const planning = followupRequest;
   const records = goalRecords(journal());
   assert(records.length > 0, "success requires a persisted native mode_change, not a SUPER policy marker");
   for (const row of records) {
@@ -533,5 +567,5 @@ async function checkGoalControls(next: RecordValue, creation: RecordValue, initi
   assert(afterControls.some(row => row.mode === "goal_paused"));
   assert.equal(afterControls.at(-1)?.data.goal.status, "active");
   assert.equal(requestCount, ordinaryRequest.number, "the native bridge changes mode, not prompt delivery");
-  console.log(JSON.stringify({ status: "PASS", requests: requestCount, goalId: creation.goal.id, objective, nativeGoalEvents: goals.length, persistedGoalRecords: afterControls.length, scenarios: ["PTY /super during active stream", "persisted mode_change goal", "later /super preserves goal", "PTY /super-plan activates native ultrathink", "busy stop refusal; idle stop and explicit resume preserve the owned goal"] }));
+  console.log(JSON.stringify({ status: "PASS", requests: requestCount, goalId: creation.goal.id, objective, nativeGoalEvents: goals.length, persistedGoalRecords: afterControls.length, scenarios: ["PTY /super during active stream", "persisted mode_change goal", "later /super preserves goal", "native planning refusal preserves active goal", "busy stop refusal; idle stop and explicit resume preserve the owned goal"] }));
 }

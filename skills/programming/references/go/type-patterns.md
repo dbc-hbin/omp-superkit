@@ -9,29 +9,18 @@ The four patterns:
 3. **Sealed interfaces** for sum types, with `type switch` + `exhaustive` linter.
 4. **Generics with constraints** for bounded polymorphism (1.18+).
 
----
 
 ## 1. Named types — distinct primitives
 
 Same underlying type, different meaning. The Go type checker prevents *implicit* mixing — but explicit conversion is always possible. Treat this as a contract enforced at boundaries.
 
 ```go
-package domain
-
 type UserID string
 type OrderID string
-type EmailRaw string  // raw, unvalidated string from input
-
 func GetUser(id UserID) User { /* ... */ }
-
-uid := UserID("u-123")
-oid := OrderID("o-456")
-
-GetUser(uid)              // ✅ OK
-GetUser(oid)              // ❌ cannot use oid (type OrderID) as UserID
-GetUser("u-123")          // ❌ untyped string literal — Go DOES catch this
-GetUser(UserID("u-123"))  // ✅ explicit conversion — accept it
 ```
+
+Distinct named values cannot be mixed implicitly. A named type is not validation; use a constructor when input must satisfy an invariant.
 
 **Use when**: IDs, opaque tokens, foreign keys, units that share a base primitive.
 
@@ -50,61 +39,18 @@ func (ms Milliseconds) ToSeconds() Seconds {
 
 No implicit `Milliseconds + Seconds`. The compiler refuses. Convert explicitly.
 
----
 
 ## 2. Smart constructors with unexported fields — the Go answer to Pydantic/Zod
 
 The single most important pattern in this document. **Go has no Pydantic. It has this.**
 
 ```go
-package domain
-
-import (
-    "errors"
-    "regexp"
-    "strings"
-)
-
-var (
-    ErrInvalidEmail = errors.New("invalid email")
-    emailRe         = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
-)
-
-// Email is a parsed, lowercased, valid email address.
-// The zero value is invalid; construct via NewEmail.
-type Email struct {
-    raw string  // unexported — cannot be set from outside the package
-}
-
-func NewEmail(s string) (Email, error) {
-    s = strings.TrimSpace(strings.ToLower(s))
-    if !emailRe.MatchString(s) {
-        return Email{}, ErrInvalidEmail
-    }
-    return Email{raw: s}, nil
-}
-
-// String implements fmt.Stringer for printing.
+type Email struct{ raw string }
+func NewEmail(raw string) (Email, error) { /* normalize, parse, return error */ }
 func (e Email) String() string { return e.raw }
-
-// MarshalJSON keeps the wire format unchanged.
-func (e Email) MarshalJSON() ([]byte, error) {
-    return []byte(`"` + e.raw + `"`), nil
-}
-
-// UnmarshalJSON is the parsing boundary — strict mode.
-func (e *Email) UnmarshalJSON(data []byte) error {
-    if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
-        return ErrInvalidEmail
-    }
-    parsed, err := NewEmail(string(data[1 : len(data)-1]))
-    if err != nil {
-        return err
-    }
-    *e = parsed
-    return nil
-}
 ```
+
+When the type crosses JSON boundaries, decode with `encoding/json`, pass the decoded value through `NewEmail`, and assign the receiver only after success. Marshal through the JSON encoder.
 
 **Why this works**:
 
@@ -125,46 +71,20 @@ func (e Email) IsZero() bool { return e.raw == "" }
 
 Or accept it: receivers that take `Email` should *never* receive a zero-value `Email` in correct code. Tests verify it.
 
----
 
 ## 3. Sealed interfaces — sum types in Go
 
 Go has no sum types. The closest thing: an interface with an **unexported method** that only types in the same package can satisfy, dispatched via `type switch`, with the `exhaustive` linter ensuring completeness.
 
 ```go
-package event
-
-// Event is a closed sum: Created | Updated | Deleted.
-// The sealed() method is unexported so external packages cannot add variants.
 type Event interface {
     sealed()
     OccurredAt() time.Time
 }
-
-type Created struct {
-    UserID    UserID
-    Email     Email
-    Timestamp time.Time
-}
-func (Created) sealed()                    {}
-func (e Created) OccurredAt() time.Time    { return e.Timestamp }
-
-type Updated struct {
-    UserID    UserID
-    Changes   map[string]any
-    Timestamp time.Time
-}
-func (Updated) sealed()                    {}
-func (e Updated) OccurredAt() time.Time    { return e.Timestamp }
-
-type Deleted struct {
-    UserID    UserID
-    Reason    string
-    Timestamp time.Time
-}
-func (Deleted) sealed()                    {}
-func (e Deleted) OccurredAt() time.Time    { return e.Timestamp }
+// Created, Updated and Deleted implement sealed() in this package.
 ```
+
+Give each variant its own fields instead of an optional-field bag.
 
 Consumer code:
 
@@ -207,34 +127,12 @@ Now adding `event.Suspended` without updating `Render` is a **lint error**. This
 - `type switch` with `*Created` vs `Created` matters — pick value receivers and value cases, or pointer receivers and pointer cases. **Mixing them causes silent miss.**
 - `interface{}` is not a sealed type. Anything implementing zero methods satisfies it. Sealed interfaces have at least the `sealed()` method.
 
----
 
 ## 4. Generics with constraints — bounded polymorphism
 
 Go 1.18+. Use for genuinely generic algorithms; **do not** use for "I want this to accept anything".
 
-```go
-import "cmp"
-
-// Ordered constraint includes all ordered types (int, float, string, …).
-func Max[T cmp.Ordered](a, b T) T {
-    if a > b { return a }
-    return b
-}
-
-// Custom constraint
-type Stringer interface {
-    String() string
-}
-
-func Join[T Stringer](items []T, sep string) string {
-    parts := make([]string, len(items))
-    for i, item := range items {
-        parts[i] = item.String()
-    }
-    return strings.Join(parts, sep)
-}
-```
+Use constraints for a single algorithm over multiple types, such as `Max[T cmp.Ordered](a, b T) T`. Prefer `cmp`, `slices`, and `maps` over reimplementing their operations.
 
 The `cmp.Ordered` (Go 1.21+), `cmp.Compare`, and `slices`/`maps` packages cover the common cases without you writing constraints.
 
@@ -243,7 +141,6 @@ The `cmp.Ordered` (Go 1.21+), `cmp.Compare`, and `slices`/`maps` packages cover 
 - "I want to accept multiple types, so I'll make it generic." Use an **interface** instead. Generics are for parametric polymorphism (same code, different types). Interfaces are for behavioral polymorphism (different code behind a contract).
 - "I want to return `any`." Use a sealed interface and a `type switch`. `any` returns are anti-patterns past public APIs.
 
----
 
 ## 5. Type assertions — the controlled escape hatch
 
@@ -265,7 +162,6 @@ if errors.As(err, &pgErr) {
 
 **The `errcheck` and `errorlint` linters reject bare type assertions on `error` values.** Use `errors.As`. See `error-handling.md`.
 
----
 
 ## 6. Pointers vs values — the only durable rule
 
@@ -276,7 +172,6 @@ You will see endless debates. The rule that holds up:
 - **Receivers must be consistent.** All methods on `T` either take `T` or `*T`. Don't mix. The `staticcheck` linter catches mixed-receiver bugs.
 - **`nil` pointer = absence. Zero value = "not set yet".** Choose ONE convention per type. Document it.
 
----
 
 ## 7. `any` / `interface{}` — when it is acceptable
 
@@ -288,7 +183,6 @@ Almost never in domain code. Acceptable cases:
 
 The skill rejects `any` in handler signatures, service signatures, store signatures. If you find yourself writing `func Handle(payload any) error`, you have a sealed-interface waiting to happen.
 
----
 
 ## Sources
 

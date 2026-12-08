@@ -14,7 +14,7 @@ function buildDeepseekV4Prompt(options, intro, reasoning) {
     "When required information is missing, name it and get it - a file read, a tool call, or one specific question - instead of inventing it.",
     reasoning,
   );
-  return buildDynamicSystemPrompt({ ...options, tuningSection: tuning.join("\n\n") });
+  return buildDynamicSystemPrompt({ inlineTodo: true, ...options, tuningSection: tuning.join("\n\n") });
 }
 
 export function buildDeepseekV4FlashPrompt(options) {

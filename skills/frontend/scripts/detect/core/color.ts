@@ -127,18 +127,6 @@ export function contrastRatio(a: Rgba, b: Rgba): number {
 	return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05)
 }
 
-export function toHsl(c: Rgba): { readonly h: number; readonly s: number; readonly l: number } {
-	const [r, g, b] = [c.r / 255, c.g / 255, c.b / 255]
-	const max = Math.max(r, g, b)
-	const min = Math.min(r, g, b)
-	const l = (max + min) / 2
-	if (max === min) return { h: 0, s: 0, l }
-	const d = max - min
-	const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-	const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-	return { h: h * 60, s, l }
-}
-
 /** Every color literal inside a computed value such as `box-shadow` or `background-image`. */
 export function colorsIn(value: string): readonly Rgba[] {
 	const out: Rgba[] = []

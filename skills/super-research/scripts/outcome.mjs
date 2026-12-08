@@ -4,15 +4,15 @@
 
 import * as nodeFs from "node:fs"
 import { basename, dirname, join } from "node:path"
+import { isDeepStrictEqual } from "node:util"
 
 import { DELIVERABLE_FORMATS, DELIVERABLE_STATUSES, GATE_NAMES, GATE_STATUSES, LANES } from "./contracts.mjs"
 import { MANIFEST_CODES, SCHEMA_VERSION, validateOutcomeManifest } from "./contracts.mjs"
+import { verifyFidelity } from "./fidelity-receipts.mjs"
+import { ledgerOrigins, validOrigin } from "./fidelity-sources.mjs"
 
 export const MANIFEST_FILENAME = "outcome.json"
 const MISSING = MANIFEST_CODES[0]
-const SESSION_STAMP = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/
-const SOURCE_LINE = /^\[(S|Source )\d+\]/
-const URL_PATTERN = /https?:\/\/[^\s)<>\]"'`]+/g
 const DRAFT_MARKER = "STATUS: draft"
 const DRAFT_SCAN_LINES = 5
 const REASON_REQUIRED = new Set(["blocked_capability", "skipped", "failed"])
@@ -33,32 +33,19 @@ function assertOneOf(code, label, value, allowed) {
 	}
 }
 
-const clone = (manifest) => structuredClone(manifest)
 const isMissing = (error) => error?.code === "ENOENT" || error?.code === "ENOTDIR"
 
 function stamp(now) {
 	return (now ?? new Date()).toISOString()
 }
 
-/** Local wall-clock start time from a `YYYYMMDD-HHMMSS` session dir basename. */
-export function parseSessionStart(sessionDir) {
-	const match = SESSION_STAMP.exec(basename(sessionDir))
-	if (!match) throw new OutcomeError("invalid_session_dir", `session dir basename must be YYYYMMDD-HHMMSS: ${sessionDir}`)
-	const [y, mo, d, h, mi, s] = match.slice(1).map(Number)
-	const date = new Date(y, mo - 1, d, h, mi, s)
-	if (date.getMonth() !== mo - 1 || date.getDate() !== d || date.getHours() !== h) {
-		throw new OutcomeError("invalid_session_dir", `session dir basename is not a real local time: ${sessionDir}`)
-	}
-	return date
-}
-
 /** @param {{ sessionDir: string, promised: string[], lane: string|null, interview?: object|null, now?: Date }} input */
 export function initManifest({ sessionDir, promised, lane, interview = null, now }) {
-	const startedAt = parseSessionStart(sessionDir).toISOString()
 	if (lane !== null && lane !== undefined) assertOneOf("unknown_lane", "lane", lane, LANES)
 	const formats = [...new Set(promised)]
+	if (!formats.length) throw new OutcomeError("missing_format", "promise at least one deliverable format")
 	for (const format of formats) assertOneOf("unknown_format", "deliverable format", format, DELIVERABLE_FORMATS)
-	const updatedAt = stamp(now)
+	const startedAt = stamp(now)
 	return {
 		schemaVersion: SCHEMA_VERSION,
 		sessionDir,
@@ -67,13 +54,23 @@ export function initManifest({ sessionDir, promised, lane, interview = null, now
 		elapsedMinutes: null,
 		lane: lane ?? null,
 		interview,
-		deliverables: formats.map((format) => ({ format, status: "pending", promised: true, updatedAt })),
+		deliverables: formats.map((format) => ({ format, status: "pending", promised: true, updatedAt: startedAt })),
 		renders: [],
 		gates: Object.fromEntries(GATE_NAMES.map((gate) => [gate, "not_run"])),
 		residualDefects: [],
 		repair: null,
 		sources: null,
 	}
+}
+
+export function reviseManifest(manifest, changes) {
+	const next = { ...manifest, ...changes }
+	if (manifest.finishedAt && !isDeepStrictEqual(manifest, next)) {
+		next.finishedAt = null
+		next.elapsedMinutes = null
+		next.sources = null
+	}
+	return structuredClone(next)
 }
 
 /**
@@ -84,31 +81,31 @@ export function initManifest({ sessionDir, promised, lane, interview = null, now
 export function setDeliverable(manifest, format, status, detail = {}) {
 	assertOneOf("unknown_format", "deliverable format", format, DELIVERABLE_FORMATS)
 	assertOneOf("unknown_status", "deliverable status", status, DELIVERABLE_STATUSES)
-	const next = clone(manifest)
-	const index = next.deliverables.findIndex((row) => row.format === format)
-	const row = { format, status, promised: index >= 0 ? next.deliverables[index].promised : false, updatedAt: stamp(detail.now) }
+	const deliverables = [...manifest.deliverables]
+	const index = deliverables.findIndex((row) => row.format === format)
+	const row = { format, status, promised: index >= 0 ? deliverables[index].promised : false, updatedAt: stamp(detail.now) }
+	if (deliverables[index]?.outstandingRepair) row.outstandingRepair = deliverables[index].outstandingRepair
 	for (const key of ["path", "reason", "pages", "bytes"]) {
 		if (detail[key] !== undefined) row[key] = detail[key]
 	}
-	if (index >= 0) next.deliverables[index] = row
-	else next.deliverables.push(row)
-	return next
+	if (index >= 0) deliverables[index] = row
+	else deliverables.push(row)
+	return reviseManifest(manifest, { deliverables })
 }
 
 export function setGate(manifest, gate, status) {
 	assertOneOf("unknown_gate", "gate", gate, GATE_NAMES)
 	assertOneOf("unknown_gate_status", "gate status", status, GATE_STATUSES)
-	const next = clone(manifest)
-	next.gates[gate] = status
-	return next
+	return reviseManifest(manifest, { gates: { ...manifest.gates, [gate]: status } })
 }
 
 export function addRender(manifest, path, page) {
 	if (typeof path !== "string" || path.length === 0) throw new OutcomeError("invalid_render", "render path must be a non-empty string")
 	if (!Number.isInteger(page) || page < 1) throw new OutcomeError("invalid_render", `render page must be an integer >= 1, got ${page}`)
-	const next = clone(manifest)
-	if (!next.renders.some((render) => render.path === path && render.page === page)) next.renders.push({ path, page })
-	return next
+	if (!fileSize(nodeFs, path)) throw new OutcomeError("render_missing", `render must be a nonempty file: ${path}`)
+	const renders = [...manifest.renders]
+	if (!renders.some((render) => render.path === path && render.page === page)) renders.push({ path, page })
+	return reviseManifest(manifest, { renders })
 }
 
 function fileSize(fs, path) {
@@ -132,6 +129,7 @@ export function verifyManifest(manifest, fs = nodeFs) {
 		const problem = (message, path) => problems.push({ code: MISSING, format: row.format, message, ...(path ? { path } : {}) })
 		if (row.status === "pending") problem(`${row.format} is still pending`)
 		else if (row.status === "delivered") {
+			if (row.outstandingRepair) problems.push({ code: "repair_unresolved", format: row.format, message: `${row.format} has an outstanding repair decision: ${row.outstandingRepair}` })
 			if (!row.path) problem(`${row.format} is delivered without a path`)
 			else {
 				const size = fileSize(fs, row.path)
@@ -140,7 +138,17 @@ export function verifyManifest(manifest, fs = nodeFs) {
 			}
 		} else if (REASON_REQUIRED.has(row.status) && !row.reason) problem(`${row.format} is ${row.status} without a reason`)
 	}
+	for (const render of manifest.renders) {
+		if (!fileSize(fs, render.path)) problems.push({ code: "render_missing", path: render.path, message: `recorded render is missing or empty: ${render.path}` })
+	}
 	return { ok: problems.length === 0, problems }
+}
+
+export function verifyOutcome(file, manifest) {
+	const delivery = verifyManifest(manifest)
+	const fidelity = verifyFidelity(dirname(file), manifest)
+	const problems = [...delivery.problems, ...fidelity.problems]
+	return { ok: problems.length === 0, problems, editions: fidelity.editions }
 }
 
 /**
@@ -177,17 +185,15 @@ function repairSummary(repair) {
 
 /** The briefing numbers, from the manifest + ledger text + injected `now` only. */
 export function briefingFacts(manifest, sourcesLedgerText, now) {
-	const sourceLines = String(sourcesLedgerText ?? "").split(/\r?\n/).filter((line) => SOURCE_LINE.test(line))
+	const origins = [...ledgerOrigins(String(sourcesLedgerText ?? "")).values()].filter(validOrigin)
 	const hosts = new Set()
-	for (const line of sourceLines) {
-		for (const url of line.match(URL_PATTERN) ?? []) {
-			const host = hostOf(url)
-			if (host) hosts.add(host)
-		}
+	for (const origin of origins) {
+		const host = hostOf(origin)
+		if (host) hosts.add(host)
 	}
-	const elapsedMs = now.getTime() - new Date(manifest.startedAt).getTime()
+	const elapsedMs = (manifest.finishedAt ? Date.parse(manifest.finishedAt) : now.getTime()) - Date.parse(manifest.startedAt)
 	return {
-		sources: sourceLines.length,
+		sources: origins.length,
 		domains: hosts.size,
 		hosts: [...hosts].sort(),
 		minutes: Math.max(0, Math.round(elapsedMs / 60000)),
@@ -236,12 +242,15 @@ export function readManifest(file) {
 }
 
 /** Validate, then write atomically (temp file in the same dir + rename). */
-export function writeManifest(file, manifest) {
+export function writeManifest(file, manifest, { createOnly = false } = {}) {
 	assertValid(manifest, file)
 	const temp = join(dirname(file), `.${basename(file)}.${process.pid}.${Date.now()}.tmp`)
 	try {
 		nodeFs.writeFileSync(temp, `${JSON.stringify(manifest, null, "\t")}\n`, "utf8")
-		nodeFs.renameSync(temp, file)
+		if (createOnly) {
+			nodeFs.linkSync(temp, file)
+			nodeFs.unlinkSync(temp)
+		} else nodeFs.renameSync(temp, file)
 	} catch (error) {
 		nodeFs.rmSync(temp, { force: true })
 		throw error

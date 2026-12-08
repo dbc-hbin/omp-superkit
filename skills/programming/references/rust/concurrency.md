@@ -4,52 +4,22 @@ Locks, atomics, channels, and the loom model checker. The decision tree that kee
 
 ## The pyramid
 
-```
-Highest level          tokio::sync::mpsc / broadcast / watch
-                       (message passing — default for new code)
-
-                       Arc<Mutex<T>> / Arc<RwLock<T>>
-                       (shared mutable state — common, easy to get right)
-
-                       std::sync / parking_lot::{Mutex, RwLock, Condvar}
-                       (sync locks for critical sections without .await)
-
-                       Atomics (AtomicUsize, AtomicBool, AtomicPtr)
-                       (single-word lock-free state)
-
-Lowest level           UnsafeCell + unsafe + loom + miri
-                       (custom lock-free / wait-free primitives)
-```
+Prefer message passing, then shared state protected by the appropriate mutex/RwLock, then atomics. Custom `UnsafeCell`/lock-free primitives require unsafe review, loom and Miri.
 
 **Always start at the top.** Drop a level only when you have measured a real bottleneck.
 
 ## Decision tree
 
-```
-Need to share state between tasks?
-├── State is configuration (read-only after start)
-│   └── Arc<Config>  (no lock needed)
-├── State is a queue of work
-│   └── tokio::sync::mpsc::channel(cap)
-├── State is "latest value" published to many readers
-│   └── tokio::sync::watch::channel(initial)
-├── State is broadcast (every consumer sees every value)
-│   └── tokio::sync::broadcast::channel(cap)
-├── State is request-response within one task tree
-│   └── tokio::sync::oneshot::channel()
-├── State is a counter
-│   └── AtomicU64 (or AtomicUsize)
-├── State is a flag / set-once
-│   └── AtomicBool / OnceLock<T> / OnceCell<T>
-├── State needs mutation across many tasks/threads, cheap critical sections
-│   ├── async context           → tokio::sync::Mutex<T>
-│   └── sync context (no .await held) → std::sync::Mutex<T> / parking_lot::Mutex<T>
-├── State needs mutation, many readers, few writers
-│   ├── async context           → tokio::sync::RwLock<T>
-│   └── sync context            → std::sync::RwLock<T> / parking_lot::RwLock<T>
-└── State is a custom lock-free primitive (channels, hazard pointers)
-    └── UnsafeCell + atomics + loom-tested + miri-tested + a co-author
-```
+| State | Primitive |
+|---|---|
+| Immutable configuration | `Arc<Config>` |
+| Bounded work queue | `tokio::sync::mpsc` |
+| Latest value / queued fan-out / single reply | `watch` / `broadcast` / `oneshot` |
+| Counter / flag | `AtomicU64` or `AtomicUsize` / `AtomicBool` |
+| Set-once value | `OnceLock<T>` / `OnceCell<T>` |
+| Mutable state without await | `std::sync` or `parking_lot` Mutex/RwLock |
+| Mutable state held across await | `tokio::sync` Mutex/RwLock |
+| Custom lock-free structure | Proven ownership, atomics, loom, Miri and independent review |
 
 ## Atomics — when and how
 
@@ -60,17 +30,7 @@ Use atomics for:
 
 ### Memory orderings
 
-```rust
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-let c = AtomicUsize::new(0);
-
-// Just need a count, no synchronization with other data
-c.fetch_add(1, Ordering::Relaxed);
-
-// Reading a counter that was incremented from elsewhere
-let n = c.load(Ordering::Relaxed);
-```
+Use `Ordering::Relaxed` only for a standalone counter that publishes no other memory, for both increment and load.
 
 | Ordering | When |
 |---|---|
@@ -138,17 +98,7 @@ Or switch to `tokio::sync::Mutex` whose guard is `Send` across awaits.
 
 ### Mpsc — the workhorse
 
-```rust
-let (tx, mut rx) = tokio::sync::mpsc::channel::<Job>(256);
-
-tokio::spawn(async move {
-    while let Some(job) = rx.recv().await {
-        process(job).await;
-    }
-});
-
-tx.send(Job::new()).await?;  // backpressure: awaits if full
-```
+Use `mpsc::channel::<Job>(capacity)`, await `tx.send(job)`, and consume with `while let Some(job) = rx.recv().await`. Tie the consumer to the task owner's shutdown/join path.
 
 Capacity is the backpressure budget. **Never `unbounded_channel()`** unless you have a hard upper bound elsewhere; otherwise it is a slow-leak memory bomb.
 
@@ -172,15 +122,7 @@ Receivers see only the latest value (older updates are dropped). Perfect for con
 
 ### Broadcast — fanout queue
 
-```rust
-let (tx, _) = tokio::sync::broadcast::channel::<Event>(1024);
-let mut rx1 = tx.subscribe();
-let mut rx2 = tx.subscribe();
-
-while let Ok(event) = rx1.recv().await {
-    // ...
-}
-```
+Create a bounded broadcast channel and `subscribe()` each consumer. Handle every receive outcome rather than letting a lagged receiver silently disappear.
 
 Each subscriber has its own buffer. If a subscriber falls behind by more than the buffer size, it gets `RecvError::Lagged(n)` and skips messages. Decide explicitly: log + continue, or drop the subscriber and reconnect.
 
@@ -198,18 +140,7 @@ The standard request/response pattern over an actor.
 
 Bound concurrent operations:
 
-```rust
-let sem = Arc::new(tokio::sync::Semaphore::new(10));
-let mut set = tokio::task::JoinSet::new();
-
-for task in tasks {
-    let permit = Arc::clone(&sem).acquire_owned().await?;
-    set.spawn(async move {
-        let _hold = permit;       // released when task exits
-        process(task).await
-    });
-}
-```
+Acquire an owned semaphore permit before spawning into a `JoinSet`; move it into the task and hold it until completion so Drop releases capacity. Drain task outcomes.
 
 Use cases:
 - "Max 10 outbound HTTP requests in flight."
@@ -222,14 +153,7 @@ A semaphore with `permits=1` is a mutex. Use the actual `Mutex` for that — cle
 
 `Arc<T>` for cross-thread shared ownership, `Rc<T>` for single-thread (never spans threads).
 
-```rust
-let shared = Arc::new(BigData::new());
-let mut set = tokio::task::JoinSet::new();
-for _ in 0..workers {
-    let s = Arc::clone(&shared);
-    set.spawn(async move { use_data(&s).await });
-}
-```
+Move `Arc::clone(&shared)` into a task only when that task needs independent ownership; keep related tasks in a `JoinSet`.
 
 `Arc::clone(&s)` is just a reference-count increment; the data is not copied. Write it as `Arc::clone(&x)`, never `x.clone()` (`clone_on_ref_ptr`), so a deep clone never hides behind the same spelling.
 
@@ -239,24 +163,7 @@ for _ in 0..workers {
 
 ## Once-init primitives
 
-```rust
-use std::sync::LazyLock;
-
-// Lazy initialization of an infallible value, computed on first read
-static WORD_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
-    #[expect(clippy::expect_used, reason = "literal pattern; covered by a unit test")]
-    regex::Regex::new(r"\w+").expect("valid regex literal")
-});
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    // Fallible setup happens in main, where `?` reports it; pass the result down
-    // as a parameter instead of reaching for a global.
-    let config = Config::load_from_env()?;
-    let pool = sqlx::PgPool::connect(&config.database_url).await?;
-    run(&config, &pool).await
-}
-```
+Use `LazyLock` for infallible initialization. A literal regex may use a narrowly justified `#[expect(clippy::expect_used, reason = "...")]`; fallible config/DB setup belongs in `main`, where `?` can report failure and the resulting dependency is passed down.
 
 `LazyLock` runs its closure on first access, where no caller can handle an error, so it holds only values that cannot fail at runtime. `OnceLock` and `LazyLock` are in `std::sync` (1.70 / 1.80); avoid `once_cell` and `lazy_static!` for new code.
 
@@ -287,27 +194,7 @@ use std::sync::Arc;
 
 Write a test:
 
-```rust
-#[cfg(loom)]
-mod loom_tests {
-    use super::*;
-    use loom::thread;
-
-    #[test]
-    fn concurrent_push_pop_preserves_order() {
-        loom::model(|| {
-            let queue = Arc::new(MyQueue::new());
-            let q1 = Arc::clone(&queue);
-            let q2 = Arc::clone(&queue);
-            let h1 = thread::spawn(move || q1.push(1));
-            let h2 = thread::spawn(move || q2.pop());
-            h1.join().unwrap();
-            h2.join().unwrap();
-            // Assert the invariant: queue is in a coherent state.
-        });
-    }
-}
-```
+Inside a `#[cfg(loom)]` test, call `loom::model`, create state with loom's synchronization types, spawn a small number of `loom::thread`s, join them, and assert the structure's invariant. All primitives whose schedules matter must use the loom imports.
 
 Run:
 

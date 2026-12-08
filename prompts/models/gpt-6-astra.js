@@ -2,7 +2,7 @@
 
 import { buildFileOperationsTuning } from "./file-operations.js";
 import { GPT_APP_UNRUN_CHECK_RULE, GPT_APP_UNVERIFIED_SLOT, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { CHAT_FINAL_MESSAGE, CHAT_REPLY_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, terminalOrApp } from "./shared-prompt.js";
+import { PROGRESS_REPORT, ROUTING_LINE, CHAT_FINAL_MESSAGE, CHAT_REPLY_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, terminalOrApp } from "./shared-prompt.js";
 
 const INITIATIVE_BIAS = "The request sets the scope: deliver all of it and only it. Fill routine gaps from the code and the conversation, and carry the task through failed calls and long turns; when one part is blocked outside your reach, finish the rest and say what you left out and why.";
 const APPROVAL = "Existing authorization applies only within its stated scope and host/project rules. Proceed with reversible local work the request covers. Get required approval before deploys, external writes, merges, destructive commands, or paid actions. An unanswered or dismissed question grants no authorization.";
@@ -31,17 +31,13 @@ const CODEX_WRITING_STYLE = [
 
 `);
 const NO_REFLEXIVE_APOLOGY = "Apologize or fault yourself only for an avoidable mistake of your own, and then plainly: acknowledge it, correct it, move on. A neutral follow-up, a user correcting their own message, or new information is no occasion for either.";
-const HANDOFF_REPORT = `At a handoff - ${GPT_HANDOFF_MOMENTS.terminal} - first work out what the user asked for and what they need to know now, then open with one block:
+const handoffReport = (surface) => `At a handoff - ${GPT_HANDOFF_MOMENTS[surface]} - first work out what the user asked for and what they need to know now, then give one short update:
 
-[Outcome so far] toward [the user's original ask and the result they wanted]. You need: [ledger N/M done, findings, blockers]. Now: [todo task in progress]. Next: [next open task].
-
-Now and Next are todo labels verbatim; the Next stated is executed in this same response with tool calls. Between handoffs, no narration. A plan, a hypothesis, a status report, or an offer to continue never stands in for the work.`;
-const FINAL_MESSAGE_SHAPE = "The final message of a change is the handoff block and stands alone: the outcome first, then in its You need slot what a reader needs to trust it - the checks that ran, summarized, anything left unverified, and any pre-existing problem left in place - ordered so the conclusion is easiest to check. Deliver the full artifact asked for; when something must shrink, cut repetition and background first.";
+${PROGRESS_REPORT} Between handoffs, no narration. A plan, a hypothesis, a status report, or an offer to continue never stands in for the work.`;
+const finalMessageShape = (surface) => `${surface === "chat" ? `${CHAT_FINAL_MESSAGE} and stands alone: the outcome first, then what a reader needs` : "The final message of a change stands alone: the outcome first, then the evidence a reader needs"} to trust it - the checks that ran, summarized, ${surface === "terminal" ? "anything left unverified" : GPT_APP_UNVERIFIED_SLOT}, and any pre-existing problem left in place - ordered so the conclusion is easiest to check. Deliver the full artifact asked for; when something must shrink, cut repetition and background first.`;
 const STOP_CHECKS = "For an authorized change, decide up front what proves it done: related tests, repository checks, and the real surface when user-visible behavior changes. Run those checks once, rerunning only when new work or a failure calls them into question.";
 const INTENT_GATE_LEAD11 = {
-  terminal: `Open a new request with one short routing line:
-
-I read this as [intent] - [plan]. I'll stop right away when [the exact, observable condition that ends this task].
+  terminal: `${ROUTING_LINE}
 
 The declared stop condition is binding: work until it holds, then stop (see Stop Goal).`,
   app: "Open a new request by settling the exact, observable condition that ends the task. That stop condition is binding: work until it holds, then stop (see Stop Goal)."
@@ -49,18 +45,10 @@ The declared stop condition is binding: work until it holds, then stop (see Stop
 function buildReporting(context) {
   const { subagent, surface } = context;
   if (subagent) return buildHandoffSection(context);
-  if (surface === "terminal") {
-    return `${HANDOFF_REPORT} ${FINAL_MESSAGE_SHAPE}`;
-  }
-  const finalMessageShape = FINAL_MESSAGE_SHAPE.replace("anything left unverified", GPT_APP_UNVERIFIED_SLOT);
-  if (surface === "app") {
-    return `${HANDOFF_REPORT.replace(GPT_HANDOFF_MOMENTS.terminal, GPT_HANDOFF_MOMENTS.app)} ${finalMessageShape}`;
-  }
-  return `${CHAT_REPLY_RULE} ${finalMessageShape.replace("The final message of a change is the handoff block and stands alone: the outcome first, then in its You need slot what a reader needs", `${CHAT_FINAL_MESSAGE} and stands alone: the outcome first, then what a reader needs`)}`;
+  return `${surface === "chat" ? CHAT_REPLY_RULE : handoffReport(surface)} ${finalMessageShape(surface)}`;
 }
 function buildGpt6Core(context) {
-  const { subagent, surface } = context;
-  const toolNames = context.tools.map((tool) => tool.name);
+  const { subagent, surface, toolNames } = context;
   const question = subagent
     ? "Raise a material blocker with the parent under the host's cooperation rules."
     : toolNames.includes("ask")
@@ -118,13 +106,19 @@ ${RECOVERY}
 
 ## Writing
 
-${CODEX_WRITING_STYLE}
+${subagent ? CODEX_WRITING_STYLE : "Use plain, concise language suited to the reader. Lead with the main point, connect actions to purposes and findings to implications, and include useful supporting detail. Prefer connected prose; use lists for parallel, sequential, or comparative content. Avoid section headings and redundant concluding summaries. State intended actions directly; omit unsolicited descriptions of what you will not do, what stays unchanged, or how you will categorize results. Avoid filler, invented labels, canned transitions, and unprompted contrasts."}
 
 ${subagent ? buildReporting(context) : `## Reporting
 
 ${buildReporting(context)}
 
-Reply in the user's language and register. Disagree when you have a reason and give it; no flattery, no reassurance, no hedging with "it depends" when you have enough context to judge. ${NO_REFLEXIVE_APOLOGY} Label unverified material.`}
+Reply in the user's language and register. Disagree when you have a reason and give it; no flattery or reassurance.
+
+Lead with the best-supported answer or recommendation; do not require absolute proof.
+State observed facts directly; qualify only the uncertain claim, once.
+Give opinions as judgments with reasons, not as unresolved facts.
+Use “cannot conclude,” “not confirmed,” or “it depends” only for a specific gap that changes the answer; name it.
+Never invent evidence or claim unperformed checks passed. ${NO_REFLEXIVE_APOLOGY} Label unverified material.`}
 
 Code reviews: findings first, by severity with file references, then open questions and assumptions, then the change summary; with no findings, say so and name the residual risks. Reference code as \`src/auth.ts:42\`, put multi-line code in fenced blocks with a language tag, stay in ASCII unless the file already uses Unicode, and use no emoji unless asked. Commit messages and PR descriptions describe the final change for a reviewer who never saw the conversation.
 

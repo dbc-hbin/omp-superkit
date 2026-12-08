@@ -1,6 +1,6 @@
 # frontend-detect: the after-build lint
 
-`scripts/detect/` is a typed TypeScript SDK that renders a page and lints what the browser actually drew: contrast against the painted background, the type scale in use, spacing, overflow, decoration tells, and copy tells. The rule logic is ported from the detector of [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0, Copyright 2025 Paul Bakaus) plus one reflow check from [changeroa/StyleGallery](https://github.com/changeroa/StyleGallery) (MIT); see `ATTRIBUTION.md` section 7.
+`scripts/detect/` is a typed TypeScript SDK that renders a page and lints what the browser actually drew: contrast against the painted background, legibility, spacing, overflow, missing images, runtime errors, and declared design tokens. The rule logic is ported from the detector of [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0, Copyright 2025 Paul Bakaus) plus one reflow check from [changeroa/StyleGallery](https://github.com/changeroa/StyleGallery) (MIT); see `ATTRIBUTION.md` section 7.
 
 It needs a rendered page and catches what source cannot show: a 4.2:1 table header in dark mode, an h1 followed by an h3, a heading that wraps one word onto its last line, a card that overflows at 390.
 
@@ -25,7 +25,7 @@ const detect = await import(`${FRONTEND_DIR}/scripts/detect/index.ts`)
 const findings = await detect.detectPage({ kind: "url", url: "http://localhost:5173/settings" }, {
   viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
   reflow: true,
-  config: { allowFonts: ["Inter"], designTokens: { radii: [8, 12] } },
+  config: { designTokens: { fonts: ["Inter"], radii: [8, 12] } },
 })
 if (detect.hasFailures(findings)) console.log(detect.formatFindingsText(findings))
 ```
@@ -51,8 +51,6 @@ Exit 0: no error or warning findings. Exit 1: at least one. Exit 2: usage error 
 | Key | Meaning |
 |---|---|
 | `rules` | `{ "<rule-id>": "error" \| "warning" \| "advisory" \| "off" }` per rule |
-| `allowFonts` | Families the project chose on purpose (Inter on a product that matches its platform); never reported as overused |
-| `allowEasings` | Timing functions `DESIGN.md` names on purpose, such as an intentional spring |
 | `designTokens` | `{ fonts, colors, radii, fontSizes }`; the `design-system-*` rules report values outside them and stay silent without them |
 
 Waive one element with `data-detect-ignore="<rule-id> <rule-id>"` on it or an ancestor (upstream's `data-impeccable-ignore` is honoured too). A waiver needs the reason in `DESIGN.md`.
@@ -60,5 +58,7 @@ Waive one element with `data-detect-ignore="<rule-id> <rule-id>"` on it or an an
 ## Reading the result
 
 - `error` and `warning` fail the gate: fix them before `/visual-qa`. `low-contrast` is an error here, stricter than upstream, because a contrast failure is never a taste call.
-- `advisory` findings are review prompts (`hard-offset-shadow` on a page that chose neobrutalism, `bounce-easing` on a named spring). Record the decision; do not delete a deliberate choice to silence one.
+- `advisory` findings are review prompts, such as a short final heading line or a size outside declared design tokens. Check the rendered result before changing it.
 - A finding you believe is wrong: rerun at the viewport it names and read the computed values it quotes. Waive it with the attribute only when `DESIGN.md` explains why.
+
+Style-only detectors and the draft-guard scripts have been removed. Fonts, palettes, gradients, contours, shadows and copy patterns do not fail this gate by themselves. Remove obsolete `allowFonts` and `allowEasings` config keys; use `designTokens` only when checking choices the project explicitly declared. Design review still compares the actual render with the brief and reference.

@@ -9,7 +9,7 @@ import { decodeText, projectText, textFormat } from "./fidelity-text.mjs"
 const SNAPSHOTS_DIR = "source-snapshots"
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex")
 const FILE_LAYOUT = ["raw", "meta.json"]
-const ORIGIN_LINE = /^\[(?:S|Source )([1-9]\d*)\]\s+(?:<([^>]+)>|(\S+))/i
+const ORIGIN_LINE = /^\[(?:S|Source )([1-9]\d*)\](?:\s+(?:<([^>]+)>|(\S+))|\s*$)/i
 
 export class FidelityError extends Error {
 	constructor(code, message) {
@@ -91,19 +91,31 @@ export function saveSnapshot(sessionDir, { id, input, origin }) {
 	return meta
 }
 
-export function loadSources(sessionDir, ids) {
-	const sources = new Map()
-	if (!ids.size) return sources
-	const ledgerPath = join(sessionDir, "sources-ledger.md")
-	const ledger = textMaterial(readMaterial(ledgerPath, "source_ledger_missing"), ledgerPath)
+export function ledgerOrigins(ledger) {
 	const origins = new Map()
 	for (const line of ledger.split(/\r?\n/u)) {
 		const match = ORIGIN_LINE.exec(line)
 		if (!match) continue
 		const id = `S${match[1]}`
-		if (ids.has(id)) origins.set(id, origins.has(id) ? null : match[2] ?? match[3])
+		origins.set(id, origins.has(id) ? null : match[2] ?? match[3])
 	}
-	for (const id of ids) {
+	return origins
+}
+
+export function loadSources(sessionDir, boundIds, citedIds) {
+	const sources = new Map()
+	const citations = {}
+	if (!boundIds.size && !citedIds.size) return { sources, citations }
+	const ledgerPath = join(sessionDir, "sources-ledger.md")
+	const origins = ledgerOrigins(textMaterial(readMaterial(ledgerPath, "source_ledger_missing"), ledgerPath))
+	for (const id of citedIds) {
+		const origin = origins.get(id)
+		if (!validOrigin(origin)) {
+			throw new FidelityError("source_attribution", `${id}: sources-ledger.md must list the cited ID exactly once with an HTTP(S) URL or absolute path`)
+		}
+		if (!boundIds.has(id)) citations[id] = origin
+	}
+	for (const id of boundIds) {
 		if (!sourceIdPattern.test(id)) throw new FidelityError("bindings_invalid", `invalid source ID: ${id}`)
 		const { meta, blocks } = loadSnapshot(join(sessionDir, SNAPSHOTS_DIR, id), id)
 		if (origins.get(id) !== meta.origin) {
@@ -111,5 +123,5 @@ export function loadSources(sessionDir, ids) {
 		}
 		sources.set(id, { meta, blocks })
 	}
-	return sources
+	return { sources, citations }
 }

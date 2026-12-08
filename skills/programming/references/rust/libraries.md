@@ -6,13 +6,7 @@ The opinionated, audited-in-prod stack for 2026 Rust. Every entry has a one-line
 
 The default. Use `tokio` for new work. Multi-thread runtime with the default worker count unless you have a measured reason otherwise ([async-tokio.md](async-tokio.md)).
 
-```rust
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt::init();
-    run().await
-}
-```
+Use `#[tokio::main]` for the runtime boundary and return the application's Result; see [async-tokio.md](async-tokio.md).
 
 Avoid:
 - `async-std` — unmaintained, last release ages ago. crates.io download counts are misleading because of historical inertia.
@@ -23,68 +17,13 @@ Avoid:
 
 Application boundaries get `anyhow::Error` with `.context("...")` at every layer that adds meaning. Libraries expose `#[derive(thiserror::Error)]` enums with `#[non_exhaustive]`.
 
-```rust
-// Application code
-use anyhow::Context as _;
-
-pub async fn load_config(path: &Path) -> anyhow::Result<Config> {
-    let text = tokio::fs::read_to_string(path)
-        .await
-        .with_context(|| format!("reading config from {}", path.display()))?;
-    let cfg: Config = toml::from_str(&text)
-        .with_context(|| format!("parsing config at {}", path.display()))?;
-    Ok(cfg)
-}
-
-// Library code
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ParseError {
-    #[error("expected {expected}, found {found} at position {position}")]
-    Mismatch { expected: &'static str, found: String, position: usize },
-    #[error("unexpected end of input after {context}")]
-    UnexpectedEof { context: &'static str },
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
-}
-```
+In applications, use `.context` / `.with_context` where an operation adds meaning (for example reading versus parsing a named file). In libraries, derive `thiserror::Error` on a typed, non-exhaustive enum and keep wrapped causes through `#[from]`, `#[source]` or a transparent variant.
 
 `#[non_exhaustive]` on enums prevents downstream `match` from breaking when you add variants. `#[error(transparent)]` on a wrapper variant forwards Display + cause to the inner error. Keep the cause chain: a variant that wraps another error marks it `#[from]` or `#[source]` so `anyhow`'s `{error:#}` and reporters print every layer. Error messages are lowercase with no trailing period, because they get composed into `context: cause` chains.
 
 ## CLI — `clap` with derive
 
-```rust
-use clap::{Parser, Subcommand};
-
-#[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None)]
-struct Cli {
-    /// Path to the config file
-    #[arg(short, long, env = "MYAPP_CONFIG", default_value = "config.toml")]
-    config: PathBuf,
-
-    /// Enable verbose output (-v, -vv, -vvv)
-    #[arg(short, long, action = clap::ArgAction::Count)]
-    verbose: u8,
-
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Subcommand, Debug)]
-enum Command {
-    /// Run the server
-    Serve {
-        #[arg(short, long, default_value_t = 8080)]
-        port: u16,
-    },
-    /// Migrate the database
-    Migrate {
-        #[arg(long)]
-        dry_run: bool,
-    },
-}
-```
+Derive typed root options and subcommands, use environment-backed defaults and counted verbosity, and keep parsing separate from execution. The canonical recipe is [clap-stack.md](clap-stack.md).
 
 Avoid `structopt` (deprecated, merged into clap), `argh` (less ergonomic), `pico-args` (only when binary size matters more than DX).
 
@@ -92,33 +31,7 @@ Avoid `structopt` (deprecated, merged into clap), `argh` (less ergonomic), `pico
 
 Not `log` + `env_logger`. `tracing` supports spans (structured context that follows async tasks) and structured fields - `log` cannot.
 
-```rust
-use tracing::{info, instrument, warn, Level};
-use tracing_subscriber::{fmt, EnvFilter};
-
-fn init_tracing() {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,hyper=warn"));
-    fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .with_thread_ids(true)
-        .with_line_number(true)
-        .compact()
-        .init();
-}
-
-#[instrument(skip_all, fields(user_id = %user.id))]
-async fn process_user(db: &Pool, user: &User) -> anyhow::Result<()> {
-    info!("processing user");
-    if user.is_banned() {
-        warn!(reason = "banned", "skipping");
-        return Ok(());
-    }
-    // ... body ...
-    Ok(())
-}
-```
+The binary installs `tracing-subscriber` with EnvFilter and an explicit output policy. Instrument operations with `#[instrument(skip_all, fields(...))]`, whitelisting only useful non-sensitive fields.
 
 Replace `println!` with `info!`/`warn!`/`error!`. Replace `eprintln!` with `tracing::error!`.
 
@@ -128,13 +41,7 @@ Replace `println!` with `info!`/`warn!`/`error!`. Replace `eprintln!` with `trac
 
 For binary `main()`, hook `color-eyre` to give pretty panics + nice `Result` printing:
 
-```rust
-fn main() -> color_eyre::Result<()> {
-    color_eyre::install()?;
-    tracing_subscriber::fmt::init();
-    real_main()
-}
-```
+Install `color_eyre::install()?` in the binary's main function and return its Result.
 
 Library code stays on `anyhow`/`thiserror`. `color-eyre` is purely a display layer for the binary.
 
@@ -142,28 +49,7 @@ Library code stays on `anyhow`/`thiserror`. `color-eyre` is purely a display lay
 
 The default for any data crossing a process boundary (file, network, IPC, database column).
 
-```rust
-// Input we own the schema of (config, our own API): reject typos.
-#[derive(Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
-pub struct CreateUser {
-    pub email: Email,                       // validated newtype, see type-state.md
-    #[serde(default)]
-    pub display_name: Option<String>,
-}
-
-// Payload a newer peer may extend: keep unknown fields instead of rejecting them.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct Event {
-    pub user_id: UserId,
-    pub created_at: jiff::Timestamp,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub display_name: Option<String>,
-    #[serde(flatten)]
-    pub extra: HashMap<String, serde_json::Value>,
-}
-```
+Model owned schemas with `#[serde(deny_unknown_fields)]`; model forward-compatible peer payloads with a deliberate `#[serde(flatten)]` extra map. Use optional/default/skip-serializing attributes according to the wire contract and checked deserialization for invariant-bearing types.
 
 Choose per type: `deny_unknown_fields` for input whose schema you own (a typoed config key fails loudly), `#[serde(flatten)]` catch-all for payloads a newer peer may extend. The two do not combine: serde does not support `deny_unknown_fields` on a struct with a `flatten` field. `rename_all` matches the wire schema you are given, not a house style. Enums get an explicit representation (`#[serde(tag = "type")]`, or `tag` + `content`); `#[serde(untagged)]` tries variants in order and reports only "did not match any variant", so reserve it for shapes that are unambiguous by construction. Validated newtypes deserialize through their checked constructor with `#[serde(try_from = "...")]` ([type-state.md](type-state.md)). For a field whose wire format differs from its Rust type (a duration as seconds, a timestamp as a string), use `#[serde(with = "module")]` or the type's own serde feature instead of a hand-written parallel struct.
 
@@ -183,69 +69,20 @@ let client = reqwest::Client::builder()
     .https_only(true)
     .pool_max_idle_per_host(8)
     .build()?;
-
-#[derive(serde::Deserialize)]
-struct Repo { full_name: String, stargazers_count: u64 }
-
-let repo: Repo = client
-    .get("https://api.github.com/repos/rust-lang/rust")
-    .send().await?
-    .error_for_status()?
-    .json().await?;
+let value = client.get(url).send().await?.error_for_status()?.json::<Response>().await?;
 ```
 
 `error_for_status()?` turns 4xx/5xx into `Err`. Always include a User-Agent. `https_only(true)` is a soundness toggle - prevents accidental http:// downgrade.
 
 ## Web framework — `axum`
 
-```rust
-use axum::{Router, routing::get, extract::State, response::Json};
-use std::sync::Arc;
-
-#[derive(Clone)]
-struct AppState { db: sqlx::PgPool }
-
-async fn health(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
-    let ok = sqlx::query_scalar!("SELECT 1::int4").fetch_one(&state.db).await.is_ok();
-    Json(serde_json::json!({ "ok": ok }))
-}
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt::init();
-    let state = Arc::new(AppState { db: sqlx::PgPool::connect(&env_db()).await? });
-    let app = Router::new()
-        .route("/health", get(health))
-        .with_state(state)
-        .layer(tower_http::trace::TraceLayer::new_for_http())
-        .layer(tower_http::compression::CompressionLayer::new());
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
-    axum::serve(listener, app).await?;
-    Ok(())
-}
-```
+Use typed state/extractors, `Router`, tower-http middleware and `axum::serve`. The complete lifecycle and boundary contract is in [axum-stack.md](axum-stack.md).
 
 Avoid `actix-web` (legacy patterns, separate runtime model), `warp` (filter explosion in non-trivial apps), `rocket` (slow release cadence). Pair `axum` with `tower-http` for middleware (trace, compression, CORS, timeout, request-id).
 
 ## Database — `sqlx` (compile-time checked SQL)
 
-```rust
-use sqlx::PgPool;
-
-#[derive(Debug, sqlx::FromRow)]
-pub struct User { pub id: uuid::Uuid, pub email: String, pub created_at: jiff::Timestamp }
-
-pub async fn find_user(pool: &PgPool, email: &str) -> Result<Option<User>, sqlx::Error> {
-    sqlx::query_as!(
-        User,
-        r#"SELECT id, email, created_at as "created_at: jiff::Timestamp"
-           FROM users WHERE email = $1"#,
-        email
-    )
-    .fetch_optional(pool)
-    .await
-}
-```
+Use `sqlx::query_as!` for parameterized typed rows and `fetch_optional` when absence is a normal result. Keep SQL, parameter and column types aligned; map storage failures at the transport boundary.
 
 `query_as!` checks the SQL against the live database at compile time. To work without a live DB during builds, generate offline metadata: `cargo sqlx prepare`. Commit the resulting `.sqlx/` directory.
 
@@ -283,16 +120,7 @@ v4 is fine for nonces, v7 for primary keys (better index locality). Never v1 (le
 
 For columnar data, joins, group-by, lazy plans:
 
-```rust
-use polars::prelude::*;
-
-let df = LazyCsvReader::new("events.csv")
-    .finish()?
-    .group_by([col("user_id")])
-    .agg([col("amount").sum().alias("total")])
-    .sort(["total"], Default::default())
-    .collect()?;
-```
+Use `polars::prelude` lazy readers, compose joins/grouping/aggregation/sorting, and call `.collect()` only at the materialization boundary.
 
 The Rust API mirrors the Python one. Use the lazy API by default; materialize with `.collect()` at the end.
 
@@ -307,53 +135,19 @@ Avoid raw `std::sync::mpsc` (sync only, fewer features), `crossbeam-channel` (go
 
 ## Coordinate spaces / 2D math — `euclid`
 
-```rust
-use euclid::{Point2D, Size2D, default::Box2D};
-struct ScreenSpace;
-struct WorldSpace;
-
-type ScreenPoint = Point2D<f32, ScreenSpace>;
-type WorldPoint  = Point2D<f32, WorldSpace>;
-
-let cursor: ScreenPoint = Point2D::new(120.0, 240.0);
-let player: WorldPoint  = Point2D::new(3.5, 1.2);
-
-// let mistake = cursor + player; // compile error: different coordinate spaces
-```
+Use `euclid::Point2D<f32, ScreenSpace>` and `Point2D<f32, WorldSpace>` as distinct coordinate types; encode other semantic spaces the same way.
 
 Generalize the pattern to your own domains (see `references/rust/type-state.md`).
 
 ## Property tests — `proptest`
 
-```rust
-use proptest::prelude::*;
-
-proptest! {
-    #[test]
-    fn parse_roundtrips(s in r"[a-zA-Z0-9_-]{1,50}") {
-        let parsed = parse(&s).unwrap();
-        let back = parsed.to_string();
-        prop_assert_eq!(back, s);
-    }
-}
-```
+Use `proptest!` with a domain strategy and a public-behavior property; see [proptest-insta.md](proptest-insta.md).
 
 Avoid `quickcheck` (older, less ergonomic). proptest gives shrinking + regression corpus + integration with `criterion`.
 
 ## Snapshot tests — `insta`
 
-```rust
-#[test]
-fn renders_help() {
-    let output = render(&example_input());
-    insta::assert_snapshot!(output);
-}
-
-#[test]
-fn serializes_well() {
-    insta::assert_json_snapshot!(serializable_value());
-}
-```
+Use `insta::assert_snapshot!` for rendered text and `assert_json_snapshot!` for structured serializable output.
 
 `cargo insta review` (after `cargo install cargo-insta`) — interactive review of changed snapshots.
 
@@ -361,18 +155,7 @@ fn serializes_well() {
 
 Stable Rust friendly (no nightly `#[bench]`).
 
-```rust
-use criterion::{criterion_group, criterion_main, Criterion};
-use std::hint::black_box;
-
-fn bench_parse(c: &mut Criterion) {
-    let input = include_str!("../samples/large.txt");
-    c.bench_function("parse_large", |b| b.iter(|| parse(black_box(input))));
-}
-
-criterion_group!(benches, bench_parse);
-criterion_main!(benches);
-```
+Register Criterion benchmarks with `criterion_group!` / `criterion_main!`. Put representative setup outside the measured loop and pass timed inputs through `std::hint::black_box`.
 
 Run with `cargo bench`. HTML reports under `target/criterion/`. Pair with `cargo bench -- --save-baseline main` then `--baseline main` for comparison.
 
@@ -384,14 +167,7 @@ For lock-free or atomic-heavy code (channels, refcounts, hazard pointers). See `
 
 ## Arena allocator — `bumpalo`
 
-```rust
-use bumpalo::Bump;
-
-let bump = Bump::new();
-let node = bump.alloc(Node { value: 42, next: None });
-let s: &str = bump.alloc_str("hello");
-// All allocations freed at once when `bump` drops.
-```
+Pass the caller-owned `bumpalo::Bump` into allocation-heavy code; use `alloc`, `alloc_str` or `alloc_slice_copy` as needed and keep returned references within its lifetime.
 
 For parser nodes, AST construction, per-request scratch: one bump pointer per allocation and one free for the whole arena. Measure the gain on your workload before claiming one.
 

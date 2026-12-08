@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Cross-review code changes and designs
 
-Break the claim, not the working tree. This is a scoped review, not permission to apply fixes or run the full review gate. Read the [counterexample standard](../review-work/references/change-risk.md#counterexamples-challenge-the-claim).
+Use this for a requested adversarial review of a change or design. The deliverable is a report of reproduced behavior. Read the [counterexample standard](../review-work/references/change-risk.md#counterexamples-challenge-the-claim).
 
 1. **Frame:** use the named target. Otherwise scope the diff from its merge base with the repository's base branch through the working tree. Read the request and relevant commits or PR description. [Restate the user's intent](skill://restate-user-intent) and say what would disprove it. Ask about ambiguity that would change the verdict before grading findings.
 2. **Fan out:** use the [native dispatch procedure](../run-parallel-work-batch/references/native-dispatch.md#2-fan-out) for one independent batch when permitted. Aim for three reviewers, with at least two for a panel; use live compatible roles and model selection, and use model diversity where permitted. Do not substitute for a required reviewer. If fewer than two can review independently, or probes are unavailable, report the reduced coverage rather than simulating a panel. Give each reviewer the same intent, scope, exact baseline including scoped uncommitted changes, and probe permissions. Use separate isolated checkouts when reviewers need writable copies of that baseline; keep repros out of the product tree.

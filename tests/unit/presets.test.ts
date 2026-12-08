@@ -46,16 +46,12 @@ describe("local model presets", () => {
           if (name === "gpt-5") continue;
           const rendered = renderPreset({ id: models[name] ?? name }, { surface, toolNames: activeTools });
           expect(rendered?.name).toBe(name);
+          if (base) expect(rendered).toEqual(base);
           expect(rendered?.prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
           expect(rendered?.prompt).not.toMatch(/request_user_input|ask_user_question|wait_for_answer|waitForAnswer|`(?:tool\.)?monitor(?:`|\()|--print/);
           expect(rendered?.prompt).not.toMatch(/<workstation>|<context_files>|<skills>/);
           const prompt = rendered!.prompt;
           const claude = name.startsWith("claude-");
-          if (base && !claude) {
-            const moments = base.prompt.match(/^(?:A handoff is|Handoff moments:|At a handoff -)[^\n]+/m)?.[0];
-            expect(moments).toBeDefined();
-            expect(prompt).toContain(moments!.replace("one short block:", "one short update:").replace("then open with one block:", "then give one short update:"));
-          }
           expect(prompt).toContain("Briefly connect the outcome so far to the user's requested result");
           expect(prompt).toContain("execute any stated next action in the same response with tool calls");
           expect(prompt.includes("after each tool wave that changes what you know")).toBe(

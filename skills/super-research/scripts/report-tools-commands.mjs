@@ -93,6 +93,7 @@ export function runRepairDecide(argv) {
 	const defectsInput = readJsonFile(args.required("defects"))
 	const defects = Array.isArray(defectsInput) ? defectsInput : defectsInput.defects
 	if (!Array.isArray(defects)) throw new CliError("--defects must be a JSON array or a check result with a defects array")
+	const target = repairTarget(args.flags)
 	const state = existsSync(statePath)
 		? deserializeState(readText(statePath))
 		: createTracker({
@@ -101,39 +102,49 @@ export function runRepairDecide(argv) {
 				wallClockMs: args.int("wall-clock-ms", REPAIR_DEFAULTS.wallClockMs),
 				startedAt: now,
 			})
+	if (state.format && state.format !== target?.format) throw new CliError(`repair tracker belongs to ${state.format}; use a separate state file for each format`)
 	// Fail closed: deliver-on-exhaustion needs proof of a usable artifact (bytes and renders).
 	const artifactOk =
 		args.flags["artifact-bytes"] !== undefined && args.flags.renders !== undefined
 			? isArtifactOk({ bytes: Number(args.flags["artifact-bytes"]), renders: Number(args.flags.renders) })
 			: false
 	const { state: next, decision } = decide(state, defects, now, { artifactOk })
+	if (target) {
+		next.format = target.format
+		recordRepair(target, next, decision)
+	}
 	writeFileSync(statePath, serializeState(next))
-	recordRepair(args.flags, next, decision)
 	const exitCode = decision.action === "block" ? 1 : 0
 	return { json: { command: "repair decide", decision }, summary: `repair: ${decision.action}${decision.reason ? ` (${decision.reason})` : ""}`, exitCode }
 }
 
-/** With a session dir that holds outcome.json, the repair summary and residual list land in the manifest. */
-function recordRepair(flags, state, decision) {
+function repairTarget(flags) {
 	const dir = flags["session-dir"] ?? process.env.SESSION_DIR
 	if (!dir) return
 	const file = join(resolve(dir), outcome.MANIFEST_FILENAME)
 	if (!existsSync(file)) return
 	const manifest = outcome.readManifest(file)
-	manifest.repair = { attempts: state.attempts.length, action: decision.action, reason: decision.reason }
-	if (decision.action !== "repair") manifest.residualDefects = decision.residual.map((defect) => ({ ...defect, message: defect.message ?? defect.code }))
-	outcome.writeManifest(file, manifest)
+	const format = flags.format ?? (manifest.deliverables.length === 1 ? manifest.deliverables[0].format : undefined)
+	if (!manifest.deliverables.some((row) => row.format === format)) throw new CliError("--format must select one of this outcome's deliverables")
+	return { file, manifest, format }
+}
+
+function recordRepair({ file, manifest, format }, state, decision) {
+	const repair = { format, attempts: state.attempts.length, action: decision.action, reason: decision.reason }
+	const deliverables = manifest.deliverables.map((row) => {
+		if (row.format !== format) return row
+		const next = { ...row }
+		if (decision.action === "deliver") delete next.outstandingRepair
+		else next.outstandingRepair = decision.action
+		return next
+	})
+	const residualDefects = manifest.residualDefects.filter((defect) => defect.format !== format)
+	for (const defect of decision.residual) residualDefects.push({ ...defect, format, message: defect.message ?? defect.code })
+	outcome.writeManifest(file, outcome.reviseManifest(manifest, { repair, residualDefects, deliverables }))
 }
 
 function manifestPath(flags) {
 	return join(sessionDirFrom(flags), outcome.MANIFEST_FILENAME)
-}
-
-function verifyOutcome(file, manifest) {
-	const delivery = outcome.verifyManifest(manifest)
-	const fidelity = verifyFidelity(dirname(file), manifest)
-	const problems = [...delivery.problems, ...fidelity.problems]
-	return { ok: problems.length === 0, problems, editions: fidelity.editions }
 }
 
 export function runOutcome(argv) {
@@ -143,8 +154,18 @@ export function runOutcome(argv) {
 	switch (sub) {
 		case "init": {
 			const promised = args.required("promised").split(",").map((s) => s.trim()).filter(Boolean)
-			const manifest = outcome.initManifest({ sessionDir: sessionDirFrom(args.flags), promised, lane: args.flags.lane ?? null, now: nowFrom(args.flags) })
-			outcome.writeManifest(file, manifest)
+			let manifest = outcome.initManifest({ sessionDir: sessionDirFrom(args.flags), promised, lane: args.flags.lane ?? null, now: nowFrom(args.flags) })
+			try {
+				outcome.writeManifest(file, manifest, { createOnly: true })
+			} catch (error) {
+				if (error.code !== "EEXIST") throw error
+				const existing = outcome.readManifest(file)
+				const promises = new Set(existing.deliverables.filter((row) => row.promised).map((row) => row.format))
+				if (existing.sessionDir !== manifest.sessionDir || existing.lane !== manifest.lane || promises.size !== manifest.deliverables.length || manifest.deliverables.some((row) => !promises.has(row.format))) {
+					throw new CliError("existing research outcome has different initial settings; resume it using its original promises")
+				}
+				manifest = existing
+			}
 			return { json: { command: "outcome init", path: file, deliverables: manifest.deliverables }, exitCode: 0 }
 		}
 		case "set": {
@@ -183,19 +204,19 @@ export function runOutcome(argv) {
 			return { json: { command: "outcome state", state }, summary: `state: ${state}`, exitCode: 0 }
 		}
 		case "verify": {
-			const result = verifyOutcome(file, outcome.readManifest(file))
+			const result = outcome.verifyOutcome(file, outcome.readManifest(file))
 			return { json: { command: "outcome verify", ...result }, summary: `verify: ${result.ok ? "OK" : `${result.problems.length} problem(s)`}`, exitCode: result.ok ? 0 : 1 }
 		}
 		case "finish": {
 			const manifest = outcome.readManifest(file)
-			const result = verifyOutcome(file, manifest)
+			const result = outcome.verifyOutcome(file, manifest)
 			if (!result.ok) {
 				return { json: { command: "outcome finish", ...result }, summary: `finish: ${result.problems.length} delivery problem(s); outcome not changed`, exitCode: 1 }
 			}
 			const ledgerPath = args.flags.ledger ?? join(sessionDirFrom(args.flags), "sources-ledger.md")
 			const now = nowFrom(args.flags)
 			const facts = outcome.briefingFacts(manifest, existsSync(ledgerPath) ? readText(ledgerPath) : "", now)
-			manifest.finishedAt = now.toISOString()
+			manifest.finishedAt ??= now.toISOString()
 			manifest.elapsedMinutes = facts.minutes
 			manifest.sources = { total: facts.sources, domains: facts.domains }
 			outcome.writeManifest(file, manifest)

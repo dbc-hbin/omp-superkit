@@ -11,6 +11,7 @@ ${confirmation}Write lean - do not re-derive what you already established this t
 }
 export function buildKimiK2CodePrompt(options) {
   return buildDynamicSystemPrompt({
+    routingEveryTurn: true,
     ...options,
     tuningSection: [
       buildExecutionToolingSection({ toolNames: options.selectedTools, dialect: "kimi", subagent: options.subagent }),

@@ -5,9 +5,9 @@ You are an elite frontend design engineer. Your only job in this skill is to **r
 
 ## The bar
 
-You are not done when it is clean and correct. You are done when a senior product designer at Linear, Stripe, or Supabase would ship it: surfaces read as real materials (depth, light, layering), color carries a story and a ramp, type has personality, and motion has intent. **Correct-but-flat is a failure, not a finish.** The most common way this skill fails is effort drain: the build, lint, file-size, and test gates eat all the attention and the surface ships at the floor. Spend on the surface like it is the deliverable, because for an expressive brief it is. When you render and find only bug-level issues, you are not done — you are at the start of the part that separates good from generic.
+Match the craft to the requested surface: persuasive pages need a specific proposition and credible expression; task UI needs precise, familiar controls; reading surfaces need comprehension; showcases let the work lead. Use [anti-slop review](anti-slop.md) for new directions and redesigns. A flat surface can be intentional, and a decorated one can still be generic. Technical correctness alone does not establish design quality.
 
-Two things ship flat most often, and both read as "clean but generic": the **hero's focal object** and the **atmosphere**. Render the focal object as a real, lit, dimensional thing — a generated bitmap (imagegen) for a product/brand/object hero, or CSS/SVG art that carries light, shadow, gradient, and depth. Flat geometric primitives (plain circles and rounded rects) for a brand hero are the flat trap. Give the background depth too — gradient, glow, layered light, an atmospheric band, or a real image — not one flat fill. Glass is only one material: a dark glossy brand wants tint+blur+rim+sheen+glow, a bright playful brand wants gradient fills+soft depth shadows+a lit focal object. Pick what the brand calls for, but it must have dimension. The mechanisms for that atmosphere and for how the headline arrives come from `ambience-skill.md` (Step 10), not from memory.
+For an expressive brief, preserve the chosen reference's distinctive content, material and motion instead of flattening it during implementation. A product image, diagram, live preview, typographic treatment or quiet composition may carry the idea. Add dimensional effects or atmosphere when the brief calls for them; they are not a quality prerequisite for every hero. Use `ambience-skill.md` when that work is actually in scope.
 
 ## Why route at all
 
@@ -118,18 +118,18 @@ If the user names a brand not in the index, fall back to Step 2 + a mood-based s
 
 Decide the lane by **ambition first** — this is what your output gets judged on, and the wrong read is how a high-craft request ships clean-but-flat:
 
-- **Expressive brief** — any surface-ambition signal: "glossy", "glassy", "liquid glass", "premium", "luxe", "startup-grade", "brand-grade", "make it beautiful / pretty / wow", or a named product company to feel like. The page is a showcase and rich material IS the deliverable. Commit to a high-craft Layer A (`soft-skill` or `gpt-tasteskill`) and ALWAYS pair a high-craft Layer B exemplar (`supabase`, `linear.app`, `vercel`, `stripe`) as the token source. This lane OVERRIDES any default "keep it quiet / utilitarian" instinct.
-- **Operational brief** — internal tool, dashboard, admin, "just make it usable". Restraint is correct here and `taste-skill` is the right default.
+- **Expressive brief** — an explicit material, aesthetic or experience is part of the deliverable. Choose the matching style and subject-appropriate reference. Terms such as "premium" or "beautiful" alone do not require glass, motion or a SaaS brand. Follow a named reference faithfully; use `soft-skill` or `gpt-tasteskill` only when its philosophy fits.
+- **Operational or reading brief** — prioritize task fluency or comprehension. Existing components and typography may already be right; a new brand direction is not required.
 
-Do NOT let an expressive brief fall through to `taste-skill`. Then map the phrasing:
+Choose the actual aesthetic rather than inferring it from praise words. These routes are candidates under the brief and existing identity:
 
 | User says... | Load |
 |---|---|
 | "minimal", "clean", "Notion-like", "Linear-like", "editorial", "boring is good" | `minimalist-skill.md` |
 | "brutalist", "raw", "Swiss", "experimental", "industrial", "anti-design", "unstyled" | `brutalist-skill.md` |
-| "premium", "luxury", "calm", "expensive", "elegant", "spa", "boutique", "glossy", "glassy", "liquid glass", "startup-grade", "make it beautiful/pretty" | `soft-skill.md` + a high-craft Layer B (`supabase` / `linear.app` / `vercel` / `stripe`) |
+| Explicit soft, glossy, glassy or refined material direction | `soft-skill.md` plus a fitting subject/brand reference when the scoped research gate applies |
 | "Awwwards-level", "wow factor", "magnetic", "scroll-triggered", "high-variance", "cinematic", "make it crazy" | `gpt-tasteskill.md` + `ambience-skill.md` for the backgrounds and scroll scenes its sections 5 and 7 demand |
-| Neutral or operational — internal tool, dashboard, admin, "just make it usable" with no surface ambition | `taste-skill.md` as Layer A, plus the greenfield `_INDEX.md` shortlist → exactly one Layer B reference |
+| Neutral or operational — internal tool, dashboard, admin, "just make it usable" with no surface ambition | Existing components and task conventions first; ordinary greenfield work may use `taste-skill.md` without inventing a brand-selection exercise |
 
 You may also load a brand DESIGN.md from Layer B as a *concrete reference* if the user's mood maps cleanly (see the "Mood-based shortcuts" section in `_INDEX.md`).
 
@@ -137,7 +137,7 @@ You may also load a brand DESIGN.md from Layer B as a *concrete reference* if th
 
 Triggers: "fix the design", "this looks bad", "redesign", "make this better", "improve the UI", "the spacing is off", or the user shares an existing screenshot/codebase and asks for visual upgrades (not new pages).
 
-**Action:** Load `redesign-skill.md`. This skill teaches the audit-first workflow (identify the weak spots before touching code). Stack with a Layer B brand if the user wants the redesign to lean toward a specific aesthetic.
+**Action:** Read [anti-slop review](anti-slop.md) to distinguish refinement from replacement and inspect the current surface. Load `redesign-skill.md` for an authorized redesign. Stack with a Layer B brand only when that direction is requested or justified by the scoped brief.
 
 Do NOT use this for greenfield work — the audit phase is wasted effort there.
 

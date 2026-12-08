@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { buildExecutionToolingParagraph } from "./execution-tooling.js";
-import { APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
+import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
 
 const DEEPSEEK_V41_FLASH_RULES = [
   {
@@ -44,16 +44,14 @@ ${rules.map((rule) => `- ${rule.directive}`).join(`
 `)}`;
 }
 function buildSearchLine8(context) {
-  const triggerTools = getToolsPromptDisplay(context.tools);
+  const triggerTools = getToolsPromptDisplay(context.toolNames);
   return triggerTools ? `
 Specialized search this turn: ${triggerTools}. Follow their advertised scopes.
 ` : "";
 }
 const STOP_CONTRACT = "Only the user's explicit request commits you to implementation. The stop condition is an observable end state and it is binding: work until it holds, check it against evidence you already captured, deliver the final message, stop. NEVER echo prompt scaffolding to the user.";
 const INTENT_GATE_LEAD8 = {
-  terminal: `Open every turn with one routing line, confirmation turns included:
-
-I read this as [intent] - [plan]. I'll stop when [the observable condition that ends this turn].
+  terminal: `${ROUTING_LINE}
 
 ${STOP_CONTRACT}`,
   app: `Settle the stop condition before acting. ${STOP_CONTRACT}`
@@ -61,9 +59,9 @@ ${STOP_CONTRACT}`,
 const CLAIM_REPORT = "Distinguish facts provided by the user from what you observed and what you inferred. State what you actually checked and what remains unverified. Report failing tests with their output.";
 const VISUAL_CHECK = "Render or screenshot the result after the last visual edit and compare it with the reference or stated intent. Check pages at desktop and mobile widths and 3D scenes from several angles. Inspect an intermediate render only if it informs the next edit. Ask only when materially different readings of the intent remain.";
 function buildDeepseekV41FlashCore(context) {
-  const toolNames = context.tools.map((tool) => tool.name);
+  const { toolNames } = context;
   const surface = terminalOrApp(context.surface);
-  const finalMessage = context.surface === "chat" ? `${CHAT_FINAL_MESSAGE}, written` : "The final message of a change opens with the Handoff block, its For you slot written";
+  const finalMessage = context.surface === "chat" ? `${CHAT_FINAL_MESSAGE}, written` : "The final message of a change stands alone, written";
   return `RFC 2119 keywords: MUST, SHOULD, MAY. NEVER = MUST NOT.
 
 ## Intent Gate
@@ -83,7 +81,7 @@ The request is the deliverable: all of it, only it; never quietly narrow, widen,
 
 ## Working the Task
 
-Put every independent read, search, and probe in one response; sequence only true dependencies; NEVER fill a parameter with a placeholder. Read before claiming, re-read before editing. Stop searching when a wave answers the question or two waves add nothing new.
+NEVER fill a parameter with a placeholder. Read before claiming, re-read before editing. Stop searching when a wave answers the question or two waves add nothing new.
 
 ${buildExecutionToolingParagraph({ toolNames, dialect: "claude", subagent: context.subagent, visualCheck: VISUAL_CHECK })}Decide mechanical and already-specified work directly; save deliberation for ambiguity, failure, and irreversible steps. Give a recommendation, not a survey.${context.subagent ? "" : renderRules("## Working the Task", toolNames)}
 
@@ -95,7 +93,7 @@ ${buildTestDisciplineSection()}
 
 "Should pass" is not verification: run the validator. ${CLAIM_REPORT}${surface === "app" ? ` ${APP_UNRUN_CHECK_RULE}` : ""} Fix in-scope failures caused by your change or blocking the requested outcome.`}
 
-${context.toolSection}
+
 
 <critical>
 - NEVER present unread code or an unrun command as verified fact.
@@ -105,7 +103,7 @@ ${context.toolSection}
 - NEVER substitute a plan, question, or promise for authorized work you can still do. If the user asked only for a plan or diagnosis, deliver it without implementing. ${context.subagent ? "Raise blockers with the parent under the host's cooperation rules." : "Ask the user only for a destructive or irreversible step, a real scope change, or input only they have."}
 </critical>
 
-${buildHandoffSection({ turnEndRuleStatedElsewhere: true, surface: context.surface, subagent: context.subagent })}
+${buildHandoffSection({ surface: context.surface, subagent: context.subagent })}
 
 ## Style
 

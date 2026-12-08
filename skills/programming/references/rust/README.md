@@ -21,19 +21,11 @@ The two highest-leverage tools Rust gives a coding agent:
 1. **Bounded polymorphism** (traits). Real, machine-checked, composable constraints.
 2. **Newtype-as-coordinate-space.** `Point<Screen>` and `Point<World>` are distinct types — the agent literally cannot pass one where the other is expected. This is the `euclid` crate pattern; generalize ruthlessly to money, durations, IDs, byte offsets, char offsets, paths rooted at different bases. Full patterns → [type-state.md](type-state.md).
 
----
-
 ## Hard Rules (Every `.rs` File)
 
 ### 1. No `unwrap()`, No `expect()` Outside Tests
 
-```rust
-// WRONG
-let val = map.get("key").unwrap();
-
-// RIGHT — propagate or provide context
-let val = map.get("key").context("missing 'key' in config")?;
-```
+Propagate failures with `?` and meaningful `anyhow::Context` at application boundaries; return typed errors from libraries.
 
 The one exception is a failure that can only mean a bug in this crate (a proven invariant): `.expect("<the invariant>")` behind `#[expect(clippy::expect_used, reason = "<why it cannot fail>")]` on that statement. For justified lint exceptions use `#[expect(lint, reason = "...")]`, never `#[allow]`.
 
@@ -53,125 +45,37 @@ cargo +nightly miri nextest run
 
 **Do not scatter `Box::new()` / `Vec::new()` across hot loops.** Use arena allocation to make allocation scope visible and bulk-freeable. Full recipes → [zero-cost-safety.md §1](zero-cost-safety.md).
 
-```rust
-use bumpalo::Bump;
-
-fn parse_frame<'a>(arena: &'a Bump, raw: &[u8]) -> Frame<'a> {
-    let header = arena.alloc(parse_header(raw));
-    let payload = arena.alloc_slice_copy(&raw[HEADER_LEN..]);
-    Frame { header, payload }
-}
-// Caller owns arena. Caller decides when memory dies. Zero individual frees.
-```
+Pass `&'a bumpalo::Bump` explicitly and return references bounded by `'a`. The caller owns the arena and decides when its allocations expire.
 
 When arena is overkill (simple CLI, one-shot allocation), `Vec`/`String` are fine — but **function signatures still prefer borrows**:
 
-```rust
-// WRONG — forces caller to allocate
-fn process(input: String) -> String { ... }
-
-// RIGHT — caller chooses allocation strategy
-fn process(input: &str) -> Cow<'_, str> { ... }
-
-// BEST for hot paths — zero allocation, caller provides buffer
-fn process(input: &[u8], output: &mut [u8]) -> usize { ... }
-```
+Prefer `&str` → `Cow<'_, str>` when unchanged output can borrow; for a measured hot path, use `&[u8]` plus a caller-owned `&mut [u8]` output buffer.
 
 ### 4. Compile-Time First — Compute What Is Known at Build Time
 
 Lookup tables, size assertions, and buffer sizes are computed at compile time. A function is `const fn` when a `const` context needs it or it is trivially const-eligible; never contort runtime logic to be const. Full recipes → [zero-cost-safety.md §2](zero-cost-safety.md).
 
-```rust
-// Lookup tables computed at compile time — zero runtime cost
-#[expect(clippy::indexing_slicing, reason = "const evaluation: an out-of-bounds index is a compile error")]
-const CRC_TABLE: [u32; 256] = {
-    let mut table = [0u32; 256];
-    let mut i: u32 = 0;
-    while i < 256 {
-        let mut crc = i;
-        let mut j = 0;
-        while j < 8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
-            j += 1;
-        }
-        table[i as usize] = crc; // u32 -> usize widens: the one cast `const` allows
-        i += 1;
-    }
-    table
-};
-
-// Compile-time assertions — catch violations at build time, not runtime
-const _: () = assert!(std::mem::size_of::<Header>() == 12, "Header must be 12 bytes");
-```
+Build lookup tables in a `const` initializer and use compile-time assertions such as `const _: () = assert!(size_of::<Header>() == 12);`. Keep the narrowly justified `#[expect(clippy::indexing_slicing, reason = "...")]` local to a const evaluation that proves its indices.
 
 Use `const generics` for stack-allocated buffers with compile-time size:
 
-```rust
-struct RingBuffer<T, const N: usize> {
-    data: [MaybeUninit<T>; N],
-    head: usize,
-    len: usize,
-}
-```
+Use a const generic (`Buffer<T, const N: usize>`) when size belongs in the type. If storage uses `MaybeUninit`, retain the initialization and drop obligations in [unsafe-discipline.md](unsafe-discipline.md).
 
 ### 5. Scope Guards — Deterministic Cleanup on Every Path
 
 Zig's `errdefer` in Rust. Full recipes → [zero-cost-safety.md §5](zero-cost-safety.md).
 
-```rust
-use scopeguard::guard;
-
-fn deploy(artifact: &Path) -> Result<(), DeployError> {
-    let backup = snapshot_current()?;
-    // errdefer: restore on failure
-    let rollback = guard(backup, |b| {
-        if let Err(error) = restore(&b) {
-            tracing::error!(%error, "rollback failed");
-        }
-    });
-
-    upload(artifact)?;
-    health_check()?;
-
-    // Success: defuse the guard
-    scopeguard::ScopeGuard::into_inner(rollback);
-    Ok(())
-}
-```
+Install a `scopeguard::guard` immediately after acquiring rollback state. Log cleanup failures that cannot be returned; defuse the guard with `ScopeGuard::into_inner` only after all success checks.
 
 ### 6. Bit-Level Layout — zerocopy for Wire Formats
 
 Never hand-write `transmute` or pointer casts for parsing binary data. Full recipes → [zero-cost-safety.md §4](zero-cost-safety.md).
 
-```rust
-use zerocopy::{FromBytes, IntoBytes, KnownLayout, Immutable};
-
-#[derive(FromBytes, IntoBytes, KnownLayout, Immutable)]
-#[repr(C)]
-struct PacketHeader {
-    magic: [u8; 4],
-    version: u8,
-    flags: u8,
-    length: [u8; 2], // use byte array for packed fields, decode via from_le_bytes
-}
-```
+Derive `FromBytes`, `IntoBytes`, `KnownLayout` and `Immutable` on the appropriate `zerocopy` layout. Use byte arrays for packed multi-byte fields and explicit endian decoding.
 
 ### 7. Exhaustive Match — No Wildcard on Enums You Control
 
-```rust
-// WRONG — silently ignores new variants
-match status {
-    Status::Ok => handle_ok(),
-    _ => handle_error(),
-}
-
-// RIGHT — compiler forces update when variants change
-match status {
-    Status::Ok => handle_ok(),
-    Status::NotFound => handle_not_found(),
-    Status::Timeout => handle_timeout(),
-}
-```
+Name every variant of an enum you control so adding a variant requires updating every match.
 
 For `#[non_exhaustive]` enums from external crates, the wildcard `_` is required — but add a `tracing::warn!` in the catch-all so you notice when new variants appear.
 
@@ -179,20 +83,7 @@ For `#[non_exhaustive]` enums from external crates, the wildcard `_` is required
 
 Never `if self.state == State::Validated`. Encode states as distinct types so the compiler refuses invalid transitions. Full patterns → [type-state.md](type-state.md).
 
-```rust
-struct Order<S: OrderState> { data: OrderData, _state: PhantomData<S> }
-struct Draft;
-struct Validated;
-struct Paid;
-
-impl Order<Draft> {
-    fn validate(self) -> Result<Order<Validated>, ValidationError> { ... }
-}
-impl Order<Validated> {
-    fn pay(self, payment: Payment) -> Result<Order<Paid>, PaymentError> { ... }
-}
-// Order<Draft> has no .pay() method. Compiler enforces the workflow.
-```
+Model transitions as consuming methods, for example `Order<Draft>::validate(self) -> Result<Order<Validated>, _>` and `Order<Validated>::pay(self) -> Result<Order<Paid>, _>`.
 
 ### 9. Numbers State What Overflow and Conversion Mean
 
@@ -208,8 +99,6 @@ scores.sort_by(f64::total_cmp);                        // NaN-safe total order
 ```
 
 Never `as` for numeric conversion (the only exception is a lossless widening inside `const`, where `From` is unavailable; see [zero-cost-safety.md §2](zero-cost-safety.md)). Compare floats with an explicit tolerance chosen by the domain, never `==`. A value that can never be zero is `NonZeroU32` (and `Option<NonZeroU32>` costs no extra space).
-
----
 
 ## Standard Library Defaults
 
@@ -238,8 +127,6 @@ Full decision tree with rationale and code snippets → [libraries.md](libraries
 | Testing | `proptest` + `insta` | Property + snapshot tests. Patterns → [proptest-insta.md](proptest-insta.md) |
 | Concurrency | `tokio::sync` / `parking_lot` | Channel-first, lock-second. Patterns → [concurrency.md](concurrency.md) |
 
----
-
 ## Cargo Strict Configuration
 
 Scaffold a new project with `bun run "$SKILL_DIR/scripts/rust/new-project.ts" <name>`. See [cargo-strict.md](cargo-strict.md) for strict lint groups, compiler warnings, formatting, `cargo-machete` and `cargo-deny`. The CI gate:
@@ -253,8 +140,6 @@ cargo nextest run && cargo test --doc
 When unsafe is involved, add the [nightly Miri gate](../rust-ub/README.md) with strict provenance and the Tree Borrows pass.
 
 After editing Rust files, run `bash "$SKILL_DIR/scripts/rust/check-no-excuse-rules.sh" <changed Rust files>` from the project directory.
-
----
 
 ## Code Review Checklist (Post-Write, Every PR)
 
@@ -280,8 +165,6 @@ Run through this list after writing any Rust code. Every item links to its recip
 | 16 | Public API follows the naming, conversion, and trait rules; `From` never bypasses a newtype invariant | [api-design.md](api-design.md) |
 | 17 | A performance-motivated change carries its before/after measurement | [libraries.md](libraries.md) (criterion) |
 
----
-
 ## Default Cargo.toml Dependencies — Zero-Cost Safety Stack
 
 Every new project starts with these alongside the standard deps from [cargo-strict.md](cargo-strict.md):
@@ -301,8 +184,6 @@ zerocopy = { version = "0.8", features = ["derive"] }
 # modular-bitfield = "0.11"   # richer bitfield API
 # bytemuck = { version = "1", features = ["derive"] }
 ```
-
----
 
 ## Reference Index
 
@@ -325,27 +206,11 @@ zerocopy = { version = "0.8", features = ["derive"] }
 | [../rust-ub/ub-taxonomy.md](../rust-ub/ub-taxonomy.md) | 14-category UB taxonomy with detection status |
 | [../rust-ub/miri-sanitizers-loom.md](../rust-ub/miri-sanitizers-loom.md) | Miri flags, ASAN/TSAN/MSAN, loom, cargo-fuzz |
 
----
-
 ## The Shape of Every Function
 
-```rust
-/// One-line doc explaining WHAT, not HOW.
-///
-/// # Errors
-/// Returns `FooError::Bar` when the input is invalid.
-fn frobnicate<'a>(
-    arena: &'a Bump,        // explicit allocator when arena is in play
-    input: &[u8],           // borrow, not owned
-    output: &mut [u8],      // caller-provided buffer
-) -> Result<&'a Frob, FrobError> {
-    // ...
-}
-```
+A public fallible function documents its `# Errors`, borrows its input, makes any allocator/output-buffer ownership explicit, and returns a typed `Result`. Name what it does rather than repeating the implementation.
 
 **Why this shape:** the caller sees every cost. Allocation scope is the arena's lifetime. Input is borrowed. Output buffer is caller-owned. Error is typed. The compiler enforces all of it.
-
----
 
 ## Activation
 

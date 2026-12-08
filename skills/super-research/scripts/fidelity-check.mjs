@@ -46,10 +46,11 @@ export function inspectEdition(sessionDir, { report, bindings }) {
 	if (!projected.length) throw new FidelityError("edition_empty", `${report}: no reader text found`)
 	const bindingBytes = readMaterial(bindings, "bindings_missing")
 	const rows = parseBindings(bindingBytes, bindings)
-	const sources = loadSources(sessionDir, new Set(rows.map((row) => row.source)))
+	const citedIds = new Set()
 	const sites = new Map()
 	for (const block of projected) {
 		const mentions = reportMentions(block)
+		for (const id of mentions.cites) citedIds.add(id)
 		for (const { kind, value, needsUnit } of mentions.sites) {
 			const site = { kind, value, block: block.text }
 			const key = siteKey(site)
@@ -58,6 +59,7 @@ export function inspectEdition(sessionDir, { report, bindings }) {
 			else sites.set(key, { ...site, count: 1, cites: mentions.cites, checked: false, needsUnit })
 		}
 	}
+	const { sources, citations } = loadSources(sessionDir, new Set(rows.map((row) => row.source)), citedIds)
 	const problems = []
 	for (const row of rows) {
 		const site = sites.get(siteKey(row))
@@ -98,6 +100,7 @@ export function inspectEdition(sessionDir, { report, bindings }) {
 		receipt: {
 			version: 1, kind: "source", report, format, artifactSha256,
 			bindings, bindingsSha256: sha256(bindingBytes), snapshots: snapshotPins, facts: rows.length,
+			...(Object.keys(citations).length ? { citations } : {}),
 		},
 	}
 }

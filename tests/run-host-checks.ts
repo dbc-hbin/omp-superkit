@@ -4,6 +4,7 @@ import { withLatestStockOmp } from "./fixtures/latest-stock-omp";
 const checks: readonly (readonly string[])[] = [
   ["tests/super-host-check.ts"],
   ["tests/super-goal-host-check.ts"],
+  ["tests/super-goal-host-check.ts", "--plan-only"],
   ["tests/super-goal-host-check.ts", "--async-wake-stock"],
   ["tests/child-preset-host-check.ts"],
   ["tests/prewalk-host-check.ts"],
