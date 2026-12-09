@@ -14,7 +14,11 @@ bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
 omp -e ./omp-superkit
 ```
 
-要在其他项目中使用，请在该项目目录中运行 `omp -e /absolute/path/to/omp-superkit`。在交互终端中可以这样提问。
+要在其他项目中使用，请在该项目目录中运行 `omp -e /absolute/path/to/omp-superkit`。
+
+**如果 `/agents` 中没有 `moonshot-task`：** 请将 Superkit 目录传给 `-e`，而不是 `index.ts`。仅加载 `index.ts`，或在 `~/.omp/agent/extensions/` 下创建指向该目录的符号链接，可能让 `/superstack` 正常运行，但 OMP 不会扫描包中的 `agents/` 目录。若不想每次都指定 `-e`，请运行 `omp plugin link /absolute/path/to/omp-superkit`，然后启动新的 OMP 会话。
+
+在交互终端中可以这样提问。
 
 ```text
 /super 修复通知重复发送的问题，并验证重试时只发送一次。

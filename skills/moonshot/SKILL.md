@@ -12,7 +12,7 @@ Use an ambitious engineering target to question architecture, remove work that e
 
 - **Explicit intent only.** Use `/skill:moonshot` or a request that clearly names one of the four engineering modes below. Do not route routine bug fixes, small features, ordinary refactors or reviews here. Combine modes only when the user explicitly requests it.
 - **Plan before sweeping edits.** For destructive cuts or architectural rewrites, present the measured baseline, bottlenecks or removal candidates, and staged verification plan before editing. A request to execute immediately does not require a second approval for the same scope. Ask if a consequential plan choice or destructive action is not already authorized. An audit or plan-only request stops at the evidence and recommendation.
-- **Keep the requested bar honest.** If physics, network round trips, required behavior, or an external contract rules out the literal target, show the quantitative bound and propose the strongest achievable structural improvement. Distinguish a measured result from an estimate; do not redefine the target as achieved.
+- **Use the bar to guide the search.** The bar sets the direction even when it is out of reach. Report verified bounds with their scope and assumptions. Use them to rule out approaches, not to end the search while another candidate remains. Keep measured results separate from estimates.
 - This skill does not enable Superstack, create or resume a native goal, start unattended work, or grant tools, installs, spending, commits, or publication.
 
 ## Select the mode
@@ -46,7 +46,40 @@ Use an ambitious engineering target to question architecture, remove work that e
 
 ## Delegate a bounded slice
 
-When a materially independent investigation can help, use the native [`moonshot-task` agent](../../agents/moonshot-task.md) if available and permitted. Give it the selected mode, exact path or historical range, target, observed baseline, preserved behavior, allowed tools and writes, and the evidence to return. Leave its method open. Use owned or disjoint write scopes for experiments and omit model overrides to use the operator's SLOW role. The lead owns integration and final verification; a worker's result alone is not proof.
+When a materially independent investigation can help, use the native [`moonshot-task` agent](../../agents/moonshot-task.md) if available and permitted. The lead owns the target, integration and final verification. A worker's result alone is not proof.
+
+### Send the full bar every time
+
+- Put the user's literal bar in every assignment, such as `100x lower p99` or `half of src/ deleted`. A slice narrows the scope, never the target. Do not lower the bar to what the last result made look feasible.
+- Ask for the ceiling of the slice against that bar. A worker that only reports a safe 2x has answered a smaller question than the one it was given.
+- Give the mode, exact path or historical range, current verified baseline, preserved behavior, allowed tools and writes, and options already refuted. Leave the method open.
+- Use owned or disjoint write scopes for experiments. Omit model overrides so the worker uses the operator's SLOW role.
+
+For example, a Mode 1 slice through the native `task` tool looks like this:
+
+```json
+{
+  "context": "# Goal\nCut p99 latency of POST /search on bench/search.ts from 840 ms to 8.4 ms (100x) on the same workload.\n# Contract\nPreserve response bodies for tests/fixtures/search/*.json. Writes only under the worker's own checkout. No installs, commits or publication.",
+  "tasks": [{
+    "agent": "moonshot-task",
+    "name": "SearchRankCeiling",
+    "solutionSpace": "Open: which structural change to ranking offers the largest verified gain toward the 100x bar, given the constraints.",
+    "task": "# Target\nMode 1. Scope: src/search/rank.ts and its callers. Verified baseline: 840 ms p99, ranking 610 ms of it. Refuted: memoizing scoreDoc (no gain, inputs never repeat).\n# Change\nFind the limiter, rank structural options against the full 100x bar, and prototype the strongest one in your scope.\n# Acceptance\nReturn the Moonshot worker report with bench/search.ts before and after on the same workload."
+  }]
+}
+```
+
+### Turn each report into the next assignment
+
+The worker returns the four headings of the [output contract](#output-contract) plus **Next ambition**. Merge the first four into your own report. Use **Next ambition** to choose the next assignment:
+
+1. Rerun the decisive check from **Outcome and proof** at the real entry point. Adopt only what you reproduce.
+2. Measure the remaining gap from the verified result to the original bar, not from the worker's estimate.
+3. Choose the best remaining structural candidate. Use **Next ambition** and your own findings; a worker's `none` only means that worker found no candidate. Send the original bar, the new verified baseline, and the options refuted so far. If the slice needs scope or permission you lack, ask the user for it.
+
+### When to stop the search
+
+End the search only when you cannot identify another structural candidate worth testing within the requested scope. Do not stop because the bar is out of reach or because a fixed number of attempts failed. Under **Outcome and proof**, report the best verified result against the original bar and what you checked before concluding there was no next candidate.
 
 ## Output contract
 

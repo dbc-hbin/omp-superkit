@@ -14,7 +14,11 @@ bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
 omp -e ./omp-superkit
 ```
 
-To work in another project, start OMP in that project with `omp -e /absolute/path/to/omp-superkit`. In the interactive terminal, try one of these requests.
+To work in another project, start OMP in that project with `omp -e /absolute/path/to/omp-superkit`.
+
+**If `moonshot-task` is missing from `/agents`:** Pass the Superkit directory to `-e`, not `index.ts`. Loading only `index.ts` or symlinking the directory under `~/.omp/agent/extensions/` can expose `/superstack` without making OMP scan the package's `agents/` directory. For a persistent install, run `omp plugin link /absolute/path/to/omp-superkit` and start a new OMP session.
+
+In the interactive terminal, try one of these requests.
 
 ```text
 /super Fix duplicate notifications and verify that a retry sends only one.

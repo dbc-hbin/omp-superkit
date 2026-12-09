@@ -14,7 +14,11 @@ bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
 omp -e ./omp-superkit
 ```
 
-다른 프로젝트에서 작업하려면 해당 디렉터리에서 `omp -e /absolute/path/to/omp-superkit`으로 OMP를 실행합니다. 대화형 터미널에서 다음과 같이 요청할 수 있습니다.
+다른 프로젝트에서 작업하려면 해당 디렉터리에서 `omp -e /absolute/path/to/omp-superkit`으로 OMP를 실행합니다.
+
+**`/agents`에 `moonshot-task`가 안 보이면:** `-e`에 `index.ts`가 아니라 Superkit 디렉터리를 넘깁니다. `index.ts`만 로드하거나 `~/.omp/agent/extensions/` 아래에 디렉터리를 심볼릭 링크하면 `/superstack`은 작동해도 OMP는 패키지의 `agents/`를 탐색하지 않습니다. 매번 `-e`를 쓰지 않으려면 `omp plugin link /absolute/path/to/omp-superkit`을 실행한 뒤 새 OMP 세션을 시작합니다.
+
+대화형 터미널에서 다음과 같이 요청할 수 있습니다.
 
 ```text
 /super 중복 알림을 고치고 재시도해도 알림이 한 번만 가는지 확인해 줘.
