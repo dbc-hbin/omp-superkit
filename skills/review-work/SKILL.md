@@ -122,6 +122,4 @@ Report overall verdict; root QA outcome and reviewer assessment, confidence only
 
 ## Source
 
-Ported from the upstream review-work workflow, checked 2026-10-08. Preserves the two lanes, context mining, eight-point audit, fresh leaf reviewer and evidence gate; replaces legacy dispatch tools, assumed HEAD~1 and mandatory worktree teardown with OMP ownership contracts.
-
 For the anti-shortcut review sources, see [attribution](../superstack/ATTRIBUTION.md#root-cause-and-fix-integrity).

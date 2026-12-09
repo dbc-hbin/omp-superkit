@@ -77,4 +77,4 @@ These upstream skills are intentionally excluded because they are bridge/state/r
 
 ## Source Of Truth
 
-The local path map lives in `upstream/frontend-refs-manifest.mjs` and is consumed by `upstream/materialize-frontend-refs.mjs`. It follows Oh My OpenAgent's allowlist and deterministic frontmatter normalization, preserving this port's OMP role, tool, state and link adaptations through `upstream/adapt-frontend-refs.mjs`.
+The local path map lives in `upstream/frontend-refs-manifest.mjs` and is consumed by `upstream/materialize-frontend-refs.mjs`. The allowlist and deterministic frontmatter normalization preserve the OMP role, tool, state and link adaptations through `upstream/adapt-frontend-refs.mjs`.

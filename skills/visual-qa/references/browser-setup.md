@@ -51,4 +51,3 @@ If an in-scope device or emulator is not available as a host window, use authori
 
 Keep final HTML/evidence links and required relevant tabs for review. Stop captures and task-owned fixture servers even after a failure. Clear overrides you changed on borrowed tabs according to the lifecycle contract, preserving unrelated user settings; close only owned pages/processes after receipts. Never terminate the user's browser, close unknown tabs, alter browser permissions or clone a live profile. Missing connection, GUI permission, renderer, emulation or image access is a capability prerequisite, never PASS.
 
-Source: Oh My OpenAgent `42d5746e72bfcfb782db6b5182b70a3e9c55f1cc`, `packages/shared-skills/skills/visual-qa/references/browser-setup.md`; capture/state/media/auth lifecycle re-ported to native OMP.

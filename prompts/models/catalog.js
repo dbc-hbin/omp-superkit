@@ -1,6 +1,3 @@
-// Local model templates retain text adapted from Senpi (MIT; see LICENSE).
-// Source: https://github.com/code-yeongyu/senpi/tree/8f7ecd5b37a6bd29ec973ed77ee96221e72dda9b
-
 import { claudeBuilders } from "./claude-shared.js";
 import { buildDeepseekV41FlashPrompt } from "./deepseek-v4-1-flash.js";
 import { buildDeepseekV4FlashPrompt, buildDeepseekV4ProPrompt } from "./deepseek-v4.js";

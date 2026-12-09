@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Model preset adapted from Senpi's Gemini 4 Argon prompt (see LICENSE):
-// https://github.com/code-yeongyu/senpi/blob/f0849f6d18a7a28f3dce4f03d13bcc4b48ba795f/packages/coding-agent/src/core/extensions/builtin/prompt-preset/gemini-4-argon.ts
-// SUPER workflow guidance adapts Oh My OpenAgent's execution guidance for OMP:
-// https://github.com/code-yeongyu/oh-my-openagent/tree/6af41f02ae3f7dfc8992f07f7e4ecab58b747acc/packages/prompts-core/prompts
 
 import { APP_UNRUN_CHECK_RULE, UNRUN_CHECK_RULE, buildDynamicSystemPrompt } from "./shared-prompt.js";
 

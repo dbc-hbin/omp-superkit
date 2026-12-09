@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Adapted from Senpi model prompts, including reporting and turn handling from
-// https://github.com/code-yeongyu/senpi/tree/3db1d1604ef3693240377136d2b3af670b4d53b9
 
 import { buildAsyncRules, buildPendingResults, EXECUTION_ORDER, SHELL_STATE } from "./execution-tooling.js";
 import { APP_UNRUN_CHECK_RULE, SPECIALIST_REPLY, UNRUN_CHECK_RULE, buildTestDisciplineSection, getToolsPromptDisplay } from "./shared-prompt.js";
