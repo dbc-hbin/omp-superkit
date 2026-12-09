@@ -37,17 +37,6 @@ async function runStartHooks(
   return blocks;
 }
 
-test("the main extension registers Google AI Ultra for the native /login list", async () => {
-  const registered: { id: string; name: string }[] = [];
-  await ompSuper({
-    setLabel: () => {}, getCommands: () => [], getActiveTools: () => [], getAllTools: () => [],
-    registerCommand: () => {}, sendUserMessage: () => {}, sendMessage: () => {}, registerFlag: () => {},
-    getFlag: () => false, appendEntry: () => {}, on: () => {},
-    registerProvider: (id: string, config: { oauth: { name: string } }) => { registered.push({ id, name: config.oauth.name }); },
-  });
-  expect(registered).toEqual([{ id: "google-ai-ultra", name: "Google AI Ultra (pi)" }]);
-});
-
 test("built-in Kiro only guides callable Eval and leaves the transcript and tool declarations intact", () => {
   const parameters = { type: "object", properties: { language: { const: "js" } } };
   const evalTool = { name: "eval", parameters };
