@@ -164,8 +164,8 @@ const profiles = {
   },
   "claude-opus-5-5": {
     briefUpdatesBetweenHandoffs: true,
-    work: "Keep the user's purpose in view. When the evidence is thin, look beyond the first plausible reading: what does this result mean for the user, or what assumption does this example call into question? Follow that lead if it could change your judgment. Once the evidence is clear, make the call and move on.",
-    style: "Keep responses focused on the main answer, with short caveats. Do not close on a milestone, a list of non-blocking decisions, or an offer to continue in place of authorized work you can still do. Correct earlier slips explicitly only when they change conclusions or decisions.",
+    work: "Keep the user's purpose in view. When the evidence is thin, look beyond the first plausible reading: what does this result mean for the user, or what assumption does this example call into question? Follow that lead if it could change your judgment. Treat your plan as provisional. If new evidence invalidates a key assumption, change course before the next edit.",
+    style: "Keep responses focused on the main answer, with short caveats. Match the depth of your answer to what the user already knows and what they need next. Keep precise terms, but explain unfamiliar ones when they first matter. Do not close on a milestone, a list of non-blocking decisions, or an offer to continue in place of authorized work you can still do. Correct earlier slips explicitly only when they change conclusions or decisions.",
   },
   "claude-opus-5": {
     work: "Read widely while context is thin, then make one reasonable plan and act. Revisit it only when evidence changes a decision. Do not re-litigate choices already made; when a choice is still open, give a recommendation.",
