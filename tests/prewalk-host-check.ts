@@ -209,7 +209,7 @@ try {
     assert.equal(execution.observations[0]?.enabled, true);
     assert(execution.calls.some(call => call.model === targetModel), `implementation must restore prewalk: ${prompt}`);
   }
-  for (const prompt of ["/super-run Do not modify any files yet.", "/superstack Refactor the parser. Do not implement for now."]) {
+  for (const prompt of ["/super-run Do not modify any files yet.", "/superstack Refactor the parser. Please do not implement for now."]) {
     const [waiting, continuation, execution] = await run([
       { prompt }, { prompt: "continue" }, { prompt: "Fix the implementation now.", artifact: "after-wait.txt" },
     ]);

@@ -1,6 +1,6 @@
 # pstack procedures in Superkit
 
-Source: [backnotprop/pstack at `c3fd8951`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). Superkit exposes 38 workflow skills while Superstack is active. Its 24 decision principles are reference documents, read only when a decision needs them. OMP discovers `SKILL.md` entrypoints; a reference path is not a command. See [provenance](../ATTRIBUTION.md#standalone-pstack-catalog) and [host differences](../ATTRIBUTION.md#authority-and-host-differences).
+Source: [backnotprop/pstack at `c3fd8951`](https://github.com/backnotprop/pstack/tree/c3fd8951cf011a176f0885005688110bc66e4f8d/skills). Superkit exposes 38 workflow skills while Superstack is active. Its 24 decision principles are reference documents. The host supplies full bodies for recognized decisions. Use this catalog when the host has not supplied a matching body. OMP discovers `SKILL.md` entrypoints; a reference path is not a command. See [provenance](../ATTRIBUTION.md#standalone-pstack-catalog) and [host differences](../ATTRIBUTION.md#authority-and-host-differences).
 
 ## Superkit entry points
 

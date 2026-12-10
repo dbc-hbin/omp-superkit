@@ -77,6 +77,15 @@ const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
 const preEditReadProbe = "SUPERKIT-PRE-EDIT-READ";
 const preEditWriteProbe = "SUPERKIT-PRE-EDIT-WRITE";
 const preEditAttemptProbe = "SUPERKIT-PRE-EDIT-ATTEMPT";
+const preEditEarlyProbe = "SUPERKIT-PRE-EDIT-EARLY";
+const preEditLateProbe = "SUPERKIT-PRE-EDIT-LATE";
+const preEditEvalProbe = "SUPERKIT-PRE-EDIT-EVAL";
+const nativeShellProbe = "SUPERKIT-NATIVE-SHELL";
+const preEditSnapshotProbe = "SUPERKIT-PRE-EDIT-SNAPSHOT";
+const designDocumentProbe = "SUPERKIT-DESIGN-DOCUMENT";
+const processStopProbe = "SUPERKIT-PROCESS-STOP";
+const preEditProposalProbe = "SUPERKIT-PRE-EDIT-PROPOSAL";
+const implementationProposal = "제안: 중복 등록을 막도록 기존 등록 함수를 수정하겠습니다. 승인하면 구현하겠습니다.";
 const principleRoot = "superstack/references/principles";
 const preEditResource = `${principleRoot}/subtract-before-you-add.md`;
 const preEditPath = `skill://${preEditResource}`;
@@ -91,6 +100,13 @@ const decisionPrinciples = [
   preEditResource,
 ].sort();
 const preEditFile = "pre-edit-fixture.txt";
+const preEditSourceFile = "pre-edit-fixture.ts";
+const preEditTestFile = "pre-edit-fixture.test.ts";
+const preEditSnapshotFile = `${preEditTestFile}.snap`;
+const preEditAttempts = [
+  { id: "preedit_first", content: "export const unprepared = true;\n" },
+  { id: "preedit_after", content: "export const prepared = true;\n" },
+] as const;
 let preEditWriteTarget: string | undefined;
 const decisionReadId = "superkit_decision_skill_read";
 const stackSkillNames = Array.from(
@@ -106,6 +122,20 @@ const stackPlaybookReads = [
   { probe: "SUPERSTACK-FORMAL-CHECK-READ", file: "references/formal-check.md", task: "Bind this formal property to the relevant implementation." },
 ] as const;
 const todoProbe = "SUPERKIT-NATIVE-TODO";
+const decisionCheckpointProbe = "SUPERKIT-DECISION-CHECKPOINT";
+const decisionCheckpoint = "Verify behavior through the installed CLI";
+const decisionCheckpointCalls = [
+  { id: "principle_checkpoint_init", name: "todo", args: { op: "init", items: [decisionCheckpoint] } },
+  { id: "principle_checkpoint_done", name: "todo", args: { op: "done", task: decisionCheckpoint } },
+] as const;
+const evalCheckpointProbe = "SUPERKIT-EVAL-CHECKPOINT";
+const resumeCheckpointProbe = "SUPERKIT-RESUMED-CHECKPOINT";
+const completeCheckpointProbe = "SUPERKIT-COMPLETE-CHECKPOINT";
+const evalCheckpointCalls = decisionCheckpointCalls.map(call => ({
+  id: `${call.id}_eval`,
+  name: "eval",
+  args: { language: "js", code: `print((await tool.todo(${JSON.stringify(call.args)})).text);` },
+}));
 const todoTarget = "Verify the native checklist by exact task text";
 const todoUnrelated = "Verify a different checklist item";
 const todoViewId = "superkit_todo_view";
@@ -173,13 +203,27 @@ const server = Bun.serve({
       : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
       : trigger?.endsWith(preEditReadProbe) ? preEditPath
       : trigger?.endsWith(moonshotReadProbe) || moonshotWorker ? moonshotPath
-      : stackFile ? `${join(JSON.parse(stackDirectory!), stackFile)}:raw` : undefined;
+      : stackFile && stackDirectory ? `${join(JSON.parse(stackDirectory), stackFile)}:raw` : undefined;
     const mixedPreEdit = trigger?.endsWith(preEditMixedProbe);
     const restrictedPreEdit = trigger?.endsWith(preEditWriteProbe) || mixedPreEdit;
-    if (restrictedPreEdit && preEditWriteTarget && hasProviderToolResult(body, "preedit_first") && !hasProviderToolResult(body, "preedit_after")) {
+    const latePreEdit = trigger?.endsWith(preEditLateProbe);
+    const evalPreEdit = trigger?.endsWith(preEditEvalProbe);
+    const snapshotPreEdit = trigger?.endsWith(preEditSnapshotProbe);
+    if ((restrictedPreEdit || latePreEdit || evalPreEdit || snapshotPreEdit) &&
+      preEditWriteTarget && hasProviderToolResult(body, "preedit_first") && !hasProviderToolResult(body, "preedit_after")) {
       assert(!existsSync(preEditWriteTarget), "the intercepted edit must not have changed the file");
     }
     const calls = trigger?.endsWith(todoProbe) ? todoCalls
+      : trigger?.endsWith(decisionCheckpointProbe) ? decisionCheckpointCalls
+      : trigger?.endsWith(evalCheckpointProbe) ? evalCheckpointCalls
+      : trigger?.endsWith(resumeCheckpointProbe) ? evalCheckpointCalls.slice(0, 1)
+      : trigger?.endsWith(completeCheckpointProbe) ? evalCheckpointCalls.slice(1)
+      : trigger?.endsWith(designDocumentProbe) ? [
+        { id: "principle_design_document", name: "write", args: { path: "DESIGN.md", content: "# Cache design\n" } },
+      ]
+      : trigger?.endsWith(processStopProbe) ? [
+        { id: "principle_stop_request", name: "write", args: { path: "proc://superkit-absent-job/kill", content: "" } },
+      ]
       : trigger?.endsWith(moonshotBenchmarkProbe) ? [
         { id: "moonshot_reference", name: "read", args: { path: `${join(packageRoot, "skills/debugging/references/methodology/benchmark-checklist.md")}:raw` } },
       ]
@@ -189,6 +233,20 @@ const server = Bun.serve({
       ]
       : trigger?.endsWith(preEditAttemptProbe) ? [
         { id: "preedit_attempt", name: "write", args: { path: preEditFile, content: "unprepared write" } },
+      ]
+      : trigger?.endsWith(preEditEarlyProbe) ? [
+        { id: "preedit_early", name: "write", args: { path: preEditSourceFile, content: "export const registered = true;\n" } },
+      ]
+      : latePreEdit || snapshotPreEdit ? preEditAttempts.map(({ id, content }) => ({
+        id, name: "write", args: { path: snapshotPreEdit ? preEditSnapshotFile : `[${preEditTestFile}#ABCD]`, content },
+      }))
+      : evalPreEdit ? preEditAttempts.map(({ id, content }) => ({
+        id, name: "eval",
+        args: { language: "js", code: `print((await tool.write(${JSON.stringify({ path: preEditTestFile, content })})).text);` },
+      }))
+      : trigger?.endsWith(nativeShellProbe) ? [
+        { id: "native_shell_compare", name: "bash", args: { command: "if [[ b > a ]]; then printf sorted; fi" } },
+        { id: "native_shell_redirect", name: "bash", args: { command: `printf '%s' 'shell output' > '${preEditTestFile}'` } },
       ]
       : restrictedPreEdit ? [
         ...(mixedPreEdit ? [{ id: "preedit_gated_read", name: "read", args: { path: preEditPath } }] : []),
@@ -205,6 +263,7 @@ const server = Bun.serve({
     const content = goalReview ? JSON.stringify(goalReview.verdict)
       : historySummary ? compactHistory
       : isChildTitleRequest(body) ? "<title>Superstack Child Probe</title>"
+      : trigger?.endsWith(preEditProposalProbe) ? implementationProposal
       : user?.includes(childAssignment) ? childDone : "SUPER-PROBE";
     const delta = childAgent ? { role: "assistant", tool_calls: [{ index: 0, id: "superstack-child-probe", type: "function", function: {
       name: "task", arguments: JSON.stringify({
@@ -1132,15 +1191,40 @@ async function checkSuperstackSkillGate(): Promise<void> {
   })], { flags, saved: { ...saved, sessionPath }, loadSkills: "without-reader" });
 }
 
+function shippedDecisionBody(resource: string): string {
+  return readFileSync(join(packageRoot, "skills", resource), "utf8").trim();
+}
+
+function assertBodyCopies(texts: readonly string[], shipped: string, copies: number, label: string): void {
+  assert.equal(texts.reduce((total, text) => total + text.split(shipped).length - 1, 0), copies, label);
+}
+
 async function checkPreEdit(): Promise<void> {
-  const policy = readFileSync(join(packageRoot, "skills", preEditResource), "utf8").trim();
-  const assertStartup = (body: unknown, open: boolean) => {
+  const policy = shippedDecisionBody(preEditResource);
+  const testPolicy = shippedDecisionBody(`${principleRoot}/test-behavior-not-implementation.md`);
+  const editBodies = [
+    ["pre-edit", policy],
+    ["smallest complete change", shippedDecisionBody(`${principleRoot}/prefer-smallest-complete-change.md`)],
+    ["real consumer verification", shippedDecisionBody(`${principleRoot}/verify-at-real-consumer.md`)],
+  ] as const;
+  const assertEarlyEdit = (body: unknown, label: string) => {
+    const texts = textByRole(body);
+    for (const [name, shipped] of editBodies) assertBodyCopies(texts, shipped, 1, `${label}: full ${name} body once`);
+  };
+  const assertNoEditBodies = (body: unknown, label: string) => {
+    const texts = textByRole(body);
+    for (const [name, shipped] of editBodies) assertBodyCopies(texts, shipped, 0, `${label}: no ${name} body`);
+    assertBodyCopies(texts, testPolicy, 0, `${label}: no test-edit body`);
+  };
+  const assertStartup = (body: unknown) => {
     const system = textByRole(body, "system", "developer").join("\n");
     const catalog = /<skills>\s*([\s\S]*?)<\/skills>/.exec(system);
     assert(!catalog?.[1].trim(), "bundled skills must not be advertised in the startup catalog");
-    const delivered = textByRole(body).join("\n");
-    assert.equal(delivered.includes(`- ${preEditPath}:`), open, "the pre-edit reference follows Superstack admission");
-    assert(!delivered.includes(policy), "the pre-edit body must not be injected");
+  };
+  const assertNativePreEdit = (body: unknown, receipts: readonly ToolReceipt[]) => {
+    assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+    assertBodyCopies(textByRole(body, "tool"), policy, 1, "the native read must deliver the full hidden procedure");
+    assertBodyCopies(textByRole(body), policy, 1, "the matching read must replace, not duplicate, automatic delivery");
   };
   await runRpc([
     { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
@@ -1151,32 +1235,158 @@ async function checkPreEdit(): Promise<void> {
         assert(!names.has(`skill:principle-${slug}`) && !names.has(`skill:${slug}`), `reference has no command: ${slug}`);
       }
     } },
-    stackTurn("What is 2 + 2?", false, body => assertStartup(body, false)),
+    stackTurn("What is 2 + 2?", false, body => {
+      assertStartup(body);
+      assertNoEditBodies(body, "OFF question");
+    }),
     localTurn("/superstack"),
     {
       type: "prompt", message: `중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘. ${preEditReadProbe}`,
       requests: 3, inspect: ([initial, result], receipts) => {
         assertStackPolicy(initial, true, "implementation before pre-edit read");
-        assertStartup(initial, true);
-        assert(!textByRole(initial).join("\n").includes(policy));
-        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
-        assert(textByRole(result, "tool").some(text => text.includes(policy)), "the native read must deliver the full hidden procedure");
+        assertStartup(initial);
+        assertEarlyEdit(initial, "first implementation request");
+        assertNativePreEdit(result, receipts);
       },
     },
   ], { flags: ["--offline"], loadSkills: true });
 
   const flags = ["--offline", "--skills", "superstack"];
-  await runRpc([localTurn("/superstack"), {
-    type: "prompt", message: `Verify the edit decision using the admitted pre-edit reference. ${preEditReadProbe}`,
-    requests: 2, inspect: ([initial, result], receipts) => {
-      const delivered = textByRole(initial).join("\n");
-      assert(delivered.includes(`- ${preEditPath}:`), "a restricted catalog must route through the admitted canonical ID");
-      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
-      assert(textByRole(result, "tool").some(text => text.includes(policy)), "one native read must return the full procedure");
+  await runRpc([
+    localTurn("/superstack"),
+    ...([
+      ["캐시 기능을 구현해라.", false],
+      ["검색 캐시를 만들어줘.", false],
+      ["코드를 바꿔줘.", false],
+      ["회귀 테스트를 작성해줘.", true],
+      ["회귀 테스트를 만들어줘.", true],
+      ["Would you implement the cache?", false],
+      ["Could you create a parser?", false],
+      ["Would you mind writing a regression test?", true],
+      ["Can you write a parser?", false],
+      ["Please write a Redis client.", false],
+      ["Please write an adapter.", false],
+      ["캐시 구현 부탁드립니다", false],
+      ["로그인 붙일 수 있어?", false],
+      ["캐시 기능 추가 좀 해줘", false],
+      ["캐시 지원을 넣어줄 수 있어?", false],
+      ["Tell me how to add tests, then add them.", true],
+      ["테스트를 어떻게 추가할지 알려주고 실제로도 추가해줘", true],
+      ["Can you code the login flow?", false],
+      ["테스트를 짜줘.", true],
+      ["Create a design for login and implement it.", false],
+      ["Create a plan to add a cache and implement it.", false],
+      ["캐시를 설계해 주고 바로 구현도 해줘.", false],
+      ["Draft a plan for the cache, then build it.", false],
+    ] as const).map(([prompt, test]) => stackTurn(prompt, true, body => {
+      assertEarlyEdit(body, prompt);
+      assertBodyCopies(textByRole(body), testPolicy, test ? 1 : 0, `${prompt}: test procedure follows the actual deliverable`);
+    })),
+    ...[
+      "캐시 설계안만 만들어줘.",
+      "회귀 테스트 계획을 작성해줘.",
+      "구현 방법만 알려줘.",
+      "Please build a migration plan.",
+      "Could you create a design proposal for the cache?",
+      "Would you mind writing a test plan?",
+      "Create a plan to add a cache and update its tests.",
+      "어떻게 구현해 줘야 할지 설계만 해줘.",
+      "어떻게 수정해?",
+      "어떻게 수정해",
+      "Please write release notes for the code.",
+      "Write a Markdown guide for the parser.",
+      "Write an explanation of the code.",
+      "Tell me how to add tests.",
+      "Fix the parser. Please do not edit any files.",
+      "Add regression tests. Please do not edit any files.",
+      "설계만 해줘. 테스트를 어떻게 추가할지도 설명해줘.",
+      "테스트 추가 방법만 알려줘",
+      "테스트를 추가하지 말고 구조만 설명해줘",
+      "Could you explain how to add tests and verify behavior?",
+      "Please outline a plan to add tests; no changes.",
+      "Design only. Show how you would verify behavior through the CLI.",
+      "Design only: how should we add tests?",
+      "Plan how to add tests and verify behavior.",
+    ].map(prompt => stackTurn(prompt, true, body => assertNoEditBodies(body, prompt))),
+    stackTurn("Plan how to add a cache; then run the acceptance tests.", true, body => {
+      for (const [name, shipped] of editBodies) assertBodyCopies(textByRole(body), shipped, name === "real consumer verification" ? 1 : 0, name);
+      assertBodyCopies(textByRole(body), testPolicy, 0, "running tests does not ask for a test change");
+    }),
+  ], { flags, tools: ["read"] });
+
+  const approvalCwd = mkdtempSync(join(root, "pre-edit-approval-"));
+  let beforeProposal = "";
+  let afterProposal = "";
+  await runRpc([
+    localTurn("/superstack"),
+    stackTurn("중복 등록의 원인을 설명해. 파일은 수정하지 마.", true, body => {
+      assertNoEditBodies(body, "read-only investigation");
+    }),
+    { type: "rpc", command: () => ({ type: "get_entries" }), inspect: data => { beforeProposal = sessionLeaf(data); } },
+    stackTurn(`수정안을 제안만 해줘. 아직 구현하지 마. ${preEditProposalProbe}`, true, body => {
+      assertNoEditBodies(body, "proposal only, no implementation");
+    }),
+    { type: "rpc", command: () => ({ type: "get_entries" }), inspect: data => { afterProposal = sessionLeaf(data); } },
+    stackTurn("수정해", true, body => {
+      assert.equal(textByRole(body, "user").at(-1), "수정해", "exercise the actual terse approval without a test suffix");
+      assert(textByRole(body, "assistant").includes(implementationProposal), "the approval must follow the implementation proposal");
+      assertEarlyEdit(body, "terse approval of the implementation proposal");
+    }),
+    stackTurn("등록 경로만 수정하고 나머지는 그대로 둬.", true, body => {
+      assertEarlyEdit(body, "narrower implementation still receives its own edit principles");
+      assertBodyCopies(textByRole(body), testPolicy, 0, "a scope correction must not pull in unrelated test guidance");
+    }),
+    stackTurn("구현하지 말고 원인만 설명해.", true, body => {
+      assertNoEditBodies(body, "scope correction replaces the earlier approval");
+    }),
+    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: afterProposal }) },
+    stackTurn("진행해", true, body => {
+      assert(textByRole(body, "assistant").includes(implementationProposal), "this branch must contain the implementation proposal");
+      assertEarlyEdit(body, "proceeding with the recommendation on this branch");
+    }),
+    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: beforeProposal }) },
+    stackTurn("진행해", true, body => {
+      assert(!textByRole(body, "assistant").includes(implementationProposal), "the branch must not contain the implementation proposal");
+      assertNoEditBodies(body, "the other branch's proposal cannot ground this approval");
+    }),
+    localTurn("/superstack off"),
+    stackTurn("중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘.", false, body => {
+      assertNoEditBodies(body, "implementation after disabling Superstack");
+    }),
+    localTurn("/superstack"),
+    {
+      type: "prompt", message: `Inspect the admitted pre-edit reference without editing. ${preEditReadProbe}`,
+      requests: 10, inspect: ([initial, result], receipts) => {
+        assertNoEditBodies(initial, "read-only inspection before a native read");
+        assertNativePreEdit(result, receipts);
+      },
     },
-  }], { flags, tools: ["read"] });
+  ], { flags, tools: ["read"], saved: { cwd: approvalCwd, configPath: config } });
 
   const cwd = mkdtempSync(join(root, "pre-edit-write-only-"));
+  await runRpc([
+    localTurn("/superstack"),
+    {
+      type: "prompt", message: `Draft a cache design and save it as DESIGN.md. Do not edit code. ${designDocumentProbe}`,
+      requests: 2, inspect: ([initial, result], receipts) => {
+        assertNoEditBodies(initial, "design document before write");
+        assertNoEditBodies(result, "design document after write");
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["write", false]]);
+        assert.equal(readFileSync(join(cwd, "DESIGN.md"), "utf8"), "# Cache design\n");
+      },
+    },
+    {
+      type: "prompt", message: `Stop the named running job. ${processStopProbe}`,
+      requests: 4, inspect: ([initial, result], receipts) => {
+        assertNoEditBodies(initial, "process stop before write");
+        assertNoEditBodies(result, "process stop after write");
+        assert.equal(receipts.length, 1);
+        const nativeResult = JSON.stringify(receipts[0].result);
+        assert.match(nativeResult, /(?:not found|no (?:such |matching |live )?job|unknown (?:job|run|process)|not running|not a valid|unsupported|invalid)/i,
+          "the nonexistent owned job fixture must reach the native control handler, not the editor guard");
+      },
+    },
+  ], { flags, tools: ["read", "write"], saved: { cwd, configPath: config } });
   preEditWriteTarget = join(cwd, preEditFile);
   try {
     const independentProcedure = readFileSync(join(packageRoot, "skills/programming/references/pre-edit.md"), "utf8").trim();
@@ -1211,42 +1421,73 @@ async function checkPreEdit(): Promise<void> {
       requests: 2, inspect: (bodies, receipts) => {
         assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["write", true]]);
         assert(!textByRole(bodies[1], "tool").some(text => text.includes(policy)), "OFF must not deliver the gated pre-edit reference");
-        assert(!existsSync(preEditWriteTarget!), "gating a skill must not weaken the write-only pre-edit check");
+        assert(!existsSync(join(cwd, preEditFile)), "gating a skill must not weaken the write-only pre-edit check");
       },
     }], { flags, tools: ["write"], saved: { cwd, configPath: config } });
-    await runRpc([
-      stackTurn("What is 2 + 2?", false, body => {
-        assert(!textByRole(body).join("\n").includes(policy), "a write-only question must not preload the procedure");
-      }),
-      localTurn("/superstack"),
-      {
-        type: "prompt", message: `Edit the local fixture. ${preEditWriteProbe}`,
-        requests: 4, inspect: ([initial, blocked], receipts) => {
-          assert(offeredTools(initial).includes("write") && !offeredTools(initial).includes("read"));
-          assert(!textByRole(initial).join("\n").includes(policy), "the procedure must arrive only at the edit boundary");
-          assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["write", true], ["write", false]]);
-          assert(textByRole(blocked, "tool").some(text => text.includes(policy)), "the blocked edit must deliver the full procedure");
+    for (const native of [false, true]) {
+      await runRpc([
+        localTurn("/superstack"),
+        ...(!native ? [stackTurn("What is 2 + 2?", true, body => assertNoEditBodies(body, "readerless active question"))] : []),
+        {
+          type: "prompt", message: `${native ? "/skill:superstack " : ""}Fix the duplicate registration bug in the local source. ${preEditEarlyProbe}`,
+          requests: native ? 2 : 3, inspect: ([initial, result], receipts) => {
+            assert(offeredTools(initial).includes("write") && !offeredTools(initial).includes("read"));
+            if (native) assert(textByRole(initial, "user").some(text => text.includes(stackBody)), "native invocation must deliver the parent skill");
+            assertEarlyEdit(initial, "readerless source edit before its first write");
+            assertEarlyEdit(result, "readerless source edit after its first write");
+            assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]),
+              [["write", false]], "early delivery allows the first direct edit without a redundant rejection");
+          },
         },
-      },
-    ], { flags, tools: ["write"], saved: { cwd, configPath: config } });
-    assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after the procedure");
-    rmSync(preEditWriteTarget);
-    await runRpc([localTurn("/superstack"), {
-      type: "prompt", message: `/skill:superstack Edit the local fixture. ${preEditWriteProbe}`,
-      requests: 3, inspect: ([initial], receipts) => {
-        assert(textByRole(initial, "user").some(text => text.includes(stackBody) && !text.includes(policy)));
-        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]),
-          [["write", true], ["write", false]], "invoking the parent does not deliver a nested reference");
-      },
-    }], { flags, tools: ["write"], saved: { cwd, configPath: config } });
-    assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after the procedure");
+      ], { flags, tools: ["write"], saved: { cwd, configPath: config } });
+      const source = join(cwd, preEditSourceFile);
+      assert.equal(readFileSync(source, "utf8"), "export const registered = true;\n");
+      rmSync(source);
+    }
+
+    for (const [probe, name, file, tools] of [
+      [preEditLateProbe, "write", preEditTestFile, ["read", "write"]],
+      [preEditSnapshotProbe, "write", preEditSnapshotFile, ["write"]],
+      [preEditEvalProbe, "eval", preEditTestFile, ["eval", "write"]],
+    ] as const) {
+      preEditWriteTarget = join(cwd, file);
+      await runRpc([localTurn("/superstack"), {
+        type: "prompt", message: `Please handle the next registration step. ${probe}`,
+        requests: 3, inspect: ([initial, blocked, resumed], receipts) => {
+          assertNoEditBodies(initial, "ambiguous request before the test edit is known");
+          assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [[name, true], [name, false]],
+            "the first test edit is stopped without a mutation, then the fresh edit succeeds");
+          for (const shipped of [policy, testPolicy]) {
+            assertBodyCopies(textByRole(blocked, "tool"), shipped, 1, "the blocked edit returns the full applicable procedure");
+            assertBodyCopies(textByRole(blocked), shipped, 1, "the delivered procedure must not be duplicated");
+            assertBodyCopies(textByRole(resumed), shipped, 1, "the retry must not return the same procedure again");
+          }
+        },
+      }], { flags, tools, saved: { cwd, configPath: config } });
+      assert.equal(readFileSync(preEditWriteTarget, "utf8"), preEditAttempts[1].content);
+      rmSync(preEditWriteTarget);
+    }
+    for (const active of [false, true]) {
+      await runRpc([...(active ? [localTurn("/superstack")] : []), {
+        type: "prompt", message: `Handle the parser follow-up. ${nativeShellProbe}`,
+        requests: 3, inspect: ([initial, result], receipts) => {
+          assertStackPolicy(initial, active, "shell remains native");
+          assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["bash", false], ["bash", false]]);
+          assert(textByRole(result, "tool").some(text => text.includes("sorted")), "the read-only comparison must run");
+        },
+      }], { flags: ordinaryFlags, tools: ["bash"], saved: { cwd, configPath: config } });
+      const shellOutput = join(cwd, preEditTestFile);
+      assert.equal(readFileSync(shellOutput, "utf8"), "shell output");
+      rmSync(shellOutput);
+    }
   } finally {
     preEditWriteTarget = undefined;
   }
 
   await runRpc([stackTurn("Fix the duplicate registration.", false, body => {
     const delivered = textByRole(body).join("\n");
-    assert(!delivered.includes(policy) && !delivered.includes("<omp-decision-skills>"), "disabled skills must suppress decision routes");
+    assertNoEditBodies(body, "implementation with native skills disabled");
+    assert(!delivered.includes("<omp-decision-skills>"), "disabled skills must suppress decision routes");
   })], { flags: ["--offline", "--no-skills"], tools: ["write"] });
 }
 
@@ -1318,8 +1559,10 @@ async function checkMoonshot(): Promise<void> {
 }
 
 async function checkDecisionSkills(): Promise<void> {
-  const skills = ["correct", ...decisionPrinciples].sort();
-  const bodyOf = (path: string) => readFileSync(join(packageRoot, "skills", path), "utf8").trim();
+  const separate = shippedDecisionBody(`${principleRoot}/separate-before-serializing-shared-state.md`);
+  const idempotent = shippedDecisionBody(`${principleRoot}/make-operations-idempotent.md`);
+  const premise = shippedDecisionBody(attackPremise);
+  const verification = shippedDecisionBody(`${principleRoot}/verify-at-real-consumer.md`);
   const instructions = (body: unknown) => {
     const blocks = [...textByRole(body).join("\n").matchAll(/<omp-decision-skills>\n([\s\S]*?)\n<\/omp-decision-skills>/g)];
     assert(blocks.length <= 1, "a turn must not duplicate decision policy");
@@ -1332,25 +1575,88 @@ async function checkDecisionSkills(): Promise<void> {
     }),
     localTurn("/superstack"),
     stackTurn("같은 상태 파일에 쓰는 작업자 두 명의 충돌을 고쳐줘.", true, body => {
-      assert.deepEqual(instructions(body), skills, "ON must advertise the admitted decision routes");
-      const delivered = textByRole(body).join("\n");
-      for (const path of decisionPrinciples) assert(!delivered.includes(bodyOf(path)), `do not preload ${path}`);
+      assert.deepEqual(instructions(body), ["correct"], "the independent correction procedure remains discoverable");
+      const delivered = textByRole(body);
+      assertBodyCopies(delivered, separate, 1, "the concurrent writes decision needs the full shared-state principle");
+      assertBodyCopies(delivered, idempotent, 0, "concurrent writes do not imply retry or replay");
+      assertBodyCopies(delivered, premise, 0, "concurrent writes do not imply repeatedly failed fixes");
     }),
   ], { flags: ["--offline", "--skills", "superstack,correct"], tools: ["read"] });
 
   await runRpc([
     localTurn("/superstack"),
-    "같은 요청이 두 번 전송되는 원인을 조사해.",
-    { type: "prompt", message: `같은 가정에 기댄 다른 두 수정이 같은 확인에서 실패했어. 다음 수정 전에 전제를 판별해. ${decisionReadProbe}`,
-      requests: 3, inspect: (bodies, receipts) => {
-        for (const body of bodies) {
-          assert.deepEqual(instructions(body), decisionPrinciples);
-        }
+    stackTurn("같은 요청이 두 번 전송되는 원인을 조사해.", true, body => {
+      assertBodyCopies(textByRole(body), premise, 0, "an investigation alone does not establish repeatedly failed fixes");
+    }),
+    { type: "prompt", message: `같은 전제를 둔 두 번의 서로 다른 수정이 같은 확인에서 모두 실패했어. 다음 수정안을 정하기 전에 전제가 맞는지 확인해. ${decisionReadProbe}`,
+      requests: 3, inspect: ([initial, result], receipts) => {
+        assertBodyCopies(textByRole(initial), premise, 1, "repeated failure on the same premise must deliver the full principle before deciding");
         assert.equal(receipts.filter(r => r.toolCallId === decisionReadId && r.toolName === "read" && !r.isError).length, 1);
-        assert(textByRole(bodies[1], "tool").some(text => text.includes(bodyOf(attackPremise))),
-          "the principle reference must resolve through native read on the follow-up");
+        assertBodyCopies(textByRole(result, "tool"), premise, 1, "the principle reference must still resolve through native read");
+        assertBodyCopies(textByRole(result), premise, 1, "do not inject an automatic copy after the matching principle read");
       } },
   ], { flags: ["--offline", "--skills", "superstack"], tools: ["read"] });
+
+  for (const [probe, calls, tools] of [
+    [decisionCheckpointProbe, decisionCheckpointCalls, ["todo"]],
+    [evalCheckpointProbe, evalCheckpointCalls, ["todo", "eval"]],
+  ] as const) {
+    await runRpc([
+      localTurn("/superstack"),
+      {
+        type: "prompt", message: `Review the parser results and summarize what remains. ${probe}`,
+        requests: 3, inspect: ([initial, inProgress, completed], receipts) => {
+          assert.deepEqual(receipts.map(({ toolCallId, toolName, isError }) => [toolCallId, toolName, isError]),
+            calls.map(({ id, name }) => [id, name, false]));
+          assertBodyCopies(textByRole(initial), verification, 0, "review text alone does not request a verification check");
+          assertBodyCopies(textByRole(inProgress), verification, 1, "the next request supplies the active checkpoint's full principle");
+          assertBodyCopies(textByRole(inProgress, "tool"), verification, 1, "stateful continuation receives guidance in its pending tool result");
+          assertBodyCopies(textByRole(completed), verification, 0, "a completed checkpoint stops routing its principle");
+        },
+      },
+    ], { flags: ["--offline", "--skills", "superstack"], tools });
+  }
+
+  await runRpc([
+    localTurn("/superstack"),
+    {
+      type: "prompt", message: `Summarize the pending work. ${resumeCheckpointProbe}`,
+      requests: null, inspect: (bodies, receipts) => {
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["eval", false]]);
+        assert(bodies.some(body => textByRole(body, "tool").some(text => text.includes(verification))));
+      },
+    },
+    ...([
+      ["계속해.", 1],
+      ["계속 진행해 주세요.", 1],
+      ["남은 작업 계속해줘", 1],
+      ["Continue from the active checklist.", 1],
+      ["Continue from the active checklist and keep the scope unchanged.", 1],
+      ["Resume from the current checkpoint without changing the scope.", 1],
+      ["Status.", 0],
+      ["Summarize the available inputs.", 0],
+    ] as const).map(([prompt, count]) => ({
+      type: "prompt" as const, message: prompt, requests: null, inspect: (bodies: readonly unknown[]) => {
+        const first = bodies.find(body => textByRole(body, "user").includes(prompt));
+        assert(first, `the active OMP request must include ${prompt}`);
+        assertBodyCopies(textByRole(first), verification, count,
+          `only an explicit continuation inherits the prior turn's active checkpoint: ${prompt}`);
+        assertBodyCopies(textByRole(first, "tool"), verification, 0, "the previous tool result is not current guidance");
+      },
+    })),
+    {
+      type: "prompt", message: `Mark the checkpoint complete. ${completeCheckpointProbe}`,
+      requests: null, inspect: (_bodies, receipts) => {
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["eval", false]]);
+      },
+    },
+    {
+      type: "prompt", message: "Resume.", requests: null, inspect: ([initial]) => {
+        assertBodyCopies(textByRole(initial), verification, 0,
+          "resuming cannot resurrect a completed checkpoint");
+      },
+    },
+  ], { flags: ["--offline", "--skills", "superstack"], tools: ["todo", "eval"] });
 
   const reference = readFileSync(join(packageRoot, "skills", "review-work", "references", "change-risk.md"), "utf8").trim();
   let readOnlyTools: string[] = [];
@@ -1373,11 +1679,12 @@ async function checkDecisionSkills(): Promise<void> {
   ], { flags: ["--offline", "--skills", "review-work"], tools: ["read"] });
 
   await runRpc([
-    stackTurn("Use superstack on this decision once.", true, body => {
-      assert.deepEqual(instructions(body), decisionPrinciples);
+    stackTurn("Use superstack to decide how to retry a write that changes state.", true, body => {
+      assertBodyCopies(textByRole(body), idempotent, 1, "state-changing retries need the full idempotency principle");
     }),
     stackTurn("Inspect the next decision without edits.", false, body => {
       assert.deepEqual(instructions(body), []);
+      assertBodyCopies(textByRole(body), idempotent, 0, "the one-turn grant must not leak the prior principle");
     }),
   ], { flags: ["--offline", "--skills", "superstack"], tools: ["read"] });
 }

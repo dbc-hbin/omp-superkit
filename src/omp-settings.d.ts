@@ -63,6 +63,10 @@ declare module "@oh-my-pi/pi-coding-agent/tools/path-utils" {
   }): Promise<string[] | null>;
 }
 
+declare module "@oh-my-pi/pi-coding-agent/tools/hashline-header-path" {
+  export function unwrapHashlineHeaderPath(targetPath: string): string;
+}
+
 declare module "@oh-my-pi/pi-coding-agent/internal-urls" {
   export class InternalUrlRouter {
     static instance(): InternalUrlRouter;
