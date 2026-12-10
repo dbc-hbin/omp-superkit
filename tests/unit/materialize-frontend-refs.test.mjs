@@ -187,8 +187,8 @@ test.each([
   expect(readFileSync(join(targetRoot, "references/design/minimalist-skill.md"), "utf8")).toBe(source);
 });
 
-test("materializes the moved taste and image skills without installing upstream hooks", () => {
-  const tasteBody = "# Tasteskill\n\nUpstream guidance.\n";
+test("preserves the moved source bodies and strips Taste Skill frontmatter", () => {
+  const tasteBody = "# Tasteskill\n\n---\n\nExample setting: `hooks:`\n";
   const { root, targetRoot } = fixture({ contents: new Map([
     ["taste-skill/skills/taste-skill/SKILL.md", `---\nname: design-taste-frontend\nhooks:\n  Stop: []\n---\n\n${tasteBody}`],
     ["taste-skill-classics/skills/soft-skill/SKILL.md", "# Soft skill from Classics\n"],
@@ -199,11 +199,12 @@ test("materializes the moved taste and image skills without installing upstream 
 
   const design = join(targetRoot, "references/design");
   const taste = readFileSync(join(design, "taste-skill.md"), "utf8");
-  expect(taste).toStartWith("> OMP reference for marketing and company sites.");
-  expect(taste).not.toContain("hooks:");
-  expect(taste).toEndWith(tasteBody);
-  expect(readFileSync(join(design, "soft-skill.md"), "utf8")).toBe("# Soft skill from Classics\n");
-  expect(readFileSync(join(design, "image-to-code-skill.md"), "utf8")).toBe("# Image to code from Imagegen Skills\n");
+  expect(/^---\r?\n/.test(taste)).toBe(false);
+  expect(taste.slice(-tasteBody.length)).toBe(tasteBody);
+  expect(readFileSync(join(design, "soft-skill.md")))
+    .toEqual(readFileSync(join(root, "upstream/skills/taste-skill-classics/skills/soft-skill/SKILL.md")));
+  expect(readFileSync(join(design, "image-to-code-skill.md")))
+    .toEqual(readFileSync(join(root, "upstream/skills/imagegen-skills/skills/image-to-code/SKILL.md")));
   expect(existsSync(join(design, "redesign-skill.md"))).toBe(false);
   expect(existsSync(join(design, "output-skill.md"))).toBe(false);
 });

@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const upstream = "can1357/oh-my-pi";
+const releases = "https://github.com/can1357/oh-my-pi/releases";
 
 async function download(url: string, timeout: number): Promise<Response> {
   const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
@@ -17,26 +17,31 @@ export async function withLatestStockOmp(run: (binary: string, version: string) 
     throw new Error(`No supported stock OMP test binary for ${platform}/${arch}`);
   }
 
-  // Resolve the stable release each time; an installed or previously pinned binary cannot take precedence.
-  const release: unknown = await (await download(`https://api.github.com/repos/${upstream}/releases/latest`, 15_000)).json();
-  if (typeof release !== "object" || release === null || !("tag_name" in release) ||
-    typeof release.tag_name !== "string" || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) {
-    throw new Error("The official latest OMP release did not advertise a stable version tag");
+  // Resolve one release without using the unauthenticated REST API quota.
+  const latest = `${releases}/latest`;
+  const response = await fetch(latest, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
+  if (response.status !== 302) {
+    throw new Error(`Expected the latest OMP release to redirect: HTTP ${response.status}`);
   }
-  const base = `https://github.com/${upstream}/releases/download/${release.tag_name}`;
+  const location = URL.parse(response.headers.get("location") ?? "", latest);
+  const tag = location?.pathname.split("/").at(-1);
+  if (!tag || !/^v\d+\.\d+\.\d+$/.test(tag) || location?.href !== `${releases}/tag/${tag}`) {
+    throw new Error("The latest OMP release did not redirect to an official stable tag");
+  }
+  const base = `${releases}/download/${tag}`;
   const asset = `omp-${platform}-${arch}`;
   const checksums = await (await download(`${base}/SHA256SUMS.txt`, 15_000)).text();
   const hashes = checksums.split(/\r?\n/).flatMap(line => {
     const match = /^([a-f\d]{64})[ \t]+\*?(\S+)$/i.exec(line.trim());
     return match?.[2] === asset ? [match[1].toLowerCase()] : [];
   });
-  if (hashes.length !== 1) throw new Error(`Expected one published SHA-256 for ${asset} at ${release.tag_name}`);
+  if (hashes.length !== 1) throw new Error(`Expected one published SHA-256 for ${asset} at ${tag}`);
 
   const directory = mkdtempSync(join(tmpdir(), "omp-stock-host-"));
   const binary = join(directory, "omp");
   try {
     const response = await download(`${base}/${asset}`, 180_000);
-    if (!response.body) throw new Error(`Missing download body for ${asset} at ${release.tag_name}`);
+    if (!response.body) throw new Error(`Missing download body for ${asset} at ${tag}`);
     const hash = createHash("sha256");
     const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
@@ -45,10 +50,10 @@ export async function withLatestStockOmp(run: (binary: string, version: string) 
       },
     }));
     await Bun.write(binary, new Response(body));
-    if (hash.digest("hex") !== hashes[0]) throw new Error(`SHA-256 mismatch for ${asset} at ${release.tag_name}`);
+    if (hash.digest("hex") !== hashes[0]) throw new Error(`SHA-256 mismatch for ${asset} at ${tag}`);
     chmodSync(binary, 0o700);
-    console.log(`Using verified stock OMP ${release.tag_name}`);
-    await run(binary, release.tag_name.slice(1));
+    console.log(`Using verified stock OMP ${tag}`);
+    await run(binary, tag.slice(1));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
