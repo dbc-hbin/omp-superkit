@@ -4,15 +4,14 @@ This OMP extension redistributes the reference assets below under their original
 licenses. Each upstream's license and required notices are reproduced below.
 Modifications to the original files are noted where applicable.
 
-The materialized third-party references are NOT committed to this repository. Each upstream is
-tracked as a pinned git submodule under `upstream/skills/<name>`. Run
-`bun upstream/materialize-frontend-refs.mjs` after initializing the recorded submodules.
+Git does not track the generated third-party references. The upstream revisions live in Git
+submodule pointers and `upstream/frontend-refs.lock.json`. Follow the repository README to
+fetch the pinned sources and generate the references.
 The generator writes the existing runtime paths in this skill's `references/` tree.
 It copies file bodies verbatim except for the existing scoped OMP adaptations in
 `upstream/adapt-frontend-refs.mjs`, description quoting in designpowers skill
-references and suppression of Python sibling-import bytecode writes. The
-`Pinned upstream commit` lines below document the corresponding Git index gitlinks.
-The manifest in `upstream/frontend-refs-manifest.mjs` owns the exact output allowlist.
+references and suppression of Python sibling-import bytecode writes. The manifest in
+`upstream/frontend-refs-manifest.mjs` owns the exact output allowlist.
 OMP-owned guides and integration documents remain tracked; the generated reference
 bodies do not. A deployment must include the materialized `skills/` tree.
 
@@ -29,7 +28,6 @@ pinned submodule under `upstream/skills/open-design` into
 directory name, e.g. `linear.app` -> `linear-app`).
 
 - Source: https://github.com/nexu-io/open-design
-- Pinned upstream commit: 6afe7eae156bfa29251a51fd0636649c257f7444
 - Copyright 2026 Open Design contributors
 - Licensed under the Apache License, Version 2.0 (the "License"); you may not use these
   files except in compliance with the License. You may obtain a copy of the License at:
@@ -59,25 +57,27 @@ directory name, e.g. `linear.app` -> `linear-app`).
 
 ---
 
-## 2. taste-skill (Leonxlnx) — taste and image-generation skills
+## 2. Leonxlnx — Taste Skill, Taste Skill Classics, and ImageGen Skills
 
-The taste-skill files and image-generation skills under `frontend/references/design/`
-(`taste-skill.md`, `gpt-tasteskill.md`, `minimalist-skill.md`, `brutalist-skill.md`,
-`soft-skill.md`, `redesign-skill.md`, `image-to-code-skill.md`, `output-skill.md`,
-`stitch-skill.md`, `imagegen-frontend-web.md`, `imagegen-frontend-mobile.md`,
-`imagegen-brandkit.md`) are path-mapped copies of the per-skill `SKILL.md` files from the
-taste-skill project (each `skills/<name>/SKILL.md` is renamed to
-`references/design/<name>.md`; `imagegen-brandkit.md` maps from `skills/brandkit/SKILL.md`).
-`stitch-design-example.md` is a path-mapped verbatim copy of `skills/stitch-skill/DESIGN.md`,
-the worked example of the design-system document that the stitch skill exports.
-They are not committed here; the build materializes them from the pinned submodule under
-`upstream/skills/taste-skill`. Three mapped references retain this port's existing
-task-scoping adaptations through `upstream/adapt-frontend-refs.mjs`; the complete
-pinned bodies are retained rather than historical capture omissions.
+The build materializes these MIT-licensed Markdown references to flat paths under
+`frontend/references/design/`. The mapped references retain applicable OMP adaptations
+through `upstream/adapt-frontend-refs.mjs`.
 
-- Source: https://github.com/Leonxlnx/taste-skill
-- Official site: https://www.tasteskill.dev/
-- Pinned upstream commit: b17742737e796305d829b3ad39eda3add0d79060
+- [Taste Skill](https://github.com/Leonxlnx/taste-skill)
+  (`upstream/skills/taste-skill`): `skills/taste-skill/SKILL.md` maps to `taste-skill.md`.
+  OMP redistributes the `design-taste-frontend` Markdown as a reference, not the kit's
+  scripts, companion files, or assets. The upstream workflow requires the
+  [official kit](https://github.com/Leonxlnx/taste-skill#install) separately.
+- [Taste Skill Classics](https://github.com/Leonxlnx/taste-skill-classics)
+  (`upstream/skills/taste-skill-classics`): `skills/<name>/SKILL.md` maps to `<name>.md`
+  for `gpt-tasteskill`, `minimalist-skill`, `brutalist-skill`, `soft-skill`, and
+  `stitch-skill`. The worked export `skills/stitch-skill/DESIGN.md` maps to
+  `stitch-design-example.md`.
+- [ImageGen Skills](https://github.com/Leonxlnx/imagegen-skills)
+  (`upstream/skills/imagegen-skills`): `skills/image-to-code/SKILL.md` maps to
+  `image-to-code-skill.md`, `skills/brandkit/SKILL.md` maps to `imagegen-brandkit.md`,
+  and `skills/imagegen-frontend-{web,mobile}/SKILL.md` maps to the corresponding
+  `imagegen-frontend-{web,mobile}.md`.
 
 ```
 MIT License
@@ -107,22 +107,18 @@ SOFTWARE.
 
 ## 3. UI/UX Pro Max — Design Intelligence Skill (Next Level Builder) — ui-ux-db
 
-The search engine and dataset under `frontend/references/ui-ux-db/` (`scripts/core.py`,
-`scripts/search.py`, `scripts/design_system.py`, the quick reference, and the `data/*.csv`
-knowledge base) are path-mapped verbatim copies from the UI/UX Pro Max skill. They are not
-committed here; the build materializes them from the pinned submodule under
-`upstream/skills/ui-ux-pro-max`:
-`scripts/*.py` from `src/ui-ux-pro-max/scripts/`, `data/*.csv` from
-`src/ui-ux-pro-max/data/`. Dataset filenames retain the source names, including
-`app-interface.csv`; this preserves the pinned search engine's own registry.
+The build materializes the UI/UX Pro Max search engine, design-system and preview
+scripts, and datasets under `frontend/references/ui-ux-db/`. The manifest maps the
+Python modules and CSV datasets from `src/ui-ux-pro-max/` in the pinned submodule
+under `upstream/skills/ui-ux-pro-max`. Dataset filenames match the search engine's
+registry.
 The generated quick reference comes from `src/ui-ux-pro-max/templates/base/quick-reference.md`.
 The local `README.md` is an OMP integration guide, not the upstream skill entrypoint.
-The former customized corpus is replaced by these pinned sources; no local delta is
-applied. Python scripts only insert `sys.dont_write_bytecode = True` before their
-first sibling import so normal searches do not modify the installed skill.
+The build preserves the CSV files verbatim. It inserts `sys.dont_write_bytecode = True`
+before each Python script's first sibling import so normal searches do not modify the
+installed skill.
 
 - Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
-- Pinned upstream commit: f32d6a61cdf0bfd57404c45854583fd19ff95088
 - "UI/UX Pro Max" is the upstream project's branding; no trademark rights are granted by
   the MIT license, and this distribution does not claim that name as its own.
 
@@ -167,7 +163,6 @@ and reference-link adaptations through `upstream/adapt-frontend-refs.mjs`, then 
 the frontmatter description quoting normalization described above.
 
 - Source: https://github.com/Owl-Listener/designpowers
-- Pinned upstream commit: cb00757da9d554591fa78d27aa1854d60a05c4f7
 
 ```
 MIT License
@@ -309,7 +304,7 @@ the layout verification matrix and `tests/pattern-runtime.spec.mjs` of StyleGall
 
 ## OMP port modifications (2026-10-08)
 
-This repository restores omitted materialized third-party taste, brand and designpowers files from the pinned commits named above. Files with runtime routing are modified for OMP: no disabled design-family dependency, no fictional browser/provider API or agent type; local native handoff and database research replace unavailable skill routing. Native workflow/platform references and UI/UX search scripts/CSV data are copied from the installed `.agents/skills/native-ui-design` and `.agents/skills/ui-ux-pro-max` source (Next Level Builder MIT notice above), with local path/routing adaptations. The native reference provenance is preserved as historical source labels, not a dependency on those skills. Third-party role/source references are adapted to the lead-owned state and actual OMP role contracts. Their bodies are no longer claimed byte-for-byte unchanged.
+The OMP port restored omitted third-party taste, brand and designpowers references. Files with runtime routing are modified for OMP: no disabled design-family dependency, no fictional browser/provider API or agent type; local native handoff and database research replace unavailable skill routing. Native workflow/platform references and UI/UX search scripts/CSV data are copied from the installed `.agents/skills/native-ui-design` and `.agents/skills/ui-ux-pro-max` source (Next Level Builder MIT notice above), with local path/routing adaptations. The native reference provenance is preserved as historical source labels, not a dependency on those skills. Third-party role/source references are adapted to the lead-owned state and actual OMP role contracts. Their bodies are no longer claimed byte-for-byte unchanged.
 
 `references/design/component-catalogs.md` keeps chart routing pointed at the local database. A Python Lighthouse wrapper is omitted because it depends on a private Playwright websocket path and global npm installation; real installed project-runner audit guidance remains.
 

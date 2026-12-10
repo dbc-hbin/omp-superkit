@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { designOriginals, repositoryRoot, thirdPartyMaterializeMap, upstreamNames } from "../../upstream/frontend-refs-manifest.mjs";
 import { FrontendMaterializationError, materializeFrontendRefs } from "../../upstream/materialize-frontend-refs.mjs";
+import { lockPath, lockedSources, readSourceLocks } from "../../upstream/frontend-source-pins.mjs";
 
 const roots = [];
 afterEach(() => {
@@ -36,12 +37,16 @@ function fixture({ omit, contents = new Map() } = {}) {
     const key = `${upstream}/${source}`;
     if (key !== omit) put(root, `upstream/skills/${key}`, contents.get(key) ?? Buffer.from(`${key}\r\n\0\xff`, "latin1"));
   }
+  const pins = {};
   for (const name of upstreamNames) {
     const module = join(root, "upstream", "skills", name);
     git(module, "add", ".");
     git(module, "commit", "--quiet", "-m", "Fixture source");
-    git(root, "update-index", "--add", "--cacheinfo", `160000,${git(module, "rev-parse", "HEAD")},upstream/skills/${name}`);
+    const head = git(module, "rev-parse", "HEAD");
+    if (Object.hasOwn(lockedSources, name)) pins[name] = head;
+    else git(root, "update-index", "--add", "--cacheinfo", `160000,${head},upstream/skills/${name}`);
   }
+  put(root, lockPath, JSON.stringify(pins));
   return { root, targetRoot: join(root, "deployment", "skills", "frontend") };
 }
 
@@ -66,7 +71,8 @@ test("Git stores source pins and OMP guides instead of generated reference bodie
   for (const guide of designOriginals) expect(tracked.has(`skills/frontend/references/design/${guide}`)).toBe(true);
   expect(tracked.has("skills/frontend/references/ui-ux-db/README.md")).toBe(true);
   expect(gitlinks.map(line => line.match(/^160000 [0-9a-f]{40,64} 0\tupstream\/skills\/([^/]+)$/)?.[1]).sort())
-    .toEqual([...upstreamNames].sort());
+    .toEqual(upstreamNames.filter(name => !Object.hasOwn(lockedSources, name)).sort());
+  expect(Object.keys(readSourceLocks(repositoryRoot)).sort()).toEqual(Object.keys(lockedSources).sort());
 });
 
 test("materializes allowlisted source bytes into an offline tree and preserves unowned files", () => {
@@ -79,6 +85,7 @@ test("materializes allowlisted source bytes into an offline tree and preserves u
   const map = thirdPartyMaterializeMap();
   expect(result.materialized).toBe(Object.keys(map).length);
   for (const [target, { upstream, source }] of Object.entries(map)) {
+    if (target === "references/design/taste-skill.md") continue;
     expect(readFileSync(join(targetRoot, target))).toEqual(readFileSync(join(root, "upstream", "skills", upstream, source)));
   }
   for (const path of retained) expect(readFileSync(join(targetRoot, path), "utf8")).toBe(`local:${path}`);
@@ -115,14 +122,14 @@ test.each(["tracked", "untracked"])("refuses %s source edits without changing ou
   expect(existsSync(targetRoot)).toBe(false);
 });
 
-test("uses the recorded gitlink rather than a different clean source HEAD", () => {
+test.each(["open-design", "imagegen-skills"])("uses the recorded pin for %s rather than a different clean HEAD", (name) => {
   const { root, targetRoot } = fixture();
-  const module = join(root, "upstream/skills/open-design");
-  put(module, "design-systems/apple/DESIGN.md", "new clean revision");
+  const module = join(root, "upstream", "skills", name);
+  put(module, "new.txt", "new clean revision");
   git(module, "add", ".");
   git(module, "commit", "--quiet", "-m", "Unpinned revision");
 
-  expectFailure(() => materializeFrontendRefs({ repoRoot: root, targetRoot }), "pin-mismatch", ["upstream/skills/open-design"]);
+  expectFailure(() => materializeFrontendRefs({ repoRoot: root, targetRoot }), "pin-mismatch", [`upstream/skills/${name}`]);
 
   expect(existsSync(targetRoot)).toBe(false);
 });
@@ -170,14 +177,35 @@ test.each([
   const source = `---\nname: fixture\n${description}\n---\n\ndescription: Body stays: unchanged\n`;
   const { root, targetRoot } = fixture({ contents: new Map([
     ["designpowers/skills/accessible-content/SKILL.md", source],
-    ["taste-skill/skills/taste-skill/SKILL.md", source],
+    ["taste-skill-classics/skills/minimalist-skill/SKILL.md", source],
   ]) });
 
   materializeFrontendRefs({ repoRoot: root, targetRoot });
 
   expect(readFileSync(join(targetRoot, "references/designpowers/vendor/skills/accessible-content/reference.md"), "utf8"))
     .toBe(`---\nname: fixture\n${expected}\n---\n\ndescription: Body stays: unchanged\n`);
-  expect(readFileSync(join(targetRoot, "references/design/taste-skill.md"), "utf8")).toBe(source);
+  expect(readFileSync(join(targetRoot, "references/design/minimalist-skill.md"), "utf8")).toBe(source);
+});
+
+test("materializes the moved taste and image skills without installing upstream hooks", () => {
+  const tasteBody = "# Tasteskill\n\nUpstream guidance.\n";
+  const { root, targetRoot } = fixture({ contents: new Map([
+    ["taste-skill/skills/taste-skill/SKILL.md", `---\nname: design-taste-frontend\nhooks:\n  Stop: []\n---\n\n${tasteBody}`],
+    ["taste-skill-classics/skills/soft-skill/SKILL.md", "# Soft skill from Classics\n"],
+    ["imagegen-skills/skills/image-to-code/SKILL.md", "# Image to code from Imagegen Skills\n"],
+  ]) });
+
+  materializeFrontendRefs({ repoRoot: root, targetRoot });
+
+  const design = join(targetRoot, "references/design");
+  const taste = readFileSync(join(design, "taste-skill.md"), "utf8");
+  expect(taste).toStartWith("> OMP reference for marketing and company sites.");
+  expect(taste).not.toContain("hooks:");
+  expect(taste).toEndWith(tasteBody);
+  expect(readFileSync(join(design, "soft-skill.md"), "utf8")).toBe("# Soft skill from Classics\n");
+  expect(readFileSync(join(design, "image-to-code-skill.md"), "utf8")).toBe("# Image to code from Imagegen Skills\n");
+  expect(existsSync(join(design, "redesign-skill.md"))).toBe(false);
+  expect(existsSync(join(design, "output-skill.md"))).toBe(false);
 });
 
 test("suppresses sibling-import bytecode and regenerates repeatably from the source", () => {

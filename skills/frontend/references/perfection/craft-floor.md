@@ -47,7 +47,7 @@ Use [anti-slop review](../design/anti-slop.md) for generated scaffolds, hierarch
 The upstream reference disagrees with rules this skill already holds; ours win:
 
 - Blur, `backdrop-filter` and `filter: blur()` are not general motion materials. They animate only in an ambience reveal the brief asked for (`references/design/ambience-skill.md`), and never under `prefers-reduced-motion` (`/visual-qa` G4).
-- A label above a heading is a default to leave out, not an absolute ban: a style route that allows a limited number of them (`taste-skill.md`) is followed.
+- Leave labels above headings out by default. Keep one when it conveys useful information or belongs to the chosen design contract; see [anti-slop review](../design/anti-slop.md#review-signals-with-their-counterexamples).
 - Both light and dark themes ship (`/visual-qa` E1); the theme is not picked per product category.
 - An intentional spring is allowed where `DESIGN.md` names it; review the motion against that contract and reduced-motion behavior.
 - A typeface the project chose (for example Inter in a product that matches its platform) is never a finding because it is common.

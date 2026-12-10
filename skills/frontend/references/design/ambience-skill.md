@@ -80,7 +80,7 @@ Each row names the react-bits component to read, its animation engine (`none` = 
 | `GradualBlur` | none | - | Edge blur gradient over scrolling content, IO-gated | Scroll containers that should fade at the edges |
 | `LogoLoop` | none | RM | Seamless marquee with pause on hover | Logo walls, partner strips |
 | `ScrollExpand` | none | RM | Media expands as it scrolls into place — uses a scroll listener, replace with IO or scrub | Full-bleed media reveal |
-| `ScrollStack` | lenis | - | Sticky card stack on smooth scroll | Only when Lenis is already installed; otherwise see `taste-skill.md` sticky-stack skeleton |
+| `ScrollStack` | lenis | - | Sticky card stack on smooth scroll | Only when Lenis is already installed; otherwise use CSS `position: sticky` with document scroll and a static reduced-motion layout |
 
 ### Card physics and surface material
 

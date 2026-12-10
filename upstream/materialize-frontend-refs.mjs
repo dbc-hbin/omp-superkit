@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { adapter } from "./adapt-frontend-refs.mjs";
 import { repositoryRoot, thirdPartyMaterializeMap, upstreamNames } from "./frontend-refs-manifest.mjs";
+import { lockedSources, readSourceLocks } from "./frontend-source-pins.mjs";
 
 export class FrontendMaterializationError extends Error {
   /** @param {string} code @param {readonly string[]} paths @param {string} message */
@@ -15,9 +16,9 @@ export class FrontendMaterializationError extends Error {
   }
 }
 
-const initialize = "git submodule update --init --recursive";
+const initialize = "git submodule update --init --recursive && bun upstream/frontend-source-pins.mjs";
 
-// The recorded index gitlinks are the source pins; generation never fetches.
+// Gitlinks and the frontend lock file are the source pins; generation never fetches.
 /** @param {string} repoRoot */
 function validateUpstreams(repoRoot) {
   /** @param {string} cwd @param {readonly string[]} args */
@@ -30,14 +31,16 @@ function validateUpstreams(repoRoot) {
         return match ? [[match[2], match[1]]] : [];
       }),
   );
+  const locks = readSourceLocks(repoRoot);
   for (const name of upstreamNames) {
     const relative = `upstream/skills/${name}`;
     const root = join(repoRoot, relative);
-    if (!gitlinks.has(relative) || !existsSync(join(root, ".git"))) {
-      throw new FrontendMaterializationError("uninitialized", [relative], `upstream submodule not initialized: ${relative}; run: ${initialize}`);
+    const pin = Object.hasOwn(lockedSources, name) ? locks[name] : gitlinks.get(relative);
+    if (!pin || !existsSync(join(root, ".git"))) {
+      throw new FrontendMaterializationError("uninitialized", [relative], `upstream source not initialized: ${relative}; run: ${initialize}`);
     }
-    if (git(root, ["rev-parse", "HEAD"]) !== gitlinks.get(relative)) {
-      throw new FrontendMaterializationError("pin-mismatch", [relative], `upstream checkout differs from recorded gitlink: ${relative}; preserve local work, then run: ${initialize}`);
+    if (git(root, ["rev-parse", "--revs-only", "HEAD"]) !== pin) {
+      throw new FrontendMaterializationError("pin-mismatch", [relative], `upstream checkout differs from recorded pin: ${relative}; preserve local work, then run: ${initialize}`);
     }
     if (git(root, ["status", "--porcelain", "--untracked-files=all"])) {
       throw new FrontendMaterializationError("dirty-source", [relative], `upstream has local changes: ${relative}; preserve them before materializing`);
@@ -63,9 +66,9 @@ function materializedContent(target, source, bytes) {
     return normalized === content ? bytes : Buffer.from(normalized);
   }
   if (target.startsWith("references/ui-ux-db/scripts/")) {
-    // Match the upstream generation transform: sibling imports cannot leave bytecode in the installed skill.
+    // Prevent writes to the installed skill even when a caller omits Python's -B flag.
     const content = bytes.toString("utf8");
-    const normalized = content.replace(/^(?:from|import) (?:core|design_system|search)\b/m,
+    const normalized = content.replace(/^(?:from|import) (?:core|design_system|preview|reasoning_contract|search)\b/m,
       (line) => `import sys\nsys.dont_write_bytecode = True\n${line}`);
     return normalized === content ? bytes : Buffer.from(normalized);
   }
@@ -110,5 +113,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     throw new FrontendMaterializationError("arguments", args, "usage: bun upstream/materialize-frontend-refs.mjs [--target-root <frontend-directory>]");
   }
   const result = materializeFrontendRefs(args.length ? { targetRoot: resolve(args[1]) } : {});
-  console.log(`[materialize] wrote ${result.materialized} frontend reference files from pinned submodules`);
+  console.log(`[materialize] wrote ${result.materialized} frontend reference files from pinned sources`);
 }

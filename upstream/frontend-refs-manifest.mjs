@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 export const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const frontendSkillRoot = join(repositoryRoot, "skills", "frontend");
 export const upstreamNames = Object.freeze([
-  "open-design", "taste-skill", "ui-ux-pro-max", "designpowers",
+  "open-design", "taste-skill", "taste-skill-classics", "imagegen-skills", "ui-ux-pro-max", "designpowers",
 ]);
 
 export const designOriginals = Object.freeze([
@@ -27,26 +27,20 @@ export const openDesignBrands = Object.freeze([
   "warp", "webflow", "wired", "wise", "x.ai", "zapier",
 ]);
 
-export const tasteSkillSources = Object.freeze({
-  "taste-skill": "taste-skill", "gpt-tasteskill": "gpt-tasteskill",
-  "minimalist-skill": "minimalist-skill", "brutalist-skill": "brutalist-skill",
-  "soft-skill": "soft-skill", "redesign-skill": "redesign-skill",
-  "image-to-code-skill": "image-to-code-skill", "output-skill": "output-skill",
-  "stitch-skill": "stitch-skill", "imagegen-frontend-web": "imagegen-frontend-web",
-  "imagegen-frontend-mobile": "imagegen-frontend-mobile", "imagegen-brandkit": "brandkit",
-});
-
 export const uiUxDataFiles = Object.freeze([
   "app-interface", "charts", "colors", "google-fonts", "icons", "landing",
-  "products", "react-performance", "styles", "typography", "ui-reasoning",
+  "motion", "products", "react-performance", "styles", "typography", "ui-reasoning",
   "ux-guidelines",
 ]);
 export const uiUxStacks = Object.freeze([
-  "angular", "astro", "flutter", "html-tailwind", "jetpack-compose", "laravel",
-  "nextjs", "nuxt-ui", "nuxtjs", "react-native", "react", "shadcn", "svelte",
-  "swiftui", "threejs", "vue",
+  "angular", "astro", "avalonia", "flutter", "html-tailwind", "javafx",
+  "jetpack-compose", "laravel", "nextjs", "nuxt-ui", "nuxtjs", "pyside6-qss",
+  "react-native", "react", "shadcn", "svelte", "swiftui", "threejs", "uno",
+  "uwp", "vue", "winui", "wpf",
 ]);
-export const uiUxScripts = Object.freeze(["core.py", "design_system.py", "search.py"]);
+export const uiUxScripts = Object.freeze([
+  "core.py", "design_system.py", "preview.py", "reasoning_contract.py", "search.py",
+]);
 
 export const designpowersSkills = Object.freeze([
   "accessible-content", "adaptive-interfaces", "cognitive-accessibility", "design-debate",
@@ -73,13 +67,16 @@ export function thirdPartyMaterializeMap() {
   for (const brand of openDesignBrands) {
     add(`references/design/${brand}.md`, "open-design", `design-systems/${brand.replaceAll(".", "-")}/DESIGN.md`);
   }
-  for (const [target, source] of Object.entries(tasteSkillSources)) {
-    add(`references/design/${target}.md`, "taste-skill", `skills/${source}/SKILL.md`);
+  add("references/design/taste-skill.md", "taste-skill", "skills/taste-skill/SKILL.md");
+  for (const name of ["gpt-tasteskill", "minimalist-skill", "brutalist-skill", "soft-skill", "stitch-skill"]) {
+    add(`references/design/${name}.md`, "taste-skill-classics", `skills/${name}/SKILL.md`);
   }
-  add("references/design/stitch-design-example.md", "taste-skill", "skills/stitch-skill/DESIGN.md");
-  // These are the pinned raw equivalents, not the adapted deployment inventory.
-  // ui-ux-pro-max.patch owns their local changes and all additional UI/UX files;
-  // references/ui-ux-db/README.md remains an untouched tracked OMP guide.
+  add("references/design/stitch-design-example.md", "taste-skill-classics", "skills/stitch-skill/DESIGN.md");
+  add("references/design/image-to-code-skill.md", "imagegen-skills", "skills/image-to-code/SKILL.md");
+  add("references/design/imagegen-brandkit.md", "imagegen-skills", "skills/brandkit/SKILL.md");
+  for (const name of ["imagegen-frontend-web", "imagegen-frontend-mobile"]) {
+    add(`references/design/${name}.md`, "imagegen-skills", `skills/${name}/SKILL.md`);
+  }
   const uiRoot = "src/ui-ux-pro-max";
   for (const script of uiUxScripts) {
     add(`references/ui-ux-db/scripts/${script}`, "ui-ux-pro-max", `${uiRoot}/scripts/${script}`);

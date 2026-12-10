@@ -10,8 +10,10 @@ With Git, Bun, and OMP installed, clone the extension and generate its frontend 
 
 ```sh
 git clone --recurse-submodules https://github.com/dbc-hbin/omp-superkit.git
-bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
-omp -e ./omp-superkit
+cd omp-superkit
+bun upstream/frontend-source-pins.mjs
+bun run build
+omp -e .
 ```
 
 To work in another project, start OMP in that project with `omp -e /absolute/path/to/omp-superkit`.
@@ -87,10 +89,12 @@ Superkit applies model-specific prompts to supported main and child sessions. Wh
 
 ## Updates and development
 
-After updating the checkout, regenerate the pinned frontend references and restart OMP. Source archives omit the submodules that supply those references.
+After updating the checkout, fetch the pinned frontend sources, regenerate the references, and restart OMP. Use a Git checkout, not a source archive.
+The [frontend upstream workflow](.github/workflows/frontend-upstreams.yml) checks the upstream default branches daily and publishes updated pins only after the reference build and its focused tests pass. Local builds use the recorded pins without fetching.
 
 ```sh
 git submodule update --init --recursive
+bun upstream/frontend-source-pins.mjs
 bun run build
 ```
 

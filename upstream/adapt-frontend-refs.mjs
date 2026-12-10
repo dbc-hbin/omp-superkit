@@ -1,7 +1,7 @@
 import { designpowersAgents, designpowersSkills } from "./frontend-refs-manifest.mjs";
 
 /**
- * Apply the established OMP adaptations to freshly copied pinned references.
+ * Apply the OMP adaptations to freshly copied pinned references.
  * Targets are relative to skills/frontend, as in the materialization manifest.
  * @param {string} target
  * @param {string} content
@@ -10,11 +10,16 @@ import { designpowersAgents, designpowersSkills } from "./frontend-refs-manifest
 export function adapter(target, content) {
   switch (target) {
     case "references/design/taste-skill.md":
-      // Keep the complete upstream body; HEAD's elision text was a capture artifact.
-      return content.replace(
-        "### 12.A File Location",
-        "### 12.A Upstream proposed file location (not shipped or required by this port)",
-      );
+      return content.replace(/^(?:---\r?\n[\s\S]*?\r?\n---\r?\n\s*)?/, [
+        "> OMP reference for marketing and company sites. Superkit ships this document only.",
+        "> The upstream assets, scripts, and hooks are not installed by Superkit.",
+        "> Follow the OMP frontend router first. If the brief calls for the full kit, use",
+        "> `upstream/skills/taste-skill/skills/taste-skill` if available, or see the",
+        "> [official Taste Skill installation](https://github.com/Leonxlnx/taste-skill#install).",
+        "> Do not run upstream commands or enable hooks merely because this reference mentions them.",
+        "",
+        "",
+      ].join("\n"));
     case "references/design/gpt-tasteskill.md":
       return content
         .replace(

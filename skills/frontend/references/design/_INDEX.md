@@ -2,8 +2,8 @@
 
 All reference files live flat in this directory. Three layers:
 - **Layer 0 — design system architecture** (1 file): the conditional design-system gate. Defines `DESIGN.md` structure, creation workflow, validation rules. Load when the scoped Phase 0 gate applies and no design system exists, or when extracting a design system.
-- **Layer A — taste skills** (12 files): how to execute. Discipline, motion, spacing, anti-slop, output completeness.
-- **Layer B — design systems** (70 files): what it should look like. Brand-specific color/type/component tokens.
+- **Layer A — taste skills:** 10 skill references for style, image workflows, and Stitch export, plus the worked Stitch example.
+- **Layer B — design systems:** 69 Open Design brand references and OMP's local Aside reference.
 
 **Resolve Phase 0 scope first.** Greenfield, explicit design-system/high-craft, and concrete-reference work follow the gate in the sibling `README.md`; ordinary existing-UI changes follow current rendered UI and component patterns without creating `DESIGN.md` or selecting a new brand direction. When a new direction is required, most non-trivial tasks load **one Layer A + one Layer B** together. Specialized phases (interaction and motion, app-shell layout, URL clones, real-product screen research) load the matching operating reference routed by `README.md`. [Anti-slop review](anti-slop.md) is an OMP-owned procedure for new directions and redesigns, not another Layer A style or Layer B brand. Rendered visual QA and accessibility/behavior checks remain required.
 
@@ -17,22 +17,20 @@ All reference files live flat in this directory. Three layers:
 
 ---
 
-## Layer A — Taste Skills (12)
+## Layer A — Taste Skills (10)
 
-From [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill).
+Materialized from [taste-skill](https://github.com/Leonxlnx/taste-skill), [taste-skill-classics](https://github.com/Leonxlnx/taste-skill-classics), and [imagegen-skills](https://github.com/Leonxlnx/imagegen-skills). These are OMP references, not installed skills. See [Taste Skill in OMP](README.md#taste-skill-in-omp) for what the Markdown-only port can use.
 
-### Code-generation skills (write actual frontend code)
+### Style, implementation, and export references
 
 | File | Purpose | Load when |
 |---|---|---|
-| `taste-skill.md` | Default all-rounder. Premium frontend without forcing one narrow visual style. Has 3 dials: DESIGN_VARIANCE, MOTION_INTENSITY, VISUAL_DENSITY. | The user wants a "good-looking" website/app and gives no specific aesthetic direction. Safe default. |
-| `gpt-tasteskill.md` | Stricter, more opinionated. High-variance layouts, stronger GSAP motion, more aggressive anti-slop. Tuned for GPT/Codex. | The user wants something genuinely *Awwwards-tier* — bold layouts, magnetic interactions, scroll-triggered scenes. Or `taste-skill.md` results felt "too safe". |
+| `taste-skill.md` | Company-site guidance on plain copy, real product imagery, and deliberate page rhythm. The upstream commands require the separate full kit. | A marketing-site build or redesign that fits this approach. Never use it as the default for an app, dashboard, or neutral UI. |
+| `gpt-tasteskill.md` | High-variance layouts, GSAP motion, and opinionated anti-slop rules. Tuned for GPT/Codex. | The user wants an *Awwwards-tier* marketing experience with bold layouts, magnetic interactions, or scroll-triggered scenes. |
 | `image-to-code-skill.md` | Image-first workflow: generate premium reference images → analyze → implement to match. | The user says "generate the design first, then code it", or visual quality is the main challenge. Pair with `imagegen-frontend-web.md`. |
-| `redesign-skill.md` | Audits existing UI and surgically fixes weak layout, spacing, hierarchy, color, type. Does NOT rewrite from scratch. | Existing project + "make this better", "improve the UI", "redesign", "this looks bad". DO NOT use on greenfield. |
 | `soft-skill.md` | Polished, calm, expensive-looking. Softer contrast, generous whitespace, premium fonts (Geist, Inter Display), spring motion. | The user says "premium", "luxurious", "calm", "expensive", "spa", "wellness", "boutique", "editorial". Or shows references like Linear, Vercel, Stripe, Apple marketing. |
 | `minimalist-skill.md` | Editorial product UI inspired by Notion/Linear. Restrained monochrome palette, crisp structure, generous whitespace. | The user says "minimal", "clean", "Notion-style", "Linear-style", "editorial", "boring is good", "remove decoration". |
 | `brutalist-skill.md` | BETA. Mechanical visual language. Swiss typography, sharp contrast, raw structure, experimental composition. | The user says "brutalist", "raw", "Swiss", "experimental", "industrial", "unstyled", "anti-design". |
-| `output-skill.md` | Pushes for complete output: no placeholder comments, no `// TODO`, no skipped implementation, no half-done components. | Stack on top of any other skill when the agent has been lazy or the user complains "you keep leaving things undone". Do not use alone. |
 | `stitch-skill.md` | Google Stitch-compatible semantic design rules. Includes the extra DESIGN.md export format; a complete worked export ships alongside as `stitch-design-example.md`. | The user is working with Google Stitch, or explicitly wants Stitch-format output, or wants a DESIGN.md alongside the code. |
 
 ### Image-generation skills (do NOT write code, only produce reference imagery)
@@ -45,16 +43,17 @@ From [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill).
 
 ### Layer A stacking rules
 
-1. **At most one *style* skill at a time** (`taste-skill`, `gpt-tasteskill`, `minimalist-skill`, `brutalist-skill`, `soft-skill`, `redesign-skill`, `image-to-code-skill`). They encode opposite philosophies — picking two creates contradictions.
-2. **`output-skill.md` and `stitch-skill.md` stack on top of any style skill.** They add discipline and output format, not visual direction.
-3. **`image-to-code-skill.md` pairs with one imagegen skill** for the full flow.
-4. **Imagegen skills are image-only.** Do not load them when the user actually wants code.
+1. **At most one style reference at a time** (`taste-skill`, `gpt-tasteskill`, `minimalist-skill`, `brutalist-skill`, `soft-skill`). Choose only when the brief calls for it.
+2. **Start redesigns with [anti-slop review](anti-slop.md).** Audit the current surface before choosing a style reference.
+3. **`stitch-skill.md` stacks with any style reference.** It adds an export format, not visual direction.
+4. **`image-to-code-skill.md` pairs with one imagegen skill** for the full flow.
+5. **Standalone imagegen routes are image-only.** Use the image-to-code route when the requested workflow ends in code.
 
 ---
 
 ## Operating references — interaction, layout, and research workflows (project-original)
 
-Beyond the 12-file Layer A library, the design ruleset carries project-original operating references for specialized phases. They stack on the routed Layer A + Layer B pair; they never replace a style skill, and they are not counted in the library totals above.
+These project-original references cover specialized phases. They stack with the applicable style and brand references and are not counted in Layer A.
 
 | File | Purpose | Load when |
 |---|---|---|
@@ -69,11 +68,11 @@ Beyond the 12-file Layer A library, the design ruleset carries project-original 
 
 ## Layer B — Design Systems (70)
 
-Most Layer B files are materialized from [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md), based on [Google Stitch DESIGN.md format](https://stitch.withgoogle.com/docs/design-md/overview/). Project-original entries such as `aside.md` are listed here only when `ATTRIBUTION.md` and `frontend-refs-manifest.mjs` mark them as original. Each file captures one website's complete visual language: color palette, typography, components, layout principles, depth, do/don't, responsive behavior, and an agent prompt guide.
+The manifest materializes 69 brand references from [Open Design](https://github.com/nexu-io/open-design/tree/main/design-systems). `aside.md` is OMP's own reference, not an upstream file. See [Attribution](../../ATTRIBUTION.md) for provenance.
 
 ### How to use
 
-When the user says **"make it look like [Brand]"**, **"[Brand]-style"**, **"like [Brand]'s site"**, or shows that brand's site as a reference, load the corresponding `<brand>.md` file and treat it as the project's design system. Combine with one Layer A taste-skill for execution discipline.
+When the user says **"make it look like [Brand]"**, **"[Brand]-style"**, **"like [Brand]'s site"**, or shows that brand's site as a reference, load the corresponding `<brand>.md` file for the project's design direction. Add one matching Layer A style reference when the scope calls for it.
 
 Each file ships with: visual theme, hex color palette + semantic roles, full type hierarchy, button/card/input/nav specs with hover/active states, spacing scale, shadow system, do/don't list, breakpoints, and a ready-to-use agent prompt.
 
@@ -107,7 +106,7 @@ Each file ships with: visual theme, hex color palette + semantic roles, full typ
 | `vercel.md` | Frontend deployment platform. Black and white precision, Geist font. |
 | `warp.md` | Modern terminal. Dark IDE-like interface, block-based command UI. |
 
-### Backend, Database & DevOps (9)
+### Backend, Database & DevOps (8)
 
 | File | Aesthetic |
 |---|---|

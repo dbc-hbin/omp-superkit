@@ -6,11 +6,11 @@ Upstream repository: `https://github.com/Owl-Listener/designpowers`
 
 Local upstream submodule path: `upstream/skills/designpowers`.
 
-Pinned upstream commit: `cb00757da9d554591fa78d27aa1854d60a05c4f7`
+The superproject gitlink at `upstream/skills/designpowers` records the revision to materialize.
 
 ## Materialized Files
 
-Run `bun upstream/materialize-frontend-refs.mjs` from the extension checkout after initializing its pinned submodules. It materializes the allowlisted third-party designpowers files into this reference's `vendor/` directory.
+Set up the frontend sources as described in the repository README, then run `bun run build` in the checkout. The build writes the allowlisted Designpowers files into this reference's `vendor/` directory.
 
 - `LICENSE` -> `vendor/LICENSE`
 - `agents/*.md` allowlist -> `vendor/agents/`

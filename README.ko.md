@@ -10,8 +10,10 @@ Git, Bun, OMP를 설치한 환경에서 저장소를 복제하고 프런트엔�
 
 ```sh
 git clone --recurse-submodules https://github.com/dbc-hbin/omp-superkit.git
-bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
-omp -e ./omp-superkit
+cd omp-superkit
+bun upstream/frontend-source-pins.mjs
+bun run build
+omp -e .
 ```
 
 다른 프로젝트에서 작업하려면 해당 디렉터리에서 `omp -e /absolute/path/to/omp-superkit`으로 OMP를 실행합니다.
@@ -87,10 +89,12 @@ Superkit은 지원하는 메인·하위 세션에 모델별 프롬프트를 적�
 
 ## 업데이트와 개발
 
-저장소를 업데이트한 뒤에는 아래 명령으로 고정된 버전의 프런트엔드 참고 자료를 다시 생성하고 OMP를 재시작합니다. 소스 압축 파일에는 참고 자료를 제공하는 서브모듈이 포함되지 않습니다.
+저장소를 업데이트한 뒤에는 아래 명령으로 고정된 버전의 프런트엔드 원본을 받아 참고 자료를 다시 생성하고 OMP를 재시작합니다. 소스 압축 파일 대신 Git 체크아웃을 사용하세요.
+[프런트엔드 upstream 워크플로](.github/workflows/frontend-upstreams.yml)는 매일 각 upstream의 기본 브랜치를 확인하고, 참고 자료 빌드와 관련 테스트가 통과한 경우에만 Git에 새 커밋을 기록합니다. 로컬 빌드는 기록된 커밋을 사용하며 원격에서 가져오지 않습니다.
 
 ```sh
 git submodule update --init --recursive
+bun upstream/frontend-source-pins.mjs
 bun run build
 ```
 

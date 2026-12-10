@@ -4,3 +4,5 @@
 /CHANGELOG*.md
 **/__pycache__/
 *.pyc
+/upstream/skills/taste-skill-classics/
+/upstream/skills/imagegen-skills/

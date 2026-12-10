@@ -11,14 +11,18 @@ For an expressive brief, preserve the chosen reference's distinctive content, ma
 
 ## Why route at all
 
-`taste-skill.md` alone is a strong default, but it does not commit to any specific aesthetic. When the user has named a clear visual direction (a brand, a style label, an existing site to mimic), a dedicated reference produces sharper output than the generic default. Loading the wrong reference, or none, is how you produce the bland generic SaaS slop these skills exist to prevent.
+Choose a reference for the surface's purpose and the requested visual direction. Use existing component patterns and task conventions for neutral UI, dashboards, and admin tools; do not impose a marketing-site layout.
 
 The library lives flat in this directory (`references/design/`, max depth 1) and has two conceptual layers, and **most non-trivial tasks load one from each layer**:
 
-- **Layer A — taste skills (12 files):** how to execute. Discipline, motion physics, spacing rules, anti-slop guardrails, output completeness. Filenames end in `-skill.md` or start with `imagegen-`.
-- **Layer B — design systems (70 files):** what it should look like. Concrete color/type/component tokens for one specific brand aesthetic. Filenames are brand names (`aside.md`, `claude.md`, `notion.md`, `stripe.md`, ...).
+- **Layer A — taste skills:** 10 skill references for style, image workflows, and Stitch export, plus the worked Stitch example.
+- **Layer B — design systems:** 69 Open Design brand references plus OMP's local Aside reference. Each gives concrete color, type, and component tokens for a named aesthetic.
 
-A combined directory of all 83 reference files is at `_INDEX.md`. **Read that index before loading anything** unless the routing is obvious — it has the full mood-mapping and stacking rules in one place.
+Read [_INDEX.md](_INDEX.md) before choosing references unless the route is obvious. It lists the design layers, mood shortcuts, and operating references.
+
+## Taste Skill in OMP
+
+`taste-skill.md` is the main Markdown from upstream `design-taste-frontend`, a reference for company and product marketing sites. Use only the guidance that fits the brief. OMP does not ship the full kit's scripts, companion files, or assets. Do not run its commands or hooks automatically, copy its starter, or substitute its finish gate for OMP's applicable design, runtime, and Visual QA gates. If the user explicitly wants the full upstream workflow, point them to the [official Taste Skill kit and installation instructions](https://github.com/Leonxlnx/taste-skill#install) to obtain it separately.
 
 ## Open Design Library
 
@@ -100,7 +104,7 @@ when the user has authorized adding the tooling.
 
 ## Routing decision flow
 
-Run through this in order and stop at the first match. Do not skip — earlier rules dominate later ones.
+Use the first matching route for style selection. For any redesign, inspect the existing surface with [anti-slop review](anti-slop.md) before choosing a direction, even if the brief names a brand or style.
 
 For ordinary existing-UI changes with no requested new visual direction, keep the current rendered UI/component patterns instead of selecting a new Layer A/Layer B aesthetic. Load only relevant mechanics references below. Their `DESIGN.md` token instructions refer to the existing project's tokens/patterns when the scoped Design System Gate does not apply; they do not independently require a new document.
 
@@ -110,7 +114,7 @@ Phrasings: "make it look like Linear", "Stripe-style buttons", "Notion-feel side
 
 **Action:** Open `_INDEX.md`, find the brand under "Layer B — Design Systems", then load `<brand>.md`. Use it as the project's design system source of truth (color hex values, type scale, component specs, do/don'ts).
 
-**Then also load Layer A** — usually `taste-skill.md` for execution discipline (the design system says *what*, the taste-skill says *how* to write the React/CSS without slop).
+**Then load Layer A if the scoped gate applies or the brief calls for it.** Choose a matching style reference. Use `taste-skill.md` only for a marketing site that fits its approach, not by default for every named brand.
 
 If the user names a brand not in the index, fall back to Step 2 + a mood-based shortcut from the index.
 
@@ -129,7 +133,8 @@ Choose the actual aesthetic rather than inferring it from praise words. These ro
 | "brutalist", "raw", "Swiss", "experimental", "industrial", "anti-design", "unstyled" | `brutalist-skill.md` |
 | Explicit soft, glossy, glassy or refined material direction | `soft-skill.md` plus a fitting subject/brand reference when the scoped research gate applies |
 | "Awwwards-level", "wow factor", "magnetic", "scroll-triggered", "high-variance", "cinematic", "make it crazy" | `gpt-tasteskill.md` + `ambience-skill.md` for the backgrounds and scroll scenes its sections 5 and 7 demand |
-| Neutral or operational — internal tool, dashboard, admin, "just make it usable" with no surface ambition | Existing components and task conventions first; ordinary greenfield work may use `taste-skill.md` without inventing a brand-selection exercise |
+| Company or product marketing site, with no conflicting direction | `taste-skill.md` for applicable guidance on copy, product imagery, and page rhythm |
+| Neutral or operational — internal tool, dashboard, admin, "just make it usable" with no surface ambition | Existing components and task conventions; for greenfield task UI, use familiar patterns and load `layout-skill.md` when app-shell mechanics are in scope |
 
 You may also load a brand DESIGN.md from Layer B as a *concrete reference* if the user's mood maps cleanly (see the "Mood-based shortcuts" section in `_INDEX.md`).
 
@@ -137,7 +142,7 @@ You may also load a brand DESIGN.md from Layer B as a *concrete reference* if th
 
 Triggers: "fix the design", "this looks bad", "redesign", "make this better", "improve the UI", "the spacing is off", or the user shares an existing screenshot/codebase and asks for visual upgrades (not new pages).
 
-**Action:** Read [anti-slop review](anti-slop.md) to distinguish refinement from replacement and inspect the current surface. Load `redesign-skill.md` for an authorized redesign. Stack with a Layer B brand only when that direction is requested or justified by the scoped brief.
+**Action:** Read [anti-slop review](anti-slop.md) and audit the current surface before editing. Distinguish refinement from replacement, preserve the product's identity and content, and fix the issues the evidence supports. Upstream folded its redesign workflow into `design-taste-frontend`; add `taste-skill.md` only when its guidance fits a marketing-site redesign. Add a Layer B brand only when the brief calls for that direction.
 
 Do NOT use this for greenfield work — the audit phase is wasted effort there.
 
@@ -171,17 +176,17 @@ Triggers: "Google Stitch", "compatible with Stitch", "also write a DESIGN.md", "
 
 **Action:** Add `stitch-skill.md` on top of whatever you loaded in Steps 1–4. For the shape of a finished export, see the worked example in `stitch-design-example.md`.
 
-### Step 7 — The agent has been lazy
+### Step 7 — Is any requested work unfinished?
 
 Triggers (mid-conversation, not initial): "you keep leaving placeholders", "stop with the // TODO", "finish the implementation", "no half-done components".
 
-**Action:** Add `output-skill.md` on top of whatever is currently loaded. This stacks cleanly — it is purely about output completeness, not visual style.
+**Action:** Apply OMP's complete-delivery rule: finish every requested behavior end to end and verify it through the applicable gates. Do not ship stubs, placeholders, or half-implemented components. No additional reference is needed.
 
 ### Step 8 — Is the screen an app shell, not a scroll-the-page site?
 
 Triggers: dashboard, settings, mail/inbox, list-detail, command surface, split panes, fixed sidebar + scrolling body, admin console — or the user reports a layout that breaks when content gets long, empty, or unbroken (panel won't scroll, footer pushed off-screen, horizontal overflow on mobile).
 
-**Action:** Add `layout-skill.md` on top of whatever style skill you selected in Steps 1-2. It carries scroll-ownership doctrine, the two silently-failing CSS contracts (`min-block-size: 0` scroll shells, `minmax(min(…),100%)` grids), the named-primitive vocabulary, container-vs-viewport routing, and the content-stress matrix. It adds no visual direction — the style skill still owns taste. Skip it for pure scroll-the-document marketing pages, where `taste-skill` layout guidance already fits.
+**Action:** Add `layout-skill.md` to the existing visual contract or the style reference selected in Steps 1–2. It covers scroll ownership, the two silently failing CSS contracts (`min-block-size: 0` scroll shells, `minmax(min(…),100%)` grids), named primitives, container-vs-viewport routing, and the content-stress matrix. It adds no visual direction. Skip it when a page scrolls normally and has no separate spatial problem to solve.
 
 ### Step 9 — Does the work add or change interaction or motion?
 
@@ -198,9 +203,9 @@ Triggers: an animated, shader, particle, or grid background; a hero that must fe
 ## Stacking rules (read this once, internalize it)
 
 1. **At most one Layer A *style* skill at a time.** A layout cannot be both `minimalist-skill` and `brutalist-skill` simultaneously — they encode opposite spacing and typography philosophies. Pick one.
-2. **`taste-skill.md` and `gpt-tasteskill.md` are also style-skills** — do not stack them with `minimalist`, `brutalist`, or `soft`. They are alternative defaults at different intensity levels.
-3. **`output-skill.md` and `stitch-skill.md` stack on top of any style skill.** They add discipline and output format, not visual direction.
-4. **`redesign-skill.md` replaces a style-skill** when the task is auditing, not building. Stack a Layer B brand if the user wants a specific direction.
+2. **`taste-skill.md` and `gpt-tasteskill.md` are alternative style references, not defaults.** Do not stack them with each other or with `minimalist`, `brutalist`, or `soft`.
+3. **`stitch-skill.md` stacks with any style reference.** It adds an export format, not a visual direction.
+4. **Audit with [anti-slop review](anti-slop.md) before choosing a redesign direction.** Add a style reference only when it fits the redesign brief.
 5. **`image-to-code-skill.md` pairs with one imagegen skill** for the full flow.
 6. **Layer B (brand DESIGN.md) is orthogonal to Layer A.** You can pair any Layer A skill with any Layer B brand. Use Layer B as the source of color/type/component tokens; let Layer A drive the execution discipline.
 7. **`layout-skill.md` stacks on top of any style skill** for app-shell / dashboard / split-pane work. It owns spatial structure and scroll ownership only — no visual direction — so it never conflicts with the style skill you picked.
@@ -235,19 +240,20 @@ Once references are loaded, before writing any UI code:
 
 | User asks for... | Load these |
 |---|---|
-| "Build me a landing page" (no other info) | `_INDEX.md` shortlist → exactly one Layer B reference + `taste-skill.md` |
-| "Build me an Aside-style AI browser / agent page" | `aside.md` + `taste-skill.md` |
+| "Build me a company landing page" (no other info) | `_INDEX.md` shortlist → exactly one Layer B reference + `taste-skill.md` if its marketing approach fits |
+| "Build me an Aside-style AI browser / agent launch page" | `aside.md` + `taste-skill.md` |
 | "Build me a Linear-style landing page" | `linear.app.md` + `taste-skill.md` |
 | "Make it Notion-like and minimal" | `notion.md` + `minimalist-skill.md` |
 | "Premium SaaS hero, like Stripe" | `stripe.md` + `soft-skill.md` |
 | "Brutalist portfolio" | `brutalist-skill.md` (+ optional `nike.md` for tonal reference) |
 | "Awwwards-tier scroll experience" | `gpt-tasteskill.md` |
-| "Improve this existing dashboard" | `redesign-skill.md` (+ Layer B if user names a target aesthetic) |
+| "Improve this existing dashboard" | [Anti-slop review](anti-slop.md) first; preserve the existing design for polish |
+| "Redesign this marketing site" | [Anti-slop review](anti-slop.md) first; add `taste-skill.md` only if its marketing approach fits |
 | "Mockup of a fintech mobile app" | `imagegen-frontend-mobile.md` (+ `revolut.md` or `stripe.md` if specified) |
 | "Generate a brand identity board for {company}" | `imagegen-brandkit.md` |
-| "Stop using placeholders" | Add `output-skill.md` to current stack |
+| "Stop using placeholders" | Apply [OMP's complete-delivery rule](#step-7--is-any-requested-work-unfinished) |
 | "Also output a DESIGN.md doc" | Add `stitch-skill.md` to current stack |
-| "Build a dashboard / settings / inbox / app shell" | one style skill (usually `taste-skill.md`) + `layout-skill.md` |
+| "Build a dashboard / settings / inbox / app shell" | Existing design or familiar task conventions + `layout-skill.md`; add a style reference only if the brief calls for a direction |
 | "Panel won't scroll / footer pushed off-screen / mobile overflow" | Add `layout-skill.md` to current stack |
 | "Add micro-interactions / animate this / make it feel alive" | Add `interaction-skill.md` to current stack |
 | "Make the hero stunning / add an animated background / animate the headline / spotlight cards" | Add `ambience-skill.md` to current stack |
