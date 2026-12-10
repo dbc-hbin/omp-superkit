@@ -103,3 +103,7 @@ bun run test:host
 ```
 
 `check` runs the test linter, TypeScript, and Bun tests. `test:host` downloads the latest stable OMP release for macOS or Linux (arm64 or x64) and verifies its SHA-256 before running integration checks. The interactive TUI can also notify you of a newer Superkit release. Use `--offline` or set `startup.checkUpdate` to `false` to suppress that check.
+
+## License
+
+Superkit's original code and documentation use the [MIT License](LICENSE). Third-party material retains the licenses listed in its accompanying license and attribution files.

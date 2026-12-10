@@ -103,3 +103,7 @@ bun run test:host
 ```
 
 `check` 检查测试代码的规范、执行 TypeScript 类型检查并运行 Bun 测试。`test:host` 下载适用于 macOS 或 Linux（arm64 或 x64）的 OMP 最新稳定版，验证 SHA-256 后运行集成测试。交互终端也可以提示 Superkit 的新版本。如需关闭版本检查，请使用 `--offline` 或将 `startup.checkUpdate` 设为 `false`。
+
+## 许可证
+
+Superkit 的原创代码和文档采用 [MIT 许可证](LICENSE)。第三方材料仍适用各自的许可证和归属说明。
