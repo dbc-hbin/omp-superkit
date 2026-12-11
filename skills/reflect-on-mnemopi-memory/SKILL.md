@@ -1,12 +1,12 @@
 ---
-name: reflection
-description: "Explicit Mnemopi memory reflection: review completed evidence for durable facts, corrections, preferences, and agent-owned learned workflows. Not the pstack reflect skill-proposal workflow."
+name: reflect-on-mnemopi-memory
+description: "Review completed evidence when explicitly asked to work on Mnemopi memory. Persist only authorized durable facts, preferences, and agent-owned workflows. For session retrospectives that propose skill edits, use review-session-for-skill-improvements."
 disable-model-invocation: true
 ---
 
-# Reflection
+# Reflect on Mnemopi memory
 
-Run for an explicit `/skill:reflection` invocation or a request or assignment that names the memory task. Another workflow may use the evidence filter read-only without invoking persistence. For “reflect on this session” without a memory request, inspect the active transcript, identify evidence-backed changes to existing guidance, and report proposals and missing coverage without writing memory or editing skills. When admitted, [Review a session for skill improvements](../review-session-for-skill-improvements/SKILL.md) supplies the detailed review and approval procedure. Memory writes still require authorized persistence scope. This is not an automatic hook or a replacement memory service.
+Run for an explicit `/skill:reflect-on-mnemopi-memory` invocation or a request or assignment that names the memory task. Another workflow may use the evidence filter read-only without invoking persistence. For “reflect on this session” without a memory request, inspect the active transcript, identify evidence-backed changes to existing guidance, and report proposals and missing coverage without writing memory or editing skills. When admitted, [Review a session for skill improvements](../review-session-for-skill-improvements/SKILL.md) supplies the detailed review and approval procedure. Memory writes still require authorized persistence scope. This is not an automatic hook or a replacement memory service.
 
 ## Persistence boundary
 

@@ -1,10 +1,10 @@
 ---
-name: recall
+name: reconstruct-prior-work
 description: "Use when explicitly asked to reconstruct prior work: what was tried or decided, where it stands now, and what to do next. Not for current-turn status, finding a session or fact alone, or resuming work."
 disable-model-invocation: true
 ---
 
-# Recall
+# Reconstruct prior work
 
 Reconstruct the requested prior work and return a short, read-only brief. Suggest the next step; do not take it. If the user already supplied a full state capsule with paths, branch, and change, use it and skip transcript discovery, not the relevant shared-record and live checks.
 

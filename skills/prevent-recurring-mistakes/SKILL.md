@@ -1,10 +1,10 @@
 ---
-name: correct
+name: prevent-recurring-mistakes
 description: "Use when asked to prevent a mistake from recurring or when the same mistake is observed in at least two cases. Enforce the invariant at its owner and check a real bad case against a comparable valid one."
 disable-model-invocation: true
 ---
 
-# Correct
+# Prevent recurring mistakes
 
 Use this when the user explicitly asks to prevent a mistake from recurring, or when at least two observed cases violate the same invariant for the same reason. For an explicit prevention request, one real counterexample can establish what must be prevented; do not wait for another incident. If inferring recurrence, cite distinct observed cases from the affected code, relevant history, reviews, or regressions. One incident mentioned twice, or similar symptoms with different causes, do not establish a repeat.
 

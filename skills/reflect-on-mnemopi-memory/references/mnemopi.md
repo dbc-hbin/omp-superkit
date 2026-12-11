@@ -1,6 +1,6 @@
 # Reflection report contract
 
-Use the [reflection workflow](../SKILL.md) for evidence and persistence decisions. The schema below describes the report, not native tool inputs or available operations.
+Use [Reflect on Mnemopi memory](../SKILL.md) for evidence and persistence decisions. The schema below describes the report, not native tool inputs or available operations.
 
 ## Reflection JSON receipt schema
 
@@ -57,4 +57,4 @@ Use only for an evidence-backed, reusable multi-step procedure. Prefer a minimal
 
 1. Write a description that distinguishes a real trigger from the nearest non-trigger, then order the instructions by inputs, decisions, authorized actions, observable proof and when to stop. Use real supported tools, not invented schemas or companion files. Keep private excerpts and task-specific identifiers out of the draft.
 2. Walk one supported case and the nearest adjacent non-case from the supplied evidence; record where the new steps change the result and what stays unchanged. Preserve useful metadata and unrelated instructions. Use only supported fields and linkage; do not emulate an absent field by writing files.
-3. A draft is not installation. With confirmed ownership and authorized persistence, submit at most one supported operation and inspect the receipt and read-back as described by [Reflection](../SKILL.md). Otherwise report the proposal and capability gap without calling it saved.
+3. A draft is not installation. With confirmed ownership and authorized persistence, submit at most one supported operation and inspect the receipt and read-back as described by [Reflect on Mnemopi memory](../SKILL.md). Otherwise report the proposal and capability gap without calling it saved.

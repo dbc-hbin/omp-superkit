@@ -1,6 +1,6 @@
 ---
 name: arena
-description: "Run and cross-judge independent candidates, then synthesize and verify one artifact. Use for explicit Arena or synthesis requests, large or contested designs, and broad change-impact reviews."
+description: "Use for an explicit Arena request or when a design or review calls for combining independent candidates. Cross-judge the candidates and verify one combined deliverable. Do not use for ranking alone."
 disable-model-invocation: true
 ---
 

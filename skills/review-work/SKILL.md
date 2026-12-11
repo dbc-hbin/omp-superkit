@@ -1,6 +1,6 @@
 ---
 name: review-work
-description: "Post-implementation gate review: root-owned real-surface QA and fresh independent review of the goal, constraints, code, security, context and QA artifacts."
+description: "Use only when asked for a final review of completed work. The lead checks real user-facing behavior and fresh independent reviewers assess the change. For a scoped compatibility or correctness claim, use the change-risk reference."
 disable-model-invocation: true
 ---
 

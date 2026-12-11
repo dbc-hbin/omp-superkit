@@ -9,7 +9,7 @@ const preEdit = `${principles}/subtract-before-you-add.md`;
 const testDesign = `${principles}/test-behavior-not-implementation.md`;
 const ordinaryPreEdit = "programming/references/pre-edit.md";
 const decisionRoutes = {
-  "correct": "Before choosing how to prevent a mistake from recurring when the user asks for prevention or evidence shows the same mistake repeated. A single ordinary correction, without a prevention request, does not count.",
+  "prevent-recurring-mistakes": "Before choosing how to prevent a mistake from recurring when the user asks for prevention or evidence shows the same mistake repeated. A single ordinary correction, without a prevention request, does not count.",
   "review-work/references/change-risk.md": "Apply blast-radius before editing a public API, persisted or wire format, or timing/lifecycle contract when safety depends on existing, older, or external consumers. Do not load for an internal edit with no affected boundary.",
 } as const;
 const editCondition = "Before editing source, tests, or behavior-bearing configuration, including one-line changes. Do not load for explanation, planning, or review without edits.";

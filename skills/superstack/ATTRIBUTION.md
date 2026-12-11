@@ -22,7 +22,7 @@ The [catalog](references/pstack-catalog.md) maps 38 independently invocable work
 | `run-parallel-work-batch/` | `swarm`: framing, partitions and races, required-slice accounting and one evidence-backed report. Native dispatch remains OMP-owned. |
 | The catalog's explanation, writing and framing workflows | `how`, `why`, `teach`, `bro`, `ketchup`, `ketchup-video`, `in-your-own-words`, `sharpen`, `reframe`, `technical-writing` and `unslop`. |
 | The catalog's design, implementation and review workflows | `architect`, `figure-it-out`, `make-bot-ui`, `tdd`, `no-comments`, `blast-radius`, `interrogate` and `no-prose`. |
-| `log-work-decisions/SKILL.md`, `recall/SKILL.md` | `show-me-your-work` and `recall`, using owned files and scoped native archive evidence. |
+| `log-work-decisions/SKILL.md`, `reconstruct-prior-work/SKILL.md` | `show-me-your-work` and `recall`, using owned files and scoped native archive evidence. |
 | `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `maintain-formal-verification-skill` | The same-named upstream workflows, preserving distinct creation and maintenance phases. |
 | `check-and-diagram-formal-models/`, `superstack/references/formal-check.md` | `statechart` and the shared formal correspondence, checking and negative-control technique. No upstream renderer or checker is bundled. |
 | `debugging/references/methodology/benchmark-checklist.md` | `benchmark-checklist`. The redundant standalone wrapper is removed; performance workflows share this owner. |
@@ -30,8 +30,8 @@ The [catalog](references/pstack-catalog.md) maps 38 independently invocable work
 | `programming/SKILL.md`, `programming/references/{implementation-decisions,pre-edit}.md` | Scoped guidance from `architect`, `correct`, and the structure, domain, boundary, idempotence, concurrency and subtraction principles. These ordinary routes work without Superstack. |
 | `debugging/references/methodology/failed-premise.md` | `principle-attack-the-premise`, also available through Debugging's own entry. |
 | `review-work/references/change-risk.md` | Targeted safety-premise and counterexample checks from `blast-radius` and `interrogate`; the full completion gate remains separate. |
-| `correct/SKILL.md`, `review-session-for-skill-improvements/SKILL.md` | `correct`, `principle-encode-lessons-in-structure` and `reflect`. Explicitly authorized skill edits proceed; review alone produces proposals. |
-| `reflection/SKILL.md` | Durable-evidence and correction triage from `reflect`. This is the separate native Mnemopi workflow, with its own persistence boundary. |
+| `prevent-recurring-mistakes/SKILL.md`, `review-session-for-skill-improvements/SKILL.md` | `correct`, `principle-encode-lessons-in-structure` and `reflect`. Explicitly authorized skill edits proceed; review alone produces proposals. |
+| `reflect-on-mnemopi-memory/SKILL.md` | Durable-evidence and correction triage from `reflect`. This is the separate native Mnemopi workflow, with its own persistence boundary. |
 
 The upstream `poteto-mode`, `poteto-help` and `setup-pstack` are represented by Superstack, this catalog and OMP's native settings. They are not extra installed skills. `unslop` and its optional `agents/openai.yaml` are preserved from the pinned source; OMP uses the skill entrypoint and does not interpret that other host's agent metadata.
 

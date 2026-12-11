@@ -1064,7 +1064,7 @@ async function checkStackChild(useStartupDefault = false): Promise<void> {
 async function checkSuperstackSkillGate(): Promise<void> {
   symlinkSync(join(packageRoot, "skills/arena/SKILL.md"), join(root, "arena-file-alias"));
   writeFileSync(join(root, "public-only.txt"), "INDEPENDENT-READ-SENTINEL");
-  const retired = ["benchmark-checklist", "typescript-best-practices",
+  const retired = ["benchmark-checklist", "typescript-best-practices", "correct", "recall", "reflection",
     ...readdirSync(join(packageRoot, "skills", principleRoot)).filter(file => file.endsWith(".md")).flatMap(file => {
       const slug = file.slice(0, -3);
       return [`principle-${slug}`, slug];
@@ -1076,7 +1076,10 @@ async function checkSuperstackSkillGate(): Promise<void> {
       for (const name of retired) assert(!names.has(`skill:${name}`), `retired skill: ${name}`);
       for (const name of stackSkillNames) assert.equal(names.has(`skill:${name}`), open, `catalog: ${name}`);
       for (const name of ["refactor", "unslop"]) assert.equal(names.has(name), open, `short command: ${name}`);
-      for (const name of ["superstack", "skill:superstack", "skill:moonshot", "skill:browser"]) assert(names.has(name), name);
+      for (const name of ["superstack", "skill:superstack", "skill:moonshot", "skill:browser", "skill:reflect-on-mnemopi-memory"]) assert(names.has(name), name);
+      for (const name of ["prevent-recurring-mistakes", "reconstruct-prior-work"]) {
+        assert.equal(names.has(`skill:${name}`), open, `renamed catalog skill: ${name}`);
+      }
     },
   });
   const read = (path: string, n: number, open: boolean, requests: number, keyword = false, body = "# Arena", denial = "requires Superstack"): ControlProbe => ({
@@ -1467,7 +1470,7 @@ async function checkDecisionSkills(): Promise<void> {
   await runRpc([specialistTurn(false), localTurn("/superstack"), specialistTurn(true)], {
     flags: ["--offline", "--skills", "superstack,eval-integrity"], tools: ["read"],
   });
-  const flags = ["--offline", "--skills", "superstack,correct,review-work"];
+  const flags = ["--offline", "--skills", "superstack,prevent-recurring-mistakes,review-work"];
   const guidance = (body: unknown) => {
     const blocks = textByRole(body).join("\n").match(/<omp-decision-skills>[\s\S]*?<\/omp-decision-skills>/g) ?? [];
     assert(blocks.length <= 1, "a turn must not duplicate decision guidance");
@@ -1476,7 +1479,7 @@ async function checkDecisionSkills(): Promise<void> {
   const ordinaryRoutes = (body: unknown) =>
     [...guidance(body).matchAll(/^- skill:\/\/([^\s:]+): /gm)].map(match => match[1]).sort();
   const assertOrdinaryEditRoute = (body: unknown) => {
-    assert.deepEqual(ordinaryRoutes(body), ["review-work/references/change-risk.md"], "OFF must not advertise the gated Correct skill");
+    assert.deepEqual(ordinaryRoutes(body), ["review-work/references/change-risk.md"], "OFF must not advertise the gated recurrence-prevention skill");
     assert(guidance(body).includes(join(packageRoot, "skills/programming/references/pre-edit.md")),
       "OFF with an admitted Superstack package still advertises the ordinary pre-edit procedure");
   };
@@ -1500,7 +1503,7 @@ async function checkDecisionSkills(): Promise<void> {
     ].map(prompt => stackTurn(prompt, true, body => {
       assertPrincipleBodies(body, prompt);
       const policy = stackPolicyText(body);
-      assert.deepEqual(ordinaryRoutes(body), ["correct", "review-work/references/change-risk.md", preEditResource].sort());
+      assert.deepEqual(ordinaryRoutes(body), ["prevent-recurring-mistakes", "review-work/references/change-risk.md", preEditResource].sort());
       if (!sharedPolicy) {
         sharedPolicy = policy;
         sharedGuidance = guidance(body);
@@ -1796,7 +1799,7 @@ async function checkExistingSuper(): Promise<void> {
     } },
     "inspect installed skill metadata",
   ], { loadSkills: true });
-  for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "unslop", "reflection", "refactor"]) {
+  for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "unslop", "reflect-on-mnemopi-memory", "refactor"]) {
     const command = name === "browser" ? "web-browser" : name;
     const invocation = `/${command} exercise installed routing`;
     const [prompt] = stackSkillNames.includes(name)

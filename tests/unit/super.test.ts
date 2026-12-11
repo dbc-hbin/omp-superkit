@@ -918,7 +918,7 @@ describe("Native SUPER session behavior", () => {
 
   test("non-SUPER skill commands emit installed pointers without arming SUPER or leaking into children", async () => {
     expect(new Host().commands.has("computer")).toBe(false);
-    for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "unslop", "reflection"]) {
+    for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "unslop", "reflect-on-mnemopi-memory"]) {
       const host = new Host();
       expect(host.commands.has("browser")).toBe(false);
       if (name === "unslop") {

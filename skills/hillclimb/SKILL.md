@@ -1,6 +1,6 @@
 ---
 name: hillclimb
-description: "Iteratively improve one measurable outcome against a target and stop condition, using a frozen harness and a keep-or-revert decision for each attempt."
+description: "Use for sustained improvement of one metric under fixed test conditions. Keep improvements that exceed measurement noise, do equivalent work, and pass regression checks. Declare success only when the target and minimum number of verified attempts are met. For one reported slowdown, use perf-issue."
 disable-model-invocation: true
 ---
 
