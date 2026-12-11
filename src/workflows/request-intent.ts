@@ -33,9 +33,8 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
   const text = visibleSuperText(input.text.slice(input.invocationLength))
     .replace(/(?<!\w)'[^'\r\n]+'(?!\w)/g, "").replace(/\0+/g, " ").trim();
   const words = text.replace(lead, "");
-  const scope = input.literalTask ? "restricted" : status.test(text) ? "status" : resume.test(words) ? "resume" : undefined;
-  const clauses: string[] = [];
-  const actions: string[] = [];
+  if (input.literalTask) return "restricted";
+  if (status.test(text) || resume.test(words)) return;
   let editing = false;
   let restricted = false;
   let sequencedEdit = false;
@@ -51,8 +50,6 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
       .replace(/^(?:would|do) you mind\s+(\w+?)ing\b/i, (_all, stem: string) => /^(?:creat|mak|chang|writ|cod)$/i.test(stem) ? `${stem}e` : stem)
       .replace(/\s+좀\s+(?=(?:해|하|부탁))/, " ");
     if (!request || negative.test(request)) continue;
-    clauses.push(request);
-    let prior = "";
     for (const [step, segment] of request.split(sequence).entries()) {
       const head = clauseKind(segment);
       // A plain conjunction can be inside an infinitive; explicit sequencing isn't.
@@ -62,30 +59,18 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
         const clause = part.replace(lead, "");
         if (negative.test(clause)) continue;
         const kind = parts.length === 1 ? head : clauseKind(clause);
-        if (kind === "action" || kind === "edit" && !fenced) {
-          // Keep a referenced test target available to the principle rules.
-          const subject = prior.match(/\b(?:tests?|assertions?)\b|테스트/gi)?.at(-1);
-          actions.push(subject && kind === "edit"
-            ? clause.replace(/\b(?:it|them)(?=[.!?]?$)/i, subject).replace(/^(?:실제로도?|직접)\s+/, `${subject} `)
-            : clause);
-          if (kind === "edit") {
-            editing = true;
-            sequencedEdit ||= step > 0 || index > 0 || sequenced;
-          }
+        if (kind === "edit" && !fenced) {
+          editing = true;
+          sequencedEdit ||= step > 0 || index > 0 || sequenced;
         }
         restricted ||= kind === "document" || readOnly.test(clause) ||
           kind === "advice" && !/^(?:what|which|whether|when|where|why)\b/i.test(clause);
-        prior = clause;
       }
     }
   }
   const planning = input.workflow === "super-plan" || input.workflow === "super-research";
-  return {
-    text, clauses, actions, workflow: input.workflow, literal: input.literalTask === true,
-    scope: scope ?? (fenced || planning && !sequencedEdit ? "restricted"
-      : editing ? "implementation" : restricted ? "restricted"
-      : input.workflow === "super-run" || input.workflow === "refactor" ? "implementation" : undefined),
-  } as const;
+  if (fenced || planning && !sequencedEdit) return "restricted";
+  if (editing) return "implementation";
+  if (restricted) return "restricted";
+  if (input.workflow === "super-run" || input.workflow === "refactor") return "implementation";
 }
-
-export type TaskRequest = ReturnType<typeof classifyRequest>;

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { classifyRequest } from "../../src/workflows/request-intent";
 import { superRequest } from "../../src/workflows/super";
 
-const scope = (prompt: string) => classifyRequest(superRequest(prompt.replace(/^\s*\/goal\s+/i, ""))).scope;
+const scope = (prompt: string) => classifyRequest(superRequest(prompt.replace(/^\s*\/goal\s+/i, "")));
 
 test.each([
   "Investigate only; report findings without edits.",

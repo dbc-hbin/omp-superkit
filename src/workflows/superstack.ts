@@ -168,7 +168,10 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
 
   const instruction = (ctx: SuperContext, modeControl: boolean, user: Message | undefined): Message => {
     let text = "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
-    if (!modeControl) {
+    if (!modeControl && specialist) {
+      const catalog = join(directory, "references/pstack-catalog.md");
+      text = `For substantive choices within the selected workflow, consult the decision-principle table in ${JSON.stringify(catalog)} and read matching references. Keep the selected workflow and its output format.`;
+    } else if (!modeControl) {
       // The native skill and automatic routing share the same opening section.
       const route = /^## Route the request\r?\n([\s\S]+?)(?=^## )/m.exec(skill.body())?.[1].trim();
       if (!route) throw new Error(`${skill.path}: missing Superstack routing section`);
@@ -279,7 +282,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
         keywordActive = oneTurn;
         skills.sync(ctx);
       }
-      const route = !routingDisabled && !specialist && !native && (keywordActive || enabled());
+      const route = !routingDisabled && !native && (keywordActive || enabled()) && (!specialist || skill.admitted(ctx));
       const ownControl = controlTurn || nativeOff;
       const skillsClosed = !active(ctx);
       const closedSkill = (message: Message) => {

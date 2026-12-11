@@ -1,6 +1,5 @@
 import type { SuperApi, SuperContext, SuperStopEvent } from "./super";
 import { messageText } from "./native-skill";
-import { todoEntry } from "./native-todo";
 import { goalOwnerType } from "./super-control";
 
 type Message = Readonly<Record<string, unknown>>;
@@ -28,8 +27,23 @@ function hasOpenTodos(ctx: SuperContext, goalId: string): boolean {
   if (!branch.some(entry => entry.type === "custom" && entry.customType === goalOwnerType &&
     record(entry.data)?.goalId === goalId)) return false;
   for (let i = branch.length - 1; i >= 0; i--) {
-    const tasks = todoEntry(branch[i]);
-    if (tasks) return tasks.some(({ status }) => status === "pending" || status === "in_progress" || status === "blocked");
+    const entry = branch[i];
+    // OMP journals direct TODO commits in tool results and outside-tool edits
+    // (including Eval bridge commits) as user_todo_edit.
+    let phases: unknown;
+    if (entry.type === "custom" && entry.customType === "user_todo_edit") phases = record(entry.data)?.phases;
+    const message = record(entry.message);
+    if (entry.type === "message" && message?.role === "toolResult" && message.toolName === "todo" && !message.isError) {
+      const details = record(message.details);
+      if (details?.op !== "view") phases = details?.phases;
+    }
+    if (Array.isArray(phases)) return phases.some(phase => {
+      const tasks = record(phase)?.tasks;
+      return Array.isArray(tasks) && tasks.some(task => {
+        const status = record(task)?.status;
+        return status === "pending" || status === "in_progress" || status === "blocked";
+      });
+    });
   }
   return false;
 }

@@ -49,7 +49,7 @@ export function registerPrewalk(pi: PrewalkApi): void {
   }
   pi.on("before_agent_start", (event, ctx) => {
     if (ctx.agent.kind !== "main" || event.reason === "revive" || !scope) return;
-    const { scope: intent } = classifyRequest(superRequest(event.prompt.replace(/^\s*\/goal\s+/i, "")));
+    const intent = classifyRequest(superRequest(event.prompt.replace(/^\s*\/goal\s+/i, "")));
     if (intent === "implementation") restore();
     else if (intent === "restricted") for (const control of controls) {
       const { setting, muted } = control;
