@@ -1,6 +1,6 @@
 {
   "name": "omp-superkit",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "license": "MIT",
   "description": "Model-specific prompts, code mode, and native Super Work workflows for Oh My Pi (OMP).",
   "type": "module",
