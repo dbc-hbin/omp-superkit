@@ -1,6 +1,6 @@
 # Component and Motion Catalogs — Tone Routing, Exploration, Licence Gates
 
-`interaction-skill.md` (beui.dev) and `ambience-skill.md` (react-bits) stay the first sources for controls and for atmosphere. Load this file when neither has a nearest pattern, when the brief's tone or surface points past them (AI-agent UI, charts, landing sections, a brutalist or Tailwind-only build), or when the project already consumes one of the registries below. It decides **where to read and what you may take**. Color, type, and material still come from the style skill and `DESIGN.md`.
+Start with the project's components and motion patterns. Use this catalog when they leave a design or implementation question open, or when the brief names a registry. `interaction-skill.md` and `ambience-skill.md` own the mechanics and verification regardless of the source.
 
 ## 1. Tone and situation -> where to read first
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | Calm, precise product UI: settings, menus, tabs, forms (Linear, Vercel, Notion feel) | beui.dev via `interaction-skill.md` | smoothui; animate-ui when the project already uses Radix or Base UI primitives | Restraint is the motion decision; one feedback per event. |
 | Premium or glossy SaaS marketing (`soft-skill.md`) | magicui: CSS-first border beam, shimmer button, number ticker, animated beam | cult-ui: texture cards, dynamic island, lens blur | Prefer zero-dependency items; one signature moment per section. |
-| Cinematic hero, scroll storytelling, Awwwards brief (`gpt-tasteskill.md`) | react-bits via `ambience-skill.md` | aceternity free items (spotlight, lamp, sticky scroll reveal); vengenceui | One atmosphere per page; cursor effects stay quarantined. |
+| Cinematic hero or scroll storytelling | React Bits via `ambience-skill.md` | Aceternity free items (spotlight, lamp, sticky scroll reveal); vengenceui | One atmosphere per page; cursor effects stay quarantined. |
 | AI product and agent UI: composer, streaming text, approval, artifact, citation, context meter, voice | smoothui `ai-*` | kokonutui `ai-*` | smoothui is the one catalog here that ships reduced motion by default. |
 | Playful, tactile consumer | kokonutui: hold / attract / particle buttons, card flip, smooth tab | cult-ui | Press feedback stays same-frame; delight is one moment, not every hover. |
 | Brutalist, retro, Swiss (`brutalist-skill.md`) | neobrutalism: 54 restyled shadcn primitives, Radix and Base UI indexes | - | Styling source only; motion still comes from `interaction-skill.md`. |

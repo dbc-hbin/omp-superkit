@@ -2,7 +2,7 @@
 
 This is an internal frontend ruleset, not a standalone skill. `/frontend` remains the only public activation point for web UI, UX, visual design, accessibility, design QA, and frontend implementation routing.
 
-Load this reference from the frontend router for EVERY implementation or redesign that creates or updates `DESIGN.md`, and whenever a task needs design operating-layer guidance: personas, cognitive accessibility, critique, design debt, handoff, synthetic user testing, motion guidance, or designpowers-style role references.
+Load this reference only when the request names Designpowers or needs a distinct design deliverable, such as personas, a heuristic critique, a design-debt record, a handoff, or synthetic user testing. A `DESIGN.md` edit, a rendered QA check, or ordinary motion work does not activate this ruleset.
 
 These routes do not require ordinary existing-UI work to create `DESIGN.md`, run design research, or start a Lighthouse audit. Apply the frontend router's scoped gates; references to the design contract use existing UI/component patterns when no document is required. Rendered visual QA and accessibility/behavior checks still apply.
 
@@ -20,7 +20,7 @@ Read these files before applying designpowers guidance:
 1. `README.md` - this frontend integration contract.
 2. `routing.md` - how designpowers context feeds existing frontend, planning, execution, visual QA, and review routes.
 3. `orchestration.md` - shared state, Direct/Auto prompt semantics, safeguards, and role-reference rules.
-4. Phase lane docs — `lane-c-review.md` loads with this README for every implementation or redesign heading into Phase Final review (it is the flatness/critique reviewer); the other lanes load only when their phase applies:
+4. Read the lane for the requested deliverable. Use the existing design brief or handoff artifact for its result:
    - `lane-a-direction.md` for planning, direction, discovery, personas, taste, and accessibility constraints.
    - `lane-b-execution.md` for execution, UI build prompts, frontend handoff, and implementation evidence.
    - `lane-c-review.md` for visual QA, design critique, review gates, and objective evidence before judgment.

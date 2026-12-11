@@ -1,16 +1,16 @@
 # designpowers Routing Contract
 
-`designpowers` routes design operating-layer guidance inside the existing frontend skill. It is not a replacement for `/frontend`, `/visual-qa`, `/super-plan`, `/super-run`, `/review-work`, or any OMP skill, and it must not create a second planner, builder, verification harness, or orchestration API.
+`designpowers` supplements the existing frontend skill when the request needs a design deliverable covered by a lane. The table applies only after the [Designpowers entry criteria](README.md) are met. It does not add a lane to routine implementation, planning, or visual QA.
 
 ## Phase Routing
 
 | User intent or workflow phase | Load or instruct | Required handoff from designpowers |
 |---|---|---|
-| Ambiguous or multi-step web UI request; any request needing a plan | `/super-plan` plus this reference's `lane-a-direction.md` | Provide design discovery prompts, target users, inclusive personas, taste direction, open owner decisions, and design debt policy as planning inputs. |
-| Approved plan execution; continuing an OMP plan | `/super-run` plus `lane-b-execution.md` | Keep execution under the OMP execution ledger and include current design-state constraints in worker assignments. |
-| Building, styling, redesigning, auditing, or performance-checking a web UI | frontend `design` + `perfection`; add `lane-b-execution.md` when designpowers context affects implementation | Preserve the frontend `DESIGN.md` gate, design/perfection routing, React tooling, real-browser checks, and implementation standards. |
-| Screenshots, visual regressions, clone fidelity, layout quality, alpha/CJK checks, or design QA | `/visual-qa` plus `lane-c-review.md` | Run objective evidence capture before design judgment and feed the same artifacts into persona/accessibility/heuristic review. |
-| Final implementation approval, QA my work, review changes, or significant completed implementation | `/review-work` plus `lane-c-review.md` and `lane-d-memory.md` | Include the design brief, state file path, visual artifacts, unresolved design debt, and accessibility-debt acknowledgements as review inputs. |
+| Design discovery or persona study needed for a plan | `/super-plan` plus `lane-a-direction.md` when planning applies | Provide design discovery inputs, target users, open decisions, and design constraints. |
+| Approved work with Designpowers design constraints | `/super-run` plus `lane-b-execution.md` when execution planning applies | Include the existing design constraints in worker assignments. |
+| Implementing a specific Designpowers design deliverable | Frontend design and QA under the normal scope; add `lane-b-execution.md` if needed | Preserve the frontend design, implementation, and verification contract. |
+| Heuristic critique or synthetic persona testing | `lane-c-review.md`, with `/visual-qa` for applicable rendered evidence | Capture the relevant UI or states before making a design judgment. |
+| Design debt, retrospective, or handoff | `lane-d-memory.md`; use `/review-work` separately when applicable | Include the existing brief, relevant visual artifacts, unresolved debt, and any accepted accessibility debt. |
 
 ## Planning Through `/super-plan`
 

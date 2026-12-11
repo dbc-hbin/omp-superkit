@@ -42,7 +42,7 @@ Run this gate for greenfield work, an explicit design-system/high-craft request,
 
 1. Read `design-system-architecture.md` — it defines the exact structure.
 2. Identify the branch: greenfield setup, existing UI with implicit patterns/components, or existing UI with no reusable component layer.
-3. **Greenfield setup for an explicit design-system/high-craft request:** if the user gave no concrete visual reference, use `_INDEX.md` to shortlist 2-3 plausible Layer B references, then read exactly one Layer A style skill and one Layer B brand/design-system reference in full — every line, no partial reads; use external design research through the exposed browser tools only when the curated set has no fit. Open `DESIGN.md` with a `## 0. Research Log` recording each research lane's deliverable (embedded-reference shortlist + pick, lazyweb screens viewed, generated image drafts — see the SKILL.md workflow); a lane with no line did not run. Treat those references as source material, not mood labels: extract tokens, layout grammar, component anatomy, interaction states, motion, and taste decisions into `DESIGN.md`, then recombine them into project-specific primitives. Ordinary greenfield UI may use the smallest useful direction without this research program. Customize for the user's product and content, but do not freestyle past the selected references; never copy logos, trademarked assets, or brand-specific copy.
+3. **Greenfield setup for an explicit design-system or high-craft request:** follow [Design System and Component Workflow](../../SKILL.md#design-system-and-component-workflow) to choose research for the decisions the brief leaves open. Record sources and the decisions they informed in the `DESIGN.md` Research Log. Extract specific design choices, not mood labels.
    - **Commit a distinctive direction BEFORE extracting tokens.** In 1-2 sentences, name the atmosphere, the signature material, the color story, and the one moment a visitor will remember. For an expressive brief, sketch 2-3 genuinely different directions and pick the boldest one you can defend with the loaded reference; do not average them, because the average IS the generic default this skill exists to beat. A locked, never-revisited one-shot decision is how a page ends up flat.
    - **The reference's distinctive material MUST survive extraction (expressive briefs).** The common failure is loading a rich reference and then distilling it into a generic dark-SaaS token set. Your `DESIGN.md` must carry the *non-default* decisions forward and name which reference each came from: the actual elevation recipe (the specific layers that make a surface read as glass/glossy, not a single blur), a multi-stop perceptual color ramp (not one brand hex reused at varied opacity), the explicit display/body/mono type choices, and one signature interaction. Self-check before writing code: if your `DESIGN.md` could describe any generic dark SaaS, you flattened the reference — go back and put the specific material in.
 4. **Existing UI with implicit patterns/components:** for explicit design-system/high-craft work, extract the colors, typography, spacing, primitives, states, and motion already in use and codify them in `DESIGN.md`. For ordinary UI work, use those existing patterns directly and update documentation only when a genuinely shared decision is introduced.
@@ -122,7 +122,7 @@ If the user names a brand not in the index, fall back to Step 2 + a mood-based s
 
 Decide the lane by **ambition first** — this is what your output gets judged on, and the wrong read is how a high-craft request ships clean-but-flat:
 
-- **Expressive brief** — an explicit material, aesthetic or experience is part of the deliverable. Choose the matching style and subject-appropriate reference. Terms such as "premium" or "beautiful" alone do not require glass, motion or a SaaS brand. Follow a named reference faithfully; use `soft-skill` or `gpt-tasteskill` only when its philosophy fits.
+- **Expressive brief:** choose a material, aesthetic, or experience that fits the brief. Terms such as "premium" or "beautiful" alone do not require glass, motion, or a SaaS brand. Follow a named reference faithfully.
 - **Operational or reading brief** — prioritize task fluency or comprehension. Existing components and typography may already be right; a new brand direction is not required.
 
 Choose the actual aesthetic rather than inferring it from praise words. These routes are candidates under the brief and existing identity:
@@ -131,8 +131,8 @@ Choose the actual aesthetic rather than inferring it from praise words. These ro
 |---|---|
 | "minimal", "clean", "Notion-like", "Linear-like", "editorial", "boring is good" | `minimalist-skill.md` |
 | "brutalist", "raw", "Swiss", "experimental", "industrial", "anti-design", "unstyled" | `brutalist-skill.md` |
-| Explicit soft, glossy, glassy or refined material direction | `soft-skill.md` plus a fitting subject/brand reference when the scoped research gate applies |
-| "Awwwards-level", "wow factor", "magnetic", "scroll-triggered", "high-variance", "cinematic", "make it crazy" | `gpt-tasteskill.md` + `ambience-skill.md` for the backgrounds and scroll scenes its sections 5 and 7 demand |
+| Explicit calm, soft, refined aesthetic | `soft-skill.md`. For Apple Liquid Glass, use the web or native route in [Phase 0](../../SKILL.md#phase-0--route-before-any-ui-work) instead. |
+| Cinematic or scroll-led visual storytelling | `ambience-skill.md` for the requested effect. Choose the layout and story order from the content and reference. |
 | Company or product marketing site, with no conflicting direction | `taste-skill.md` for applicable guidance on copy, product imagery, and page rhythm |
 | Neutral or operational — internal tool, dashboard, admin, "just make it usable" with no surface ambition | Existing components and task conventions; for greenfield task UI, use familiar patterns and load `layout-skill.md` when app-shell mechanics are in scope |
 
@@ -192,18 +192,18 @@ Triggers: dashboard, settings, mail/inbox, list-detail, command surface, split p
 
 Triggers: micro-interactions, animated components, transitions, gestures, hover/press/focus/state feedback, loading/success/error morphs, animated tabs/menus/modals/drawers/toasts — or "make it feel alive", "polish the interactions", "add micro-interactions".
 
-**Action:** Add `interaction-skill.md` on top of whatever style skill you selected. It anchors interaction design to the beui.dev catalog: find the nearest pattern, read its real source through the file's curl recipe, extract the mechanism (spring config, layout strategy, enter/exit order, reduced-motion path), and adapt the values to `DESIGN.md`. It owns interaction mechanics only — no visual direction — so it stacks cleanly, like `layout-skill.md`.
+**Action:** Use `interaction-skill.md` for the mechanics. Start with the project's controls, motion stack, and tokens. If they leave the mechanism unresolved, find an applicable pattern and read its source before adapting it.
 
 ### Step 10 — Does the work add a hero atmosphere, background, typographic reveal, or card surface effect?
 
 Triggers: an animated, shader, particle, or grid background; a hero that must feel atmospheric or dimensional; text that splits, blurs, shimmers, types, counts, scrambles, or loops; scroll-triggered chapters; spotlight / tilt / glare / glowing-border cards — or "make the hero stunning", "add a living background", "animate the headline".
 
-**Action:** Add `ambience-skill.md` on top of whatever style skill you selected. It anchors ambience to the react-bits catalog: find the nearest pattern in its intent map, read its real source through the file's curl recipe, extract the mechanism (render loop and its driver, shader uniforms or split strategy, sizing, dependencies), then run its retrofit checklist — reduced-motion static state, off-screen pause, no scroll listeners, compositor-only properties, `DESIGN.md` tokens, lazy-loaded budget. One atmosphere per hero; cursor effects stay quarantined to `gpt-tasteskill.md` briefs. It owns ambience mechanics only — no visual direction — and never vendors react-bits code.
+**Action:** Use `ambience-skill.md` for the effect and verification checklist. Start with the brief and the project's motion stack. If React Bits provides the mechanism you need, read its source and adapt it. Do not vendor catalog code.
 
 ## Stacking rules (read this once, internalize it)
 
 1. **At most one Layer A *style* skill at a time.** A layout cannot be both `minimalist-skill` and `brutalist-skill` simultaneously — they encode opposite spacing and typography philosophies. Pick one.
-2. **`taste-skill.md` and `gpt-tasteskill.md` are alternative style references, not defaults.** Do not stack them with each other or with `minimalist`, `brutalist`, or `soft`.
+2. **`taste-skill.md` is for marketing sites that fit its approach.** Do not stack it with `minimalist`, `brutalist`, or `soft`.
 3. **`stitch-skill.md` stacks with any style reference.** It adds an export format, not a visual direction.
 4. **Audit with [anti-slop review](anti-slop.md) before choosing a redesign direction.** Add a style reference only when it fits the redesign brief.
 5. **`image-to-code-skill.md` pairs with one imagegen skill** for the full flow.
@@ -227,7 +227,7 @@ Once references are loaded, before writing any UI code:
 
 1. **The applicable design contract was established in Phase 0.** Read an existing `DESIGN.md`; create one when the scoped Design System Gate requires it. For ordinary existing-UI work without one, inspect and follow the current rendered UI and component patterns instead.
 2. **Verify dependencies.** Read `package.json`. Do not assume `framer-motion`, `gsap`, `lucide-react`, `tailwindcss` (and which version!) are installed. If missing, output the install command first.
-3. **Tailwind version lock.** Tailwind v4 uses `@tailwindcss/postcss` or the Vite plugin, NOT `tailwindcss` in `postcss.config.js`. v3 uses different config syntax. Pick based on what's in `package.json`.
+3. **Framework-specific work.** Follow [Web stack guidance](../web/stack-guidance.md) when changing Tailwind configuration or tokens, shadcn components or registries, or Starlight themes or layouts.
 4. **No emojis in code, markup, alt text, or visible UI.** Replace with proper icons (Radix, Phosphor, Lucide) or clean SVG. Emojis are slop signal.
 5. **Viewport stability.** Use `min-h-[100dvh]`, never `h-screen`, for full-height heroes — `h-screen` causes catastrophic jumps on iOS Safari.
 6. **Server vs client components (Next.js).** If motion/state/portals are involved, isolate as a `'use client'` leaf component. Don't bleed `'use client'` to the page level.
@@ -240,13 +240,13 @@ Once references are loaded, before writing any UI code:
 
 | User asks for... | Load these |
 |---|---|
-| "Build me a company landing page" (no other info) | `_INDEX.md` shortlist → exactly one Layer B reference + `taste-skill.md` if its marketing approach fits |
+| "Build me a company landing page" (no other info) | `taste-skill.md` if its approach fits. Consult `_INDEX.md` when you need a specific visual reference. |
 | "Build me an Aside-style AI browser / agent launch page" | `aside.md` + `taste-skill.md` |
 | "Build me a Linear-style landing page" | `linear.app.md` + `taste-skill.md` |
 | "Make it Notion-like and minimal" | `notion.md` + `minimalist-skill.md` |
 | "Premium SaaS hero, like Stripe" | `stripe.md` + `soft-skill.md` |
 | "Brutalist portfolio" | `brutalist-skill.md` (+ optional `nike.md` for tonal reference) |
-| "Awwwards-tier scroll experience" | `gpt-tasteskill.md` |
+| "Awwwards-tier scroll experience" | `ambience-skill.md` for scroll mechanics. Add a style reference only if the brief calls for one. |
 | "Improve this existing dashboard" | [Anti-slop review](anti-slop.md) first; preserve the existing design for polish |
 | "Redesign this marketing site" | [Anti-slop review](anti-slop.md) first; add `taste-skill.md` only if its marketing approach fits |
 | "Mockup of a fintech mobile app" | `imagegen-frontend-mobile.md` (+ `revolut.md` or `stripe.md` if specified) |

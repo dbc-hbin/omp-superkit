@@ -89,6 +89,7 @@ test("materializes allowlisted source bytes into an offline tree and preserves u
     expect(readFileSync(join(targetRoot, target))).toEqual(readFileSync(join(root, "upstream", "skills", upstream, source)));
   }
   for (const path of retained) expect(readFileSync(join(targetRoot, path), "utf8")).toBe(`local:${path}`);
+  expect(existsSync(join(targetRoot, "references/design/gpt-tasteskill.md"))).toBe(false);
   expect(existsSync(join(targetRoot, "references/designpowers/vendor/skills/accessible-content/SKILL.md"))).toBe(false);
   expect(existsSync(join(root, "skills"))).toBe(false);
 });
@@ -207,6 +208,36 @@ test("preserves the moved source bodies and strips Taste Skill frontmatter", () 
     .toEqual(readFileSync(join(root, "upstream/skills/imagegen-skills/skills/image-to-code/SKILL.md")));
   expect(existsSync(join(design, "redesign-skill.md"))).toBe(false);
   expect(existsSync(join(design, "output-skill.md"))).toBe(false);
+});
+
+test("the shipped image guide does not require generating a new image for a supplied reference", () => {
+  const source = [
+    "IMPORTANT:",
+    "For visual website tasks, you must first generate the design image(s) yourself.",
+    "Do not skip image generation when image generation is available.",
+    "",
+    "---",
+    "",
+    "## 2. MANDATORY IMAGE-FIRST RULE",
+    "",
+    "For website design requests where visual quality matters, image generation is mandatory first.",
+    "",
+    "---",
+    "",
+    "## Analysis",
+    "Before implementing anything, deeply analyze the generated image(s).",
+  ].join("\n");
+  const { root, targetRoot } = fixture({ contents: new Map([
+    ["imagegen-skills/skills/image-to-code/SKILL.md", source],
+  ]) });
+  materializeFrontendRefs({ repoRoot: root, targetRoot });
+
+  const guide = readFileSync(join(targetRoot, "references/design/image-to-code-skill.md"), "utf8");
+  expect(guide).toContain("Use a supplied image directly.");
+  expect(guide).toContain("Generate concepts only when");
+  expect(guide).toContain("analyze the supplied or chosen reference image");
+  expect(guide).not.toContain("Do not skip image generation");
+  expect(guide).not.toContain("image generation is mandatory first");
 });
 
 test("suppresses sibling-import bytecode and regenerates repeatably from the source", () => {

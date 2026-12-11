@@ -26,7 +26,7 @@ This port owns its design knowledge locally; never route to disabled design-fami
 
 The state-and-flow brief and visual QA handoff below apply to changed behavior on the real surface, including native UI. They do not bring web-only design, build or audit requirements into a native project.
 
-Read `references/runtime.md` before setting up or delegating browser work, image generation or audits. Load `references/design/component-catalogs.md` when interaction/ambience anchors have no fit or a project registry/tone calls for it. All embedded third-party files are reference material, not callable skills or agent types.
+Read `references/runtime.md` before setting up or delegating browser work, image generation, or audits. Consult `references/design/component-catalogs.md` only if the project has no suitable pattern or the request names a registry. Embedded third-party files are reference material, not callable skills or agent types.
 
 ## Phase 0 — Route (before any UI work)
 
@@ -34,17 +34,20 @@ Read `references/runtime.md` before setting up or delegating browser work, image
 |---|---|
 | Greenfield UI, an explicit design-system/high-craft request, or a concrete visual reference | `references/design/README.md` FIRST. It scopes the design-system, research, image/reference, and showcase gates to the requested level of craft, then routes to the taste and brand references below. |
 | Ordinary UI implementation or styling in an existing project | `references/design/README.md` for the smallest applicable routing guidance; infer taste, tokens, and patterns from the existing UI and preserve them unless the user asks for a new direction. |
-| Spatial structure — app shells, scroll ownership, "what goes where", "this layout breaks at X" | ALSO `references/design/layout-skill.md` for the mechanics, then `references/design/stylegallery.md` to fetch a named pattern contract for that exact spatial problem. Both stack on the style skill and add no visual direction. |
+| Spatial structure: app shells, scroll ownership, or a layout that breaks | ALSO `references/design/layout-skill.md`. Consult `references/design/stylegallery.md` if a spatial decision remains unresolved. |
 | Paged output — a PDF report, a print stylesheet, a headless-Chrome print pipeline, an HTML deck printed to paper, or any "why is this page half empty" break defect | ALSO `references/design/print-paged-media.md` for the page box, the fragmentation properties, the atomic-block set, and the keep-together side effect that strands a block on a near-empty page. It adds no visual direction and stacks on the routed style skill. |
-| Interaction or motion work — micro-interactions, animated components, transitions, gestures, hover/press/state feedback, "make it feel alive" | ALSO `references/design/interaction-skill.md`. The beui.dev catalog is the mandatory interaction reference: find the nearest pattern, read its real source through the file's curl recipe, and adapt the mechanism to `DESIGN.md` motion tokens. It stacks on the routed style skill — never replaces it. |
-| Hero atmosphere or ambience — an animated, shader, particle, or grid background; a typographic reveal (split, blur, shimmer, typewriter, count-up, marquee); scroll storytelling; spotlight / tilt / glare / glowing-border card surfaces; "make the hero stunning", "add a living background", "animate the headline" | ALSO `references/design/ambience-skill.md`. The react-bits catalog is the mandatory ambience reference: find the nearest pattern in its intent map, read its real source through the file's curl recipe, extract the mechanism, and run its retrofit checklist (reduced motion, off-screen pause, compositor-only, tokens, budget) before shipping. It stacks on the routed style skill — never replaces it, and never vendors react-bits code. |
+| Interaction or motion work: animated controls, transitions, gestures, or state feedback | ALSO `references/design/interaction-skill.md`. Follow existing project patterns first. Consult beui.dev or another applicable catalog only when you need an external pattern. |
+| Hero atmosphere, typographic reveals, scroll storytelling, or decorative surface effects | ALSO `references/design/ambience-skill.md`. Follow the project’s motion and accessibility rules. Consult React Bits only when you need an external pattern. |
+| Apple Liquid Glass on a web surface, including a browser or webview UI | ALSO `references/web/liquid-glass.md` for refraction, fallback, and browser verification. Do not use the Soft style as an Apple Liquid Glass substitute. |
+| Adopting, styling, or reviewing Apple Liquid Glass in a native Apple app | ALSO `references/native/apple-liquid-glass.md` with the native workflow and Apple platform reference. Skip web effects and web QA. |
+| Editing Tailwind configuration or tokens, shadcn components or registries, or Starlight theme or layout in a project using that stack | ALSO `references/web/stack-guidance.md`. Read only its applicable sections. Do not install a framework just because the guide mentions it. |
 | An explicit performance/audit request, OR writing code where the project already has an audit gate | ALSO `references/perfection/README.md`. Lighthouse guidance is conditional on that audit scope and uses real Playwright Chromium (never the `lighthouse` CLI); ordinary implementation still retains accessibility and behavior checks. |
 | Writing or modifying web frontend code (HTML/CSS/JSX/Vue/Svelte/Astro) | ALSO `references/perfection/craft-floor.md` (computed-value floors for browser surfaces, type and spacing) and `references/perfection/detect.md` (the rendered-page lint run before `/visual-qa`). Native surfaces skip both. |
 | A new screen or flow, a redesign ("this looks bad", "make it better"), or design-system creation or rework | ALSO `references/design/grounding.md` FIRST: guideline source read in full, ideal state, gap ledger (see "Ground, build floors, detect and WCAG" below). |
 | New visual direction, redesign, or "remove AI slop" / "make this less generic" | ALSO [product-grounded anti-slop review](references/design/anti-slop.md): choose the surface's purpose, inspect evidence, preserve product identity and content, then make scoped corrections. Existing-UI polish applies only relevant checks; behavior-only edits do not trigger a redesign. |
 | A change to a user-visible read, write, precondition, saved or restored state, or multi-step flow | ALSO `references/perfection/state-and-flow.md` before implementing the changed path. Write the scoped state table below. Copy, color or spacing alone still needs rendered QA, not a state table. |
 | Looking up a concrete style, palette, font pairing, chart type, landing structure, or UX guideline — or generating a design system from keywords | `references/ui-ux-db/README.md`. A searchable CSV database with a CLI: a lookup tool, not a posture. `design` stays the source of truth for taste and the `DESIGN.md` contract. |
-| ANY implementation or redesign that creates or updates `DESIGN.md` — plus explicit operating-layer asks (personas, critique, debt, handoff, synthetic user testing) | `references/designpowers/README.md` + `references/designpowers/lane-c-review.md`. lane-c is the Phase Final flatness/critique reviewer and fills the accessibility-constraint and accepted-debt sections `DESIGN.md` requires. Load other lanes only when their phase applies. |
+| Designpowers requested, or the task specifically needs a persona study, heuristic critique, design-debt record, handoff, or synthetic user test | `references/designpowers/README.md` and the lane for that deliverable. Creating or updating `DESIGN.md` does not activate Designpowers by itself. |
 
 **For explicit high-craft implementation or audit work, design + perfection load together.** Ordinary UI work follows the existing project's tools and visual language without inventing an audit or research program.
 
@@ -79,12 +82,11 @@ choose one of these branches before UI code changes.
    - **Static visual reference** (screenshot, generated mockup, Stitch/Imagen output, Figma export, overview, or annotated packet): load `references/design/image-to-code-skill.md` plus the relevant design/perfection files, extract the reference's exact tokens, layout geometry, copy, spacing, states, and responsive intent into `DESIGN.md`, then implement reusable primitives against that contract.
    - **Live site or URL reference** (the user names a site to clone or gives a URL): load `references/design/clone-from-url.md`. Drive a real browser and extract the runtime truth via `getComputedStyle` — tokens, layout geometry, default/hover/focus/active states, transitions and keyframes, and downloaded assets — into `DESIGN.md`, then clone-code reusable primitives against that contract.
    Final QA for both runs `/visual-qa` in reference-fidelity mode: compare the actual UI against the reference pixel-by-pixel and verify the code is an extensible design-system implementation, not a screenshot-matched one-off.
-2. **Greenfield or explicit high-craft/design-system setup:** when the user gives no concrete visual reference, design research is a build step with named deliverables. For ordinary greenfield UI, use the smallest useful direction and existing project conventions; do not force every research lane. Fire every research lane IN PARALLEL before `DESIGN.md` is written only when the brief asks for high craft or a design system:
-   - **Embedded references:** use `references/design/_INDEX.md` to shortlist 2-3 plausible Layer B references, then read exactly one Layer A style skill and one Layer B reference in full — every line, no partial reads (they are 200-500 lines; a sliced read produces the flattened token set this gate exists to prevent). Log the shortlist, the pick, and why. Use external design research through `skill://browser` and native Eval only when the curated set has no fit and interaction/rendering is needed; static sources use `read`. Add `ui-ux-db` lookups for palette/type/domain questions.
-   - **Lazyweb real-product screens:** READ `references/design/lazyweb.md` FIRST and run its recipe verbatim — do not improvise curl calls against lazyweb.com; the recipe mints its own anonymous token. Log the queries run, how many screens you actually VIEWED, and the layout grammar harvested — never pixel copies.
-   - **StyleGallery spatial patterns:** read `references/design/stylegallery.md` and fetch the pattern whose primary spatial problem matches the screen. Log the pattern adopted and the element that owns the scroll.
-   - **Image concept drafts:** for an explicit image/reference or high-craft request, generate 2-3 image concept drafts, each seeded with the loaded Layer A + Layer B tokens (palette, type, material); pick the strongest and treat the chosen draft as the reference-fidelity contract. Otherwise infer from existing UI or the brief.
-   Synthesize every lane into `DESIGN.md`. Treat sources as source material, not mood labels: extract tokens, layout grammar, component anatomy, interaction states, motion, and taste decisions, then recombine them into project-specific primitives. Before laying out sections, inventory the content blocks and assign each a job — hook, explain, prove, compare, convert, navigate, retain — then order sections by the visitor's decision path, not by visual symmetry. Never freestyle past the selected references, never copy logos or brand-specific copy. Then run the Primitive Showcase Gate (`references/design/README.md` Phase 0) before any product screen.
+2. **Greenfield or explicit high-craft/design-system setup:** start with the brief and any existing project conventions. When a design decision remains open, use the lightest applicable source before writing `DESIGN.md`:
+   - Use `references/design/_INDEX.md` to choose an applicable style or brand reference. Read a selected reference in full. Use `ui-ux-db` when you need palette, type, or domain options.
+   - Use `references/design/lazyweb.md` when you need examples from shipped products, or `references/design/stylegallery.md` when you need a spatial pattern. Follow the selected reference's retrieval and evidence steps. Use `read` for other static sources; use `skill://browser` for live interaction or rendering.
+   - Use the image-first route when the brief calls for image concepts or when a visual decision needs images to compare. An explicit high-craft brief alone does not require image generation. Do not generate a competing target for a supplied reference.
+   Record the sources you used, the decisions they informed, and the resulting project tokens and primitives in `DESIGN.md`. Order content by the visitor's task, not by the reference's visual symmetry. Do not copy brand assets or text. Run the Primitive Showcase Gate when `references/design/README.md` requires it.
 3. **Existing project with `DESIGN.md` or a component system:** read it, follow it, and update it before implementation only when the requested work needs a new token, primitive, state, motion rule, accessibility constraint, accepted debt, or reference-fidelity requirement. Existing rendered UI evidence is sufficient to establish taste direction for ordinary work.
 4. **Existing project with UI but no `DESIGN.md` and no reusable component layer:** preserve the current look with copy-nearby styling for ordinary work. Ask about extracting a real `DESIGN.md` plus reusable components only when the user explicitly requests a design system, greenfield/high-craft refactor, or the change genuinely requires new shared primitives.
 
@@ -113,14 +115,13 @@ The reference library has an architecture guide, taste skills (Layer A), and bra
 | File | Read when the user says… |
 |---|---|
 | `taste-skill.md` | A company or product marketing site whose brief fits its approach to copy, real product imagery, and page rhythm. Reference only; do not apply its layouts to dashboards, admin tools, or other neutral UI. See [Taste Skill in OMP](references/design/README.md#taste-skill-in-omp). |
-| `gpt-tasteskill.md` | "Awwwards-tier", "wow factor", "cinematic", "scroll-triggered" marketing/landing experiences. |
 | `minimalist-skill.md` | "minimal", "clean", "Notion-like", "Linear-like", "editorial". |
 | `brutalist-skill.md` | "brutalist", "raw", "Swiss", "experimental", "anti-design". |
-| `soft-skill.md` | "premium", "luxury", "calm", "expensive", "elegant", AND glossy / glassy / liquid-glass / startup-grade product surfaces — pair with a high-craft Layer B (`supabase`, `linear.app`, `vercel`, `stripe`). |
+| `soft-skill.md` | An explicitly requested calm, soft, refined aesthetic. This reference is not the Apple Liquid Glass route. |
 | `image-to-code-skill.md` | "Generate the design first, then code it." Pair with one imagegen file below. |
 | `stitch-skill.md` | Stacks on any style skill for Google Stitch compatibility or a `DESIGN.md` doc export. A complete worked export ships as `stitch-design-example.md`. |
-| `interaction-skill.md` | Stacks on any style skill when work adds or changes interaction or motion. beui.dev-anchored: read the mapped component's source before designing an interaction; reduced motion always. |
-| `ambience-skill.md` | Stacks on any style skill when work adds a hero atmosphere, animated background, typographic reveal, scroll chapter, or card surface effect. react-bits-anchored: read the mapped component's source, extract the mechanism, run the retrofit checklist; one atmosphere per hero, cursor effects quarantined. |
+| `interaction-skill.md` | Adds interaction mechanics and reduced-motion checks. The beui.dev source is optional unless you borrow its mechanism. |
+| `ambience-skill.md` | Adds guidance for atmosphere, reveals, scroll chapters, and surface effects. The retrofit checklist also applies to effects built without React Bits. |
 | `imagegen-frontend-web.md` / `imagegen-frontend-mobile.md` / `imagegen-brandkit.md` | Image-only output (mockup, app-screen concepts, brand board). These NEVER write code — switch to `image-to-code-skill.md` if code is wanted. |
 
 ### Layer B — brand design systems (orthogonal to Layer A; stack freely)
@@ -159,7 +160,7 @@ Domains: `product` `style` `typography` `color` `landing` `chart` `ux` `react` `
 
 ## Ruleset 4 — designpowers (`references/designpowers/`)
 
-`README.md` routes the pinned `Owl-Listener/designpowers` corpus into this workflow. It supplies design context — personas, accessibility and cognitive constraints, critique, debt, handoff, synthetic user testing, motion, role prompts — that must be distilled into `DESIGN.md` first, then used as the implementation contract. It replaces nothing: not this skill, not `/visual-qa`, `/super-plan`, `/super-run`, or `/review-work`.
+`README.md` routes the pinned `Owl-Listener/designpowers` corpus for the selected design deliverable. Record its findings in the existing design or handoff artifact. It does not replace this skill, `/visual-qa`, `/super-plan`, `/super-run`, or `/review-work`.
 
 ## Quick routes — most common requests
 
@@ -167,7 +168,7 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 
 | Request | Load |
 |---|---|
-| "Build a company landing page" (no direction given) | `design/README.md` + `design/_INDEX.md` shortlist → exactly one Layer B reference + `design/taste-skill.md` if its marketing approach fits + `perfection/README.md` |
+| "Build a company landing page" (no direction given) | `design/README.md` + `design/taste-skill.md` if its marketing approach fits. Apply Phase 0 before adding brand or audit guidance. |
 | "Aside-style AI browser / browser agent launch page" | `design/README.md` + `design/aside.md` + `design/taste-skill.md` + `perfection/README.md` |
 | "Linear-style landing page" | `design/README.md` + `design/linear.app.md` + `design/taste-skill.md` + `perfection/README.md` |
 | "Premium SaaS hero like Stripe" | `design/README.md` + `design/stripe.md` + `design/soft-skill.md` + `perfection/README.md` |
@@ -175,13 +176,13 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 | "Redesign this marketing site" | `design/README.md` + [anti-slop review](references/design/anti-slop.md) first; add `design/taste-skill.md` only if its marketing approach fits |
 | "Remove AI slop" / "make this less generic" | [anti-slop review](references/design/anti-slop.md) + `design/README.md`; choose correction scope from observed issues, not a blanket style ban |
 | "Finish the implementation" / "Stop using placeholders" | Apply [OMP's complete-delivery rule](references/design/README.md#step-7--is-any-requested-work-unfinished); no extra reference |
-| "Add micro-interactions" / "animate this" / "make it feel alive" / "polish the interactions" | `design/README.md` + `design/interaction-skill.md` on top of the current style skill + `perfection/README.md` |
-| "Make the hero stunning" / "add an animated background" / "animate the headline" / "count-up / typewriter / marquee" / "spotlight or tilt cards" | `design/README.md` + `design/ambience-skill.md` on top of the current style skill + `perfection/README.md` |
+| "Add micro-interactions" / "animate this" / "make it feel alive" / "polish the interactions" | `design/README.md` + `design/interaction-skill.md`. Keep the existing style and motion stack unless the brief calls for a change. |
+| "Add an animated background" / "animate the headline" / "cinematic scroll" / "spotlight or tilt cards" | `design/README.md` + `design/ambience-skill.md`. Add a style reference only when the brief calls for one. |
 | "Build this screenshot / Imagen mock / Stitch output exactly" | `design/README.md` + `design/image-to-code-skill.md` + `perfection/README.md` + `/visual-qa` reference-fidelity mode |
 | "Audit my site" / "make this page faster" | `perfection/README.md` (+ `perfection/react-perf-tooling.md` if React) |
 | "Mockup image of a fintech app" — no code | `design/imagegen-frontend-mobile.md` (+ a Layer B brand if named) |
 | "What palette/fonts fit a wellness brand?" | `ui-ux-db/README.md` → search CLI |
-| "Where should this go?" / "the layout breaks" / scroll + containment | `design/layout-skill.md` + `design/stylegallery.md` on the current style skill |
+| "Where should this go?" / "the layout breaks here" / scroll + containment | `design/layout-skill.md`. Add `design/stylegallery.md` if you need a spatial pattern. |
 | "What do shipped apps in this space look like?" / design-direction research | `design/lazyweb.md` (curl-only) + `design/_INDEX.md` shortlist |
 | "Set up this React project" | `design/README.md` + `design/react-dev-tooling-skill.md` |
 | "Use designpowers", "make the design workflow stronger", "add personas/accessibility/debt/handoff" | `design/README.md` + `designpowers/README.md` (+ `perfection/README.md` for explicit high-craft implementation, performance/audit work, or an existing project audit gate) |

@@ -9,7 +9,7 @@ Greenfield projects and explicit design-system/high-craft work MUST have a `DESI
 
 ## When to Create
 
-- **New project**: For an explicit design-system/high-craft request without a concrete visual reference, select one Layer A style skill and one Layer B brand/design-system reference first. Ordinary UI setup may follow the brief and existing conventions without forcing this research sequence.
+- **New project**: Use the [Frontend design-system workflow](../../SKILL.md#design-system-and-component-workflow) to choose references for open decisions. Ordinary UI setup may follow the brief and existing conventions without a research sequence.
 - **Existing project without one, but with implicit patterns/components**: For explicit design-system/high-craft work, extract the design system from existing code; ordinary changes may follow the existing patterns directly.
 - **Existing project without one and without a reusable component layer**: For explicit design-system/high-craft work, ask whether to preserve the current look with copy-nearby styling or extract a `DESIGN.md` plus reusable components first. Ordinary changes preserve the current look and use rendered evidence.
 - **Existing project with one**: Read it. Follow it. Update it only when a genuinely new pattern emerges.
@@ -23,11 +23,11 @@ For explicit design-system work, the file has 8 sections plus a greenfield-only 
 
 ## 0. Research Log (greenfield only)
 
-One line per research lane, written before the sections below — a lane with no line did not run:
-- Embedded refs: shortlisted [2-3 Layer B candidates] → picked [Layer A] + [Layer B] because [reason]
+Record the sources used and the decisions they informed. Omit unused sources. Examples:
+- Embedded reference: [reference] informed [layout, type, or material decision]
 - Lazyweb: [N] queries, [M] screens viewed → [layout grammar taken]
 - Generated image drafts: [paths] → picked [draft] as the reference-fidelity contract
-- Skipped lanes: [lane] — [tool/network reason]
+- Required evidence unavailable: [source not reached and the decision it affects]
 
 ## 1. Atmosphere & Identity
 

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { expect, test } from "bun:test";
 import { name } from "../../package.json";
 
-test("the packed OMP extensions import after an offline install", async () => {
+test("the packed OMP extensions and frontend guides are available after an offline install", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "omp-superkit-pack-"));
   try {
     const runBun = (dir: string, ...args: string[]) => Bun.spawnSync([process.execPath, ...args], {
@@ -26,6 +26,17 @@ test("the packed OMP extensions import after an offline install", async () => {
     strictEqual(install.exitCode, 0, `install:\n${install.stderr.toString()}`);
 
     const root = join(cwd, "node_modules", name);
+    const frontend = join(root, "skills", "frontend");
+    const routes = await Bun.file(join(frontend, "SKILL.md")).text();
+    for (const guide of [
+      "references/web/liquid-glass.md",
+      "references/native/apple-liquid-glass.md",
+      "references/web/stack-guidance.md",
+    ]) {
+      expect(routes).toContain(guide);
+      expect(await Bun.file(join(frontend, guide)).exists()).toBe(true);
+    }
+    expect(await Bun.file(join(frontend, "references/design/gpt-tasteskill.md")).exists()).toBe(false);
     const { omp }: { readonly omp: { readonly extensions: readonly string[] } } =
       await Bun.file(join(root, "package.json")).json();
     expect(omp.extensions).not.toHaveLength(0);

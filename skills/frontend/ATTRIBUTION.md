@@ -70,8 +70,8 @@ through `upstream/adapt-frontend-refs.mjs`.
   [official kit](https://github.com/Leonxlnx/taste-skill#install) separately.
 - [Taste Skill Classics](https://github.com/Leonxlnx/taste-skill-classics)
   (`upstream/skills/taste-skill-classics`): `skills/<name>/SKILL.md` maps to `<name>.md`
-  for `gpt-tasteskill`, `minimalist-skill`, `brutalist-skill`, `soft-skill`, and
-  `stitch-skill`. The worked export `skills/stitch-skill/DESIGN.md` maps to
+  for `minimalist-skill`, `brutalist-skill`, `soft-skill`, and `stitch-skill`.
+  The worked export `skills/stitch-skill/DESIGN.md` maps to
   `stitch-design-example.md`.
 - [ImageGen Skills](https://github.com/Leonxlnx/imagegen-skills)
   (`upstream/skills/imagegen-skills`): `skills/image-to-code/SKILL.md` maps to

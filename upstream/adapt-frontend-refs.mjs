@@ -20,55 +20,39 @@ export function adapter(target, content) {
         "",
         "",
       ].join("\n"));
-    case "references/design/gpt-tasteskill.md":
-      return content
-        .replace(
-          "LLMs are inherently lazy and always pick the first layout option. To prevent this, you MUST simulate a Python script execution in your `<design_plan>` before writing any UI code. ",
-          "For an explicitly requested Awwwards/high-craft or image/reference-led brief, simulate a Python script execution in your `<design_plan>` before writing UI code. Ordinary frontend work does not require this preflight or its forced layout randomization.",
-        )
-        .replace(
-          "Every page MUST begin with",
-          "For an explicitly routed Awwwards/high-craft brief, the page MUST begin with",
-        )
-        .replace(
-          "Static interfaces are strictly forbidden. You must write real GSAP (`@gsap/react`, `ScrollTrigger`).",
-          "For an explicitly motion-rich/high-craft brief, use real GSAP (`@gsap/react`, `ScrollTrigger`) where the interaction serves meaning; ordinary interfaces may remain static or use the project's existing motion tools.",
-        )
-        .replace("## 8. MANDATORY PRE-FLIGHT", "## 8. HIGH-CRAFT PRE-FLIGHT")
-        .replace(
-          "Before writing ANY React/UI code, you MUST output",
-          "Before writing React/UI code for an explicitly routed Awwwards/high-craft or image/reference-led brief, output",
-        );
     case "references/design/image-to-code-skill.md":
       return content
         .replace(
-          "For visual website tasks, you must first generate the design image(s) yourself.",
-          "A concrete user-supplied image/reference is already the image-first contract: analyze it, extract tokens/states and implement it; do not generate a competing target. Generated-reference work below applies only when the user requested concepts or the visual task lacks a concrete reference. Use the actual `generate_image` schema in `../runtime.md`, not a provider-specific tool.\nFor generated-reference website tasks, first generate the design image(s) yourself.",
+          /IMPORTANT:\r?\nFor visual website tasks,[\s\S]*?(?=\r?\n\r?\n---)/,
+          "A user-supplied image is the visual target: analyze it and implement to match. Do not generate a competing target. The generation-only sections below apply when the brief calls for image concepts or when an open visual decision needs them. Use the image tool contract in `../runtime.md`.",
         )
-        .replace("## 2. MANDATORY IMAGE-FIRST RULE", "## 2. IMAGE-FIRST RULE (SCOPED)")
         .replace(
-          "For website design requests where visual quality matters, image generation is mandatory first.",
-          "For explicit generated-reference, image/reference-led, or high-craft website requests where no concrete user reference exists, image generation is first. Ordinary UI work and existing-project changes should infer from the current surface and start with implementation.",
+          /## 2\. MANDATORY IMAGE-FIRST RULE[\s\S]*?(?=\r?\n\r?\n---)/,
+          "## 2. Choose the reference\n\nUse a supplied image directly. Generate concepts only when the brief calls for them or an open visual choice needs an image to compare. Analyze the chosen reference and extract the design system before implementing to match.",
         )
         .replace(
           "When this skill is used inside Codex or any environment that supports image generation plus implementation, default to an image-first workflow for website design tasks.",
-          "When this skill is explicitly selected for an image/reference-led or high-craft website task, use an image-first workflow for that task.",
+          "Use image generation only to develop a requested concept or compare an unresolved visual choice. Use a supplied image directly.",
         )
         .replace(
           "For visually important frontend tasks, do not begin by freely designing in code.\nBegin by creating the visual references first whenever image generation is available.",
-          "For explicitly visual/high-craft frontend tasks, do not begin by freely designing in code; begin by creating visual references when image generation is available. This is not a default requirement for ordinary UI work.",
+          "When image concepts are needed and generation is available, choose a visual direction before coding. Do not make image generation a prerequisite for an already settled direction.",
         )
         .replace(
           "when the request is mainly about visual frontend quality.",
-          "when the request explicitly asks for visual exploration, a reference, or high-craft art direction.",
+          "when the request calls for image concepts or an unresolved visual choice needs image exploration.",
         )
         .replace(
           /Trigger image-first workflow when the user asks for:\n(?:- [^\n]*\n)+/,
-          "Trigger image-first workflow when the user explicitly asks for:\n- a visual concept or mockup before code\n- a premium/high-craft landing page or creative website\n- a screenshot/reference match or image-led redesign\n- a multi-section website concept where images are part of the requested deliverable\n- an explicit request to make visual exploration the primary deliverable\n",
+          "Use the image workflow when the user asks for:\n- a visual concept or mockup before code\n- a screenshot or image reference match (use the supplied image)\n- image-led exploration to decide between visual directions\n",
         )
         .replace(
           "For visual website work, the skill must first generate",
-          "For generated-reference website work, first generate",
+          "When the task needs a new image reference, first generate",
+        )
+        .replace(
+          "Before implementing anything, deeply analyze the generated image(s).",
+          "Before implementing, analyze the supplied or chosen reference image.",
         );
     default:
       break;

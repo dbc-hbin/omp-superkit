@@ -68,7 +68,7 @@ export function thirdPartyMaterializeMap() {
     add(`references/design/${brand}.md`, "open-design", `design-systems/${brand.replaceAll(".", "-")}/DESIGN.md`);
   }
   add("references/design/taste-skill.md", "taste-skill", "skills/taste-skill/SKILL.md");
-  for (const name of ["gpt-tasteskill", "minimalist-skill", "brutalist-skill", "soft-skill", "stitch-skill"]) {
+  for (const name of ["minimalist-skill", "brutalist-skill", "soft-skill", "stitch-skill"]) {
     add(`references/design/${name}.md`, "taste-skill-classics", `skills/${name}/SKILL.md`);
   }
   add("references/design/stitch-design-example.md", "taste-skill-classics", "skills/stitch-skill/DESIGN.md");

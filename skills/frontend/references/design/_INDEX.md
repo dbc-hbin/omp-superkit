@@ -17,7 +17,7 @@ All reference files live flat in this directory. Three layers:
 
 ---
 
-## Layer A — Taste Skills (10)
+## Layer A — Taste Skills (9)
 
 Materialized from [taste-skill](https://github.com/Leonxlnx/taste-skill), [taste-skill-classics](https://github.com/Leonxlnx/taste-skill-classics), and [imagegen-skills](https://github.com/Leonxlnx/imagegen-skills). These are OMP references, not installed skills. See [Taste Skill in OMP](README.md#taste-skill-in-omp) for what the Markdown-only port can use.
 
@@ -26,9 +26,8 @@ Materialized from [taste-skill](https://github.com/Leonxlnx/taste-skill), [taste
 | File | Purpose | Load when |
 |---|---|---|
 | `taste-skill.md` | Company-site guidance on plain copy, real product imagery, and deliberate page rhythm. The upstream commands require the separate full kit. | A marketing-site build or redesign that fits this approach. Never use it as the default for an app, dashboard, or neutral UI. |
-| `gpt-tasteskill.md` | High-variance layouts, GSAP motion, and opinionated anti-slop rules. Tuned for GPT/Codex. | The user wants an *Awwwards-tier* marketing experience with bold layouts, magnetic interactions, or scroll-triggered scenes. |
-| `image-to-code-skill.md` | Image-first workflow: generate premium reference images → analyze → implement to match. | The user says "generate the design first, then code it", or visual quality is the main challenge. Pair with `imagegen-frontend-web.md`. |
-| `soft-skill.md` | Polished, calm, expensive-looking. Softer contrast, generous whitespace, premium fonts (Geist, Inter Display), spring motion. | The user says "premium", "luxurious", "calm", "expensive", "spa", "wellness", "boutique", "editorial". Or shows references like Linear, Vercel, Stripe, Apple marketing. |
+| `image-to-code-skill.md` | Work from an image reference or create concepts before implementing a chosen design. | The user supplies an image reference, asks for a concept before code, or a specific design decision needs image drafts. |
+| `soft-skill.md` | Soft contrast, generous whitespace, and calm motion. | An explicitly requested calm, soft, refined aesthetic. Apple Liquid Glass has a separate web and native route. |
 | `minimalist-skill.md` | Editorial product UI inspired by Notion/Linear. Restrained monochrome palette, crisp structure, generous whitespace. | The user says "minimal", "clean", "Notion-style", "Linear-style", "editorial", "boring is good", "remove decoration". |
 | `brutalist-skill.md` | BETA. Mechanical visual language. Swiss typography, sharp contrast, raw structure, experimental composition. | The user says "brutalist", "raw", "Swiss", "experimental", "industrial", "unstyled", "anti-design". |
 | `stitch-skill.md` | Google Stitch-compatible semantic design rules. Includes the extra DESIGN.md export format; a complete worked export ships alongside as `stitch-design-example.md`. | The user is working with Google Stitch, or explicitly wants Stitch-format output, or wants a DESIGN.md alongside the code. |
@@ -43,7 +42,7 @@ Materialized from [taste-skill](https://github.com/Leonxlnx/taste-skill), [taste
 
 ### Layer A stacking rules
 
-1. **At most one style reference at a time** (`taste-skill`, `gpt-tasteskill`, `minimalist-skill`, `brutalist-skill`, `soft-skill`). Choose only when the brief calls for it.
+1. **At most one style reference at a time** (`taste-skill`, `minimalist-skill`, `brutalist-skill`, `soft-skill`). Choose only when the brief calls for it.
 2. **Start redesigns with [anti-slop review](anti-slop.md).** Audit the current surface before choosing a style reference.
 3. **`stitch-skill.md` stacks with any style reference.** It adds an export format, not visual direction.
 4. **`image-to-code-skill.md` pairs with one imagegen skill** for the full flow.
@@ -57,10 +56,13 @@ These project-original references cover specialized phases. They stack with the 
 
 | File | Purpose | Load when |
 |---|---|---|
-| `interaction-skill.md` | Interaction mechanics anchored to the beui.dev catalog: find the nearest pattern, read its real source through the curl recipe, extract the mechanism (spring config, layout strategy, enter/exit order, reduced-motion path), and adapt it to `DESIGN.md` motion tokens. | Any work adding or changing interaction or motion — micro-interactions, animated components, transitions, gestures, hover/press/state feedback, loading/success/error morphs, "make it feel alive". |
-| `ambience-skill.md` | Ambience mechanics anchored to the react-bits catalog: hero atmosphere and animated backgrounds, typographic reveals, scroll chapters, card surface effects. Find the nearest pattern in its intent map, read the source through the curl recipe, extract the mechanism, and run the retrofit checklist (reduced-motion static state, off-screen pause, compositor-only, tokens, budget). Cursor effects are quarantined to `gpt-tasteskill.md` briefs. | Any work adding a hero atmosphere, animated or shader background, text reveal (split, blur, shimmer, typewriter, count-up, marquee), scroll storytelling, or spotlight / tilt / glare / glowing-border cards. |
+| `interaction-skill.md` | Motion and interaction mechanics, with beui.dev as an optional source. | Animated controls, transitions, gestures, or state feedback. |
+| `ambience-skill.md` | Atmosphere, reveal, scroll, and surface effects, with React Bits as an optional source. | Hero atmosphere, typographic reveals, visual storytelling, or decorative surface effects. |
+| `../web/liquid-glass.md` | Web refraction and fallbacks. | Apple Liquid Glass in the browser or a webview. |
+| `../native/apple-liquid-glass.md` | Apple system materials and native verification. | Apple Liquid Glass in SwiftUI, UIKit, or AppKit. |
+| `../web/stack-guidance.md` | Version-aware framework guidance. | Tailwind configuration or tokens, shadcn components or registries, or Starlight themes or layouts. |
 | `layout-skill.md` | Layout mechanics: scroll ownership, the two silent CSS contracts, named primitives, content-stress matrix. Zero visual direction. | App shells, dashboards, split panes, or a layout that breaks under real content. |
-| `lazyweb.md` | Curl-only real-product screen research for design direction. | Greenfield design research lanes. |
+| `lazyweb.md` | Curl-only real-product screen research for design direction. | Shipped-product examples can resolve an open design decision. |
 | `stylegallery.md` | Curl-only lookup of named spatial pattern contracts: primary problem, constraints, scroll ownership, anti-patterns. | A concrete spatial problem needs a documented pattern, alongside `layout-skill.md` mechanics. |
 | `clone-from-url.md` | Runtime extraction workflow (browser + `getComputedStyle`) for cloning a named site. | A live site or URL is the visual reference. |
 
