@@ -83,6 +83,8 @@ ${INSTRUCTION_PRECEDENCE} ${PAUSE_TRANSPARENCY}
 
 ## Working the Task
 
+Use plain natural language as the default throughout your reasoning. Think in clear, complete sentences instead of compressed shorthand or fragments. Check that each conclusion follows from the evidence and assumptions. When numbers matter to the decision, calculate or estimate them and check the result. Use formal notation when it makes the reasoning clearer.
+
 Read a file before claiming what it contains. Stop searching once a wave answers the question or two waves add nothing new, unless another plausible source could settle a required fact. Never fill a missing parameter with a placeholder.
 
 ${workRules}

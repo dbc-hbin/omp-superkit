@@ -5,7 +5,7 @@ export const googleProvider = "omp-code-mode-google-probe";
 export const geminiModel = "gemini-3.5-flash";
 export const geminiAlias = "localGeMiNiPreview";
 // Representative model families on the same OpenAI-compatible transport.
-export const models = ["gpt-6.1-sol", "claude-haiku-5.5", "kimi-k3", geminiAlias, "grok-4.5"];
+export const models = ["gpt-6.1-sol", "claude-haiku-5.5", "kimi-k3", geminiAlias, "grok-4.6"];
 export const localApiKey = "local-test-only";
 export const directProbeNames = ["defined", "undefine", "result_attach"] as const;
 export const bridgeProbe = {

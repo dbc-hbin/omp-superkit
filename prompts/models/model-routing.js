@@ -23,7 +23,7 @@ import {
 
 const CLAUDE_PRESET_VERSIONS = new Set([
   "fable-5-2", "fable-5-1", "fable-5",
-  "opus-5-5", "opus-5", "opus-4-8", "opus-4-7", "opus-4-6", "opus-4-5",
+  "opus-5-5", "opus-5",
   "sonnet-5-5", "haiku-5-5",
 ]);
 export const GEMINI_ARGON_PRESET = "gemini-4-argon";
@@ -45,19 +45,20 @@ function claudePresetName(identity) {
 
 // First match wins: the 0731 snapshot and the official 4.1 alias both
 // overlap the generic DeepSeek V4 Flash matcher.
+// Retired IDs still match null so conflicting metadata cannot select a preset.
 const FAMILY_PRESETS = [
   { matches: isKimiK28Model, preset: "kimi-k2-8" },
   { matches: isKimiK27Model, preset: "kimi-k2-7" },
-  { matches: isKimiK26Model, preset: "kimi-k2-6" },
+  { matches: isKimiK26Model, preset: null },
   { matches: usesGlm53Preset, preset: "glm-5.3" },
-  { matches: isGlm52Model, preset: "glm-5.2" },
+  { matches: isGlm52Model, preset: null },
   { matches: isDeepseekV4Flash0731Model, preset: "deepseek-v4-flash-0731" },
   { matches: isDeepseekV41FlashModel, preset: "deepseek-v4-1-flash" },
   { matches: isDeepseekV4FlashModel, preset: "deepseek-v4-flash" },
   { matches: isDeepseekV4ProModel, preset: "deepseek-v4-pro" },
   { matches: isGrok47Model, preset: "grok-4.7" },
   { matches: isGrok46Model, preset: "grok-4.6" },
-  { matches: isGrok45Model, preset: "grok-4.5" },
+  { matches: isGrok45Model, preset: null },
 ];
 
 // undefined is unrecognized; null is recognized but must not fall back to metadata.
@@ -105,7 +106,7 @@ export function resolvePresetName(model) {
   let preset = alias === undefined ? undefined : resolveModelAlias({ id: alias });
   if (preset === undefined && alias !== undefined && logicalId === undefined) {
     // An OpenAI catalog label can append the concrete model to the deployed
-    // alias, e.g. "Chat Latest (GPT-5.5 Instant)" for "openai/chat-latest".
+    // alias, e.g. "Chat Latest (GPT-5.6 Sol)" for "openai/chat-latest".
     const label = /^(.+?)\s+\(([^()]+)\)$/.exec(alias.trim());
     const segments = model.id.trim().toLowerCase().split(/[/:@]/);
     const openai = lineage === "openai" || segments.at(-2) === "openai";
@@ -129,10 +130,6 @@ const FULL_SHARED_SECTION_PRESETS = new Set([
   "claude-fable-5-2",
   "claude-opus-5-5",
   "claude-opus-5",
-  "claude-opus-4-8",
-  "claude-opus-4-7",
-  "claude-opus-4-6",
-  "claude-opus-4-5"
 ]);
 export function presetSharedSections(name) {
   return name !== undefined && FULL_SHARED_SECTION_PRESETS.has(name) ? "full" : "diet";

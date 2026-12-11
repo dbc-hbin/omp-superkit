@@ -96,7 +96,8 @@ test("unsupported models preserve native policy and tools at turn start and afte
       parameters: { type: "object", properties: name === "eval" ? { language: { enum: ["py", "js"] } } : { value: { type: "string" } } },
     },
   }));
-  for (const initialModel of ["unknown-model", "gpt-6.1-sol", "gpt-6.1-terra", "gemini-3.5-flash"]) {
+  const nativeModels = new Set(["unknown-model", "grok-4.5", "gpt-5.4-mini", "gpt-5.5-pro"]);
+  for (const initialModel of [...nativeModels, "gpt-6.1-sol", "gpt-6.1-terra", "gemini-3.5-flash"]) {
     let activeTools = ["eval", "todo", "bash"];
     const handlers = captureHooks({ getActiveTools: () => activeTools, getAllTools: () => nativeTools.map(tool => tool.function) });
     const ctx = {
@@ -110,11 +111,11 @@ test("unsupported models preserve native policy and tools at turn start and afte
       if (typeof result === "object" && result !== null && "systemPrompt" in result && Array.isArray(result.systemPrompt)) blocks = result.systemPrompt;
     }
     const nativeRegion = base.slice(base.indexOf("\n§ Tool Policy\n"));
-    if (initialModel === "unknown-model") expect(blocks[0].slice(blocks[0].indexOf("\n§ Tool Policy\n"))).toBe(nativeRegion);
+    if (nativeModels.has(initialModel)) expect(blocks[0].slice(blocks[0].indexOf("\n§ Tool Policy\n"))).toBe(nativeRegion);
     const request = handlers.get("before_provider_request")?.[0];
     if (!request) throw new Error("Expected provider request hook");
     const payload = { messages: [{ role: "system", content: blocks[0] }], tools: nativeTools };
-    for (const id of ["unknown-model", "gpt-6.1-sol", "gpt-6.1-terra", "gemini-3.5-flash", "gemini-4-hydrogen-xhigh", "unknown-model"]) {
+    for (const id of ["unknown-model", "gpt-6.1-sol", "gpt-6.1-terra", "gemini-3.5-flash", "gemini-4-hydrogen-xhigh", ...nativeModels]) {
       ctx.model.id = id;
       const result: unknown = Reflect.apply(request, undefined, [{ payload }, ctx]);
       if (typeof result !== "object" || result === null || !("messages" in result) || !Array.isArray(result.messages) || !("tools" in result)) throw new Error("Expected provider payload");
@@ -123,7 +124,7 @@ test("unsupported models preserve native policy and tools at turn start and afte
       expect(message.content.split(embed.trimStart())).toHaveLength(2);
       expect(message.content.match(/<\/?omp-model-preset>/g)).toEqual(["<omp-model-preset>", "</omp-model-preset>"]);
       expect(message.content).toContain("<omp-code-mode>");
-      if (id === "unknown-model") {
+      if (nativeModels.has(id)) {
         expect(message.content.slice(message.content.indexOf("\n§ Tool Policy\n"))).toBe(nativeRegion);
         expect(result.tools).toEqual(nativeTools);
       } else {

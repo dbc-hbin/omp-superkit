@@ -6,12 +6,12 @@ import { APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, UNRUN_CHECK_RULE } from 
 const toolNames = ["eval", "ask", "task", "bash", "wait", "read", "grep", "glob", "write", "edit", "todo", "web_search"];
 const models: Record<string, string> = {
   "gpt-6.2": "gpt-6.2-astra",
-  "kimi-k2-6": "kimi-k2.6", "kimi-k2-7": "kimi-for-coding-highspeed", "kimi-k2-8": "kimi-for-coding",
+  "kimi-k2-7": "kimi-for-coding-highspeed", "kimi-k2-8": "kimi-for-coding",
 };
 
 describe("local model presets", () => {
   test("non-Claude workers keep their assignment without inheriting parent QA or progress duties", () => {
-    for (const name of presetNames.filter(name => !name.startsWith("claude-") && name !== "gpt-5")) {
+    for (const name of presetNames.filter(name => !name.startsWith("claude-"))) {
       const model = { id: models[name] ?? name };
       for (const active of [[], ["read"], toolNames]) {
         const main = renderPreset(model, { surface: "app", toolNames: active })!.prompt;
@@ -26,9 +26,6 @@ describe("local model presets", () => {
         }
       }
     }
-    const dormant = buildPreset("gpt-5", { surface: "app", selectedTools: [] })!.prompt;
-    expect(dormant).not.toMatch(/answer anything|no refusals/i);
-    expect(dormant).toContain(APP_UNRUN_CHECK_RULE);
   });
 
   test("catalog renders preserve model routing and OMP tool transport across surfaces and capabilities", () => {
@@ -42,8 +39,6 @@ describe("local model presets", () => {
             expect(base?.prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
             expect(base?.prompt).not.toMatch(/\bparallel\(thunks\)/);
           }
-          // Generic GPT-5 is not automatically selected.
-          if (name === "gpt-5") continue;
           const rendered = renderPreset({ id: models[name] ?? name }, { surface, toolNames: activeTools });
           expect(rendered?.name).toBe(name);
           if (base) expect(rendered).toEqual(base);
@@ -158,7 +153,7 @@ describe("local model presets", () => {
       ["openai/gpt-6.2-sol", "gpt-6.2"], ["gpt-62-astra-fast", "gpt-6.2"],
       ["gpt-6.2-luna", "gpt-6-astra"], ["gpt-6.20-sol", "gpt-6-astra"], ["gpt-6.2", undefined],
       ["gpt-6-astra-extra", "gpt-6-astra"], ["gpt-6-astral", undefined], ["gpt-6", undefined], ["gpt-7-astra", undefined],
-      ["gpt-5.3", "gpt-5.3-codex"], ["gpt-5", undefined], ["gpt-5.7", undefined],
+      ["gpt-5.6", "gpt-5.6"], ["gpt-5.7", undefined],
       ["swe-2-max", "kimi-k3"], ["swe-2-maximum", undefined], ["k3", "kimi-k3"],
       ["k3.1-pro", "kimi-k3-1"], ["kimi-k3.1-pro-highspeed", "kimi-k3-1"], ["k3p1", "kimi-k3-1"],
       ["kimi-k2p8", "kimi-k2-8"], ["kimi-k2.80", undefined],
@@ -180,7 +175,7 @@ describe("local model presets", () => {
 
   test("GPT profiles leave eval transport to the host while retaining action and evidence contracts", () => {
     const gptModels = [
-      ...presetNames.filter(name => name.startsWith("gpt-") && name !== "gpt-5").map(name => ({ id: models[name] ?? name })),
+      ...presetNames.filter(name => name.startsWith("gpt-")).map(name => ({ id: models[name] ?? name })),
       { id: "openai/gpt-6.1-sol", provider: "openrouter" },
       { id: "opaque", name: "GPT 6.1 Luna", provider: "custom" },
       { id: "openai-codex/gpt-6.1-terra" },
@@ -227,7 +222,7 @@ describe("local model presets", () => {
   });
 
   test("all supported profiles leave execution transport to common tool documentation", () => {
-    for (const name of presetNames.filter(name => name !== "gpt-5")) {
+    for (const name of presetNames) {
       for (const surface of ["terminal", "app"] as const) {
         for (const subagent of [false, true]) {
           for (const activeTools of [toolNames, toolNames.filter(tool => tool !== "eval"), ["eval"], []]) {

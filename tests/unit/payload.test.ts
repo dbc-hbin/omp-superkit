@@ -87,7 +87,7 @@ test("native todo deduplication keeps every mechanism and requires complete acti
 });
 
 test("native eval retains helper and lifecycle contracts regardless of active profile", () => {
-	const profiles = ["gpt-6.1-terra", "claude-opus-5.5", "kimi-k3", "grok-4.5"]
+	const profiles = ["gpt-6.1-terra", "claude-opus-5.5", "kimi-k3", "grok-4.6"]
 		.map(id => renderPreset({ id }, { surface: "app", toolNames: ["todo", "eval", "bash"] })!.prompt);
 	for (const sh of nativeShBlocks) {
 		const description = nativeEval(sh);

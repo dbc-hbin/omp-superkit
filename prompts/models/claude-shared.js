@@ -82,7 +82,7 @@ Briefly connect the outcome so far to the user's requested result, including rel
 function buildClaudeSystemPrompt(options) {
   const {
     selectedTools, surface = "terminal", sharedSections = "diet", subagent = false,
-    briefUpdatesBetweenHandoffs = false, work, style, tuningSection, compact = false,
+    briefUpdatesBetweenHandoffs = false, work, style, compact = false,
   } = options;
   const hasTool = name => selectedTools.includes(name);
   const search = getToolsPromptDisplay(selectedTools);
@@ -135,16 +135,7 @@ ${style ?? "Use plain, literal language. Avoid hedging when the evidence lets yo
 ${compact
     ? "Lead with the result in a standalone reply. Distinguish observations, inferences and unknowns; give evidence or gaps that affect next steps. Don't moralize."
     : "Make the final answer standalone: lead with the result, distinguish observations from inference, and give the evidence or gaps that change what the recipient does next. Be direct without moralizing. Label unverified material and respect applicable safety rules."}`,
-    tuningSection,
   ].filter(Boolean).join("\n\n");
-}
-
-function opusTuning(extraReasoning = "") {
-  return `Apply instructions at the scope the user evidently intends: "every", "all", and "each" mean the full set rather than the first item, and a fix that plainly recurs covers every occurrence. State the scope you applied.
-
-Prefer tool calls over reasoning when a tool can resolve the question directly; do not reason past a fact you can look up.${extraReasoning}
-
-For frontend design with no specified visual direction, derive one from the project's context or propose distinct options before building; do not fall back to your default cream/serif/terracotta house style or generic AI aesthetics.`;
 }
 
 const profiles = {
@@ -182,12 +173,6 @@ const profiles = {
       : undefined,
     style: "Keep caveats short. Prefer prose unless structure helps; omit filler and recaps. Call out earlier errors only if they change the user's code, conclusions, or decisions.",
   }),
-  "claude-opus-4-8": { tuningSection: opusTuning(" After a user turn, reason over what changed rather than over the whole conversation.") },
-  "claude-opus-4-7": { tuningSection: opusTuning() },
-  "claude-opus-4-6": {},
-  "claude-opus-4-5": {
-    tuningSection: "Break complex tasks into ordered steps with clear dependencies before executing. When a request covers a set of items, apply it to every item rather than only the first, and state the scope you applied.",
-  },
 };
 
 export const claudeBuilders = Object.entries(profiles).map(([name, profile]) => [

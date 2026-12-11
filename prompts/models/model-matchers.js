@@ -20,15 +20,12 @@ export function isGpt6FamilyModel(model) {
 // Accept model namespaces, the embedded OpenAI vendor prefix and the Duo Chat
 // product prefix, not arbitrary text preceding a GPT version.
 const GPT_MODEL = /^(?:\[[\w.-]+\]-*)?(?:[\w.-]+[/:@]-*)*(?:(?:[\w-]+\.)*openai[._-]+|duo-chat-)?gpt[._-]?(?=\d)/;
-// null means a concrete GPT ID without a preset, including legacy GPT-5/5.1.
+// null means a concrete GPT ID without a preset.
 export function extractGpt5Version(value) {
   const normalized = normalizeModelId(value.trim());
   const model = GPT_MODEL.exec(normalized);
   if (!model) return;
-  const release = /^5[._-]?([2-6])(?=$|[/@:-]|[._](?!\d))/.exec(normalized.slice(model[0].length));
-  if (!release) return null;
-  const [, minor] = release;
-  return minor === "3" ? "gpt-5.3-codex" : `gpt-5.${minor}`;
+  return /^5[._-]?6(?=$|[/@:-]|[._](?!\d))/.test(normalized.slice(model[0].length)) ? "gpt-5.6" : null;
 }
 export function isKimiK26Model(model) {
   return matchesModel(model, /(?:^|[/@._-])kimi-k2(?:[._-]|p)6(?:$|[/@._:-])/);
