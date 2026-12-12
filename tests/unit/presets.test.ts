@@ -32,9 +32,12 @@ describe("local model presets", () => {
     for (const name of presetNames) {
       for (const surface of ["terminal", "app"] as const) {
         for (const activeTools of [toolNames, toolNames.filter(tool => tool !== "eval"), []]) {
-          // GPT-6.2 has its own complete body outside the shared catalog.
-          const base = name === "gpt-6.2" ? undefined : buildPreset(name, { surface, selectedTools: activeTools });
-          if (name !== "gpt-6.2") {
+          // Version-specific GPT-6 bodies are assembled by renderPreset.
+          const standalone = name === "gpt-6.2" || name === "gpt-6.3-astra";
+          const base = buildPreset(name, { surface, selectedTools: activeTools });
+          if (standalone) {
+            expect(base).toBeUndefined();
+          } else {
             expect(base?.name).toBe(name);
             expect(base?.prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
             expect(base?.prompt).not.toMatch(/\bparallel\(thunks\)/);
@@ -152,6 +155,9 @@ describe("local model presets", () => {
       ["openai/gpt-6-astra", "gpt-6-astra"], ["gpt-6.1-sol", "gpt-6-astra"], ["gpt-61-luna", "gpt-6-astra"],
       ["openai/gpt-6.2-sol", "gpt-6.2"], ["gpt-62-astra-fast", "gpt-6.2"],
       ["gpt-6.2-luna", "gpt-6-astra"], ["gpt-6.20-sol", "gpt-6-astra"], ["gpt-6.2", undefined],
+      ["openai-codex/gpt-6.3-astra:xhigh", "gpt-6.3-astra"], ["gpt-63-astra-fast", "gpt-6.3-astra"],
+      ["gpt-6.3-sol", "gpt-6-astra"], ["gpt-6.3-luna", "gpt-6-astra"], ["gpt-6.30-astra", "gpt-6-astra"],
+      ["gpt-6.3-astral", undefined], ["gpt-6.3", undefined],
       ["gpt-6-astra-extra", "gpt-6-astra"], ["gpt-6-astral", undefined], ["gpt-6", undefined], ["gpt-7-astra", undefined],
       ["gpt-5.6", "gpt-5.6"], ["gpt-5.7", undefined],
       ["swe-2-max", "kimi-k3"], ["swe-2-maximum", undefined], ["k3", "kimi-k3"],
@@ -170,7 +176,29 @@ describe("local model presets", () => {
     for (const [id, name] of cases) expect(renderPreset({ id }, { surface: "terminal", toolNames })?.name).toBe(name);
     expect(renderPreset({ id: "opaque", name: "GPT 6.1 Luna" }, { surface: "app", toolNames })?.name).toBe("gpt-6-astra");
     expect(renderPreset({ id: "opaque", name: "GPT 6.2 Sol" }, { surface: "app", toolNames })?.name).toBe("gpt-6.2");
+    expect(renderPreset({ id: "opaque", name: "GPT 6.3 Astra" }, { surface: "app", toolNames })?.name).toBe("gpt-6.3-astra");
+    expect(renderPreset({ id: "gpt-6.2-astra", name: "GPT 6.3 Astra" }, { surface: "app", toolNames })?.name).toBe("gpt-6.2");
     expect(renderPreset({ id: "opaque", name: "gpt-5.6" }, { surface: "app", toolNames })?.name).toBe("gpt-5.6");
+  });
+
+  test("GPT-6.3 Astra keeps independent judgment across roles and leaves delivery to the parent", () => {
+    const model = { id: "deployment", identity: { class: "openai", logicalId: "gpt-6.3-astra" } };
+    for (const surface of ["terminal", "app"] as const) {
+      const main = renderPreset(model, { surface, toolNames })!.prompt;
+      const child = renderPreset(model, { surface, toolNames, subagent: true })!.prompt;
+      for (const prompt of [main, child]) {
+        expect(prompt).toContain("check the disputed assumption against the evidence");
+        expect(prompt).toContain("change the approach within scope");
+        expect(prompt).toContain("intended audience and purpose");
+      }
+      expect(main).toContain("Get approval before substituting a different deliverable");
+      expect(main).toContain("inspect transitions, not just keyframes");
+      expect(main).toContain("about once a minute");
+      expect(child).not.toMatch(/about once a minute|Give one short update|Open a new request/);
+      for (const id of ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-sol", "gpt-6-astra"]) {
+        expect(renderPreset({ id }, { surface, toolNames })!.prompt).not.toContain("check the disputed assumption");
+      }
+    }
   });
 
   test("GPT profiles leave eval transport to the host while retaining action and evidence contracts", () => {

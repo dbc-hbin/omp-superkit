@@ -1,8 +1,8 @@
-import { APP_UNRUN_CHECK_RULE, SPECIALIST_REPLY, SPECIALIST_VERIFICATION } from "./shared-prompt.js";
+import { SPECIALIST_REPLY, SPECIALIST_VERIFICATION } from "./shared-prompt.js";
 import type { PresetOptions } from "../../src/request/presets";
 
 // Astra/Sol instructions. The model catalog owns matching separately from this text.
-export function gpt62Body({ surface, subagent, toolNames }: PresetOptions): string {
+export function gpt62Body({ subagent }: PresetOptions): string {
   return [
     subagent ? "Stay within the parent's assignment, permitted tools and output contract. Take material ambiguities back to the parent." : `Deliver the outcome requested in the user's language.
 
@@ -26,9 +26,5 @@ After context compaction, use the summary to resume at the next unfinished step.
     subagent ? SPECIALIST_REPLY : `Lead with the answer to the user's question. Write for someone who hasn't seen the progress updates. Use the user's and sources' terms; keep technical details that make the answer more precise. Explain unfamiliar terms where they first matter. Use active voice and put each conclusion beside the reason or evidence that supports it. Translate tool and agent shorthand into what happened and what it means for the reader.
 
 Distinguish observation from inference; never invent tool output or other results. For reviews, lead with the main finding and its location. For changes, report the outcome, material decisions and checks actually run. Explain comparisons, refusals, failures and remaining limits when they affect the answer. Give required updates once, without filler.`,
-    !subagent && surface === "app" && APP_UNRUN_CHECK_RULE,
-    toolNames.includes("ask") && "The `ask` tool blocks until answered.",
-    toolNames.includes("todo") && !subagent && "Track the separate outcomes of multi-step work as they change. A one-step ask or a question gets no list.",
-    !subagent && `Give one short update when creating a multi-task todo list (in that message${surface === "terminal" ? ", after the routing line," : ""} or the next), changing todo phases or plans, encountering a blocker, or delivering the final result of a change. An answer remains an answer even after tool calls.${surface === "terminal" ? " The routing line is not an update." : ""}`,
   ].filter(Boolean).join("\n\n");
 }

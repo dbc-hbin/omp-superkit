@@ -30,7 +30,7 @@ const builders = new Map([
   ["gpt-6-astra", buildGpt6AstraPrompt],
 ]);
 
-export const presetNames = [...builders.keys(), "gpt-6.2"];
+export const presetNames = [...builders.keys(), "gpt-6.2", "gpt-6.3-astra"];
 
 export { GEMINI_ARGON_PRESET, resolvePresetName };
 

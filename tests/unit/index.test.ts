@@ -235,7 +235,7 @@ test("child profiles follow their model while preserving role, assignment, tools
   const tools = [{ type: "function", function: { name: "read", parameters: { type: "object" } } }];
   const hook = handlers.get("before_provider_request")?.[0];
   if (!hook) throw new Error("Expected the provider hook");
-  for (const id of ["claude-haiku-5.5", "gpt-6.1-terra-fast", "gemini-4", "google/gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "deepseek-v4.1-flash", "unknown-model", "gpt-6-astra"]) {
+  for (const id of ["claude-haiku-5.5", "gpt-6.1-terra-fast", "gpt-6.3-astra", "gpt-6.2-astra", "gemini-4", "google/gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "deepseek-v4.1-flash", "unknown-model", "gpt-6-astra"]) {
     ctx.model.id = id;
     ctx.model.name = id;
     const expected = id === "unknown-model"

@@ -10,6 +10,7 @@ import {
   isDeepseekV4ProModel,
   isGlm52Model,
   isGpt62Model,
+  isGpt63AstraModel,
   isGpt6FamilyModel,
   isGrok45Model,
   isGrok46Model,
@@ -69,6 +70,9 @@ function resolveModelAlias(model, claudeCorroboration) {
   if (claude !== undefined) return claudePresetName(claude) ?? null;
   if (isGpt62Model(model)) {
     return "gpt-6.2";
+  }
+  if (isGpt63AstraModel(model)) {
+    return "gpt-6.3-astra";
   }
   if (isGpt6FamilyModel(model)) {
     return "gpt-6-astra";

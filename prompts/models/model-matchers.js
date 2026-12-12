@@ -14,6 +14,9 @@ function matchesModel(model, pattern, exactAlias) {
 export function isGpt62Model(model) {
   return matchesModel(model, /(?:^|[/@:._-])gpt[._-]?6(?:[._-]2|2)[._-](?:astra|sol)(?:$|[/@:._-])/);
 }
+export function isGpt63AstraModel(model) {
+  return matchesModel(model, /(?:^|[/@:._-])gpt[._-]?6[._-]?3[._-]astra(?:$|[/@:._-])/);
+}
 export function isGpt6FamilyModel(model) {
   return matchesModel(model, /(?:^|[/@:._-])gpt[._-]?6(?:(?:[._-]\d+|\d)?[._-](?:astra|sol|luna)|[._-]?1[._-]terra)(?:$|[/@:._-])/);
 }
