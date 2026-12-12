@@ -40,6 +40,9 @@ export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
 			? 'Use language="js" by default for all bridge calls. Use language="py" only when the work needs a Python library, API, or existing Python kernel state.'
 			: `Use language="${js ? "js" : "py"}" for bridge calls.`,
 		'Prefer eval for ordinary bridge calls, even one call with a direct tool available. Use await tool["name"](args) with advertised names and schemas. Return only what you need.',
+		...(js ? [
+			"In JS eval, pass {signal} as the second argument to tool calls. Use AbortController, AbortSignal.timeout() or AbortSignal.any() to cancel unnecessary work as evidence, dependencies or deadlines change. Settle cancelled calls. Preserve required evidence and never race mutations.",
+		] : []),
 		...(enabled.some(tool => tool.name === "bash")
 			? ['Read mounted command help with await tool.bash({"command": "<name> --help"}) inside eval.'] : []),
 		...(enabled.some(tool => tool.name === "task") ? [
