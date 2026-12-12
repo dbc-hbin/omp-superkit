@@ -12,6 +12,10 @@ const messageTypes: string[] = [];
 let continuationState: { kind: string; path: string } | undefined;
 let scenarioRequests = 0;
 let abortProbe: (() => void) | undefined;
+// OMP runs non-blocking task agents as background jobs. Hold the child's
+// replies until the parent has acknowledged the spawn, so the completion
+// notice always starts its own parent turn.
+let childRelease = Promise.withResolvers<void>();
 const stackAbortProbe = "STACK-ABORT-ACTIVE-GRANT";
 const defaultProbeModel = "gpt-6.1-sol";
 const nativeNotices: readonly string[] = ["ultrathink-notice", "orchestrate-notice", "workflow-notice", "jevify-notice"];
@@ -20,6 +24,7 @@ const compactHistory = "SUPERSTACK-COMPACTED-HISTORY";
 const childTrigger = "SUPERSTACK-NATIVE-CHILD-PROBE";
 const childAssignment = "SUPERSTACK-CHILD-ASSIGNMENT";
 const childDone = "SUPERSTACK-CHILD-COMPLETE";
+const childSpawnCall = "superstack-child-probe";
 const moonshotWorkerTrigger = "MOONSHOT-NATIVE-WORKER-PROBE";
 const moonshotAssignment = `Audit one implicit invariant without edits. Read the Moonshot procedure, then reply. ${childAssignment}`;
 const goalBlockerQuote = "Only the owner has the decryption key. It cannot be obtained this session, and no independent work remains.";
@@ -150,6 +155,8 @@ const server = Bun.serve({
     const users = textByRole(body, "user");
     const user = users.at(-1);
     const trigger = user?.trimEnd();
+    if (hasProviderToolResult(body, childSpawnCall)) childRelease.resolve();
+    else if (isChildTurn(body)) await childRelease.promise;
     const childAgent = !textByRole(body, "tool").length && (trigger?.endsWith(childTrigger) ? "scout"
       : trigger?.endsWith(moonshotWorkerTrigger) ? "moonshot-task" : undefined);
     const moonshotWorker = user?.includes(moonshotAssignment) && !isChildTitleRequest(body);
@@ -261,7 +268,7 @@ const server = Bun.serve({
       : historySummary ? compactHistory
       : isChildTitleRequest(body) ? "<title>Superstack Child Probe</title>"
       : user?.includes(childAssignment) ? childDone : "SUPER-PROBE";
-    const delta = childAgent ? { role: "assistant", tool_calls: [{ index: 0, id: "superstack-child-probe", type: "function", function: {
+    const delta = childAgent ? { role: "assistant", tool_calls: [{ index: 0, id: childSpawnCall, type: "function", function: {
       name: "task", arguments: JSON.stringify({
         context: "Isolated loopback transport probe; no edits or other side effects.",
         tasks: [{
@@ -337,6 +344,7 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
   const offset = requests.length;
   continuationState = undefined;
   scenarioRequests = 0;
+  childRelease = Promise.withResolvers<void>();
   servingModel = provider ? "deepseek-v4-flash-superkit-local-probe" : model;
   const cwd = saved?.cwd ?? mkdtempSync(join(root, "workspace-"));
   // An empty --tools allowlist keeps the extensions loaded; --no-tools forbids them.
@@ -570,6 +578,10 @@ function isChildTitleRequest(body: unknown): boolean {
   return textByRole(body, "user").some(text => text.includes(childAssignment)) &&
     textByRole(body, "system", "developer").some(text =>
       text.startsWith("# Task\n") && text.includes("<title>") && text.includes("</title>"));
+}
+
+function isChildTurn(body: unknown): boolean {
+  return !isChildTitleRequest(body) && textByRole(body, "user").some(text => text.includes(childAssignment));
 }
 
 function offeredTools(request: unknown): string[] {
@@ -1023,7 +1035,6 @@ async function checkStackStartupDefault(): Promise<void> {
 async function checkStackChild(useStartupDefault = false): Promise<void> {
   const configPath = join(root, "superstack-child.yml");
   writeFileSync(configPath, [
-    "async:", "  enabled: false",
     "task:", "  batch: true", "  isolation:", "    enabled: false", "  completionProbe: false",
     "  speculativeLaunch: false", "  prewalk: false", "  enableLsp: false", "  maxRecursionDepth: 1",
     "  agentPrewalk: {}", "  agentAdvisor: {}", "  agentModelOverrides:",
@@ -1034,14 +1045,18 @@ async function checkStackChild(useStartupDefault = false): Promise<void> {
     const readsSkill = message === moonshotWorkerTrigger;
     await runRpc([
       ...(useStartupDefault ? [] : [localTurn("/superstack")]),
-      { type: "prompt", message, requests: readsSkill ? 5 : 4, inspect: bodies => {
+      { type: "prompt", message, requests: readsSkill ? 6 : 5, inspect: bodies => {
         const [title] = bodies.filter(isChildTitleRequest);
-        const turns = bodies.filter(body => !isChildTitleRequest(body));
-        assert.equal(turns.length, readsSkill ? 4 : 3, "the native delegation-title request is not a child or parent turn");
+        const childTurns = bodies.filter(isChildTurn);
+        const parentTurns = bodies.filter(body => !isChildTitleRequest(body) && !isChildTurn(body));
+        assert.equal(childTurns.length, readsSkill ? 2 : 1, "the native delegation-title request is not a child turn");
+        // Spawn, acknowledge the background job, then resume on its completion notice.
+        assert.equal(parentTurns.length, 3, "the parent resumes once on the delivered child result");
         for (const body of bodies) assertPrincipleBodies(body, "delegation does not auto-load or append principle bodies");
         assertStackPolicy(title, false, "delegation title");
-        const [parent, child] = turns;
-        const result = turns.at(-1);
+        const [parent] = parentTurns;
+        const [child] = childTurns;
+        const result = parentTurns.at(-1);
         assertStackPolicy(parent, true, "parent before child");
         assert(offeredTools(parent).includes("task"), "native task tool must actually be available for the child probe");
         assert(textByRole(child, "user").some(text => text.includes(childAssignment)), "a real child must receive the assignment");
@@ -1050,10 +1065,11 @@ async function checkStackChild(useStartupDefault = false): Promise<void> {
           const worker = textByRole(child).join("\n");
           assert(worker.includes("# Moonshot Engineering worker") && worker.includes("Implicit invariant audit"),
             "the native worker must receive its new mode-specific instructions");
-          assert(textByRole(turns[2], "tool").some(text => text.includes("### Mode 4: Implicit invariant audit")),
+          assert(textByRole(childTurns[1], "tool").some(text => text.includes("### Mode 4: Implicit invariant audit")),
             "the worker must be able to read the shipped Moonshot Engineering skill");
         }
-        const resultText = textByRole(result, "tool").join("\n");
+        // The background job's result arrives as a user-role completion notice.
+        const resultText = textByRole(result, "user").join("\n");
         assert(resultText.includes(childDone), `native child result missing from ${message}: ${resultText.slice(-900)}`);
         assertStackPolicy(result, true, "parent after child");
       } },
