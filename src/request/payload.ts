@@ -255,7 +255,8 @@ function syncResponsesInput(value: unknown, guidance: string): unknown {
 	// Only touch the leading live instructions. Developer items in the middle
 	// of history (including additional_tools controls) are not the current slot.
 	let end = 0;
-	let owned: { readonly index: number; readonly entry: PayloadObject } | undefined;
+	let kept = false;
+	let next: unknown[] | undefined;
 	for (const item of items) {
 		const entry = payloadObject(item);
 		if (end === 0 && entry?.type === "additional_tools" && entry.role === "developer") {
@@ -265,22 +266,23 @@ function syncResponsesInput(value: unknown, guidance: string): unknown {
 		if (!entry || (entry.role !== "system" && entry.role !== "developer") || (entry.type !== undefined && entry.type !== "message")) break;
 		const part = Array.isArray(entry.content) && entry.content.length === 1 ? payloadObject(entry.content[0]) : undefined;
 		const text = part?.type === "input_text" || part?.type === "text" ? part.text : entry.content;
-		if (typeof text === "string" && standaloneCodeMode.test(text)) owned = { index: end, entry };
+		if (typeof text === "string" && standaloneCodeMode.test(text)) {
+			if (!guidance || kept) {
+				next ??= items.slice(0, end);
+			} else {
+				kept = true;
+				if (text !== guidance) {
+					next = items.slice(0, end);
+					next.push({ ...entry, content: part ? [{ ...part, text: guidance }] : guidance });
+				}
+			}
+		} else {
+			next?.push(item);
+		}
 		end++;
 	}
-	if (owned) {
-		const { index, entry } = owned;
-		if (!guidance) return [...items.slice(0, index), ...items.slice(index + 1)];
-		const updated = rewriteField(entry, "content", content => Array.isArray(content)
-			? rewriteArray(content, part => {
-				const block = payloadObject(part);
-				return block ? rewriteField(block, "text", () => guidance) : part;
-			})
-			: guidance);
-		return updated === entry ? value : [...items.slice(0, index), updated, ...items.slice(index + 1)];
-	}
-	if (!guidance) return value;
-	return [...items.slice(0, end), responsesCodeModeItem(guidance), ...items.slice(end)];
+	if (guidance && !kept) return [...items.slice(0, end), responsesCodeModeItem(guidance), ...items.slice(end)];
+	return next ? next.concat(items.slice(end)) : value;
 }
 
 /** Synchronize the standalone fallback block without rewriting the model role or unrelated text. */
@@ -334,12 +336,15 @@ export function syncCodeModeBlock(payload: unknown, api: string, guidance = "", 
 				const { previous_response_id: removed, ...replay } = body;
 				return guidance ? { ...replay, input: [...body.input, responsesCodeModeItem(guidance)] } : replay;
 			}
-			next = typeof body.instructions === "string"
-				? syncField(body, "instructions", instructions => syncText(instructions, guidance))
-				: Array.isArray(body.input)
-					? rewriteField(body, "input", input => syncResponsesInput(input, guidance))
-					: typeof body.input === "string" && body.instructions === undefined && guidance
-						? { ...body, instructions: guidance } : body;
+			// A retry may gain instructions after we inserted a leading input item.
+			if (typeof body.instructions === "string") {
+				next = syncField(body, "instructions", instructions => syncText(instructions, guidance));
+				next = rewriteField(next, "input", input => syncResponsesInput(input, ""));
+			} else if (typeof body.input === "string" && body.instructions === undefined && guidance) {
+				next = { ...body, instructions: guidance };
+			} else {
+				next = rewriteField(body, "input", input => syncResponsesInput(input, guidance));
+			}
 			break;
 		case "gitlab":
 		case "cursor": return payload;

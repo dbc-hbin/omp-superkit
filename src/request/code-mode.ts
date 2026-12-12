@@ -12,33 +12,37 @@ function supportsLanguage(schema: unknown, language: "py" | "js"): boolean {
 		|| ("oneOf" in schema && Array.isArray(schema.oneOf) && schema.oneOf.some(accepts));
 }
 
-/** OMP owns discovery, execution and the provider-visible tools. Only steer how to use them. */
-export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
-	const parameters = enabled.find(tool => tool.name === "eval")?.parameters;
+export function evalKernels(parameters: unknown) {
 	// OMP returns its callable omptype schema here, not the provider's JSON object.
 	const schema: unknown = typeof parameters === "function" && "toJsonSchema" in parameters
 		&& typeof parameters.toJsonSchema === "function" ? parameters.toJsonSchema() : parameters;
-	if (!schema || typeof schema !== "object" || !("properties" in schema)) return "";
+	if (!schema || typeof schema !== "object" || !("properties" in schema)) return;
 	const properties = schema.properties;
-	if (!properties || typeof properties !== "object" || !("language" in properties)) return "";
+	if (!properties || typeof properties !== "object" || !("language" in properties)) return;
 	const python = supportsLanguage(properties.language, "py");
 	const js = supportsLanguage(properties.language, "js");
-	if (!python && !js) return "";
+	if (python || js) return { python, js };
+}
+
+/** OMP owns discovery, execution and the provider-visible tools. Only steer how to use them. */
+export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
+	const kernels = evalKernels(enabled.find(tool => tool.name === "eval")?.parameters);
+	if (!kernels) return "";
+	const { python, js } = kernels;
 	return [
 		"<omp-code-mode>",
 		python && js
 			? 'Use language="js" by default for all bridge calls. Use language="py" only when the work needs a Python library, API, or existing Python kernel state.'
 			: `Use language="${js ? "js" : "py"}" for bridge calls.`,
-		'Default to eval for ordinary bridge-callable work, even for a single call. A separate top-level schema is not a reason to use it directly. Use await tool["name"](args) with the host’s advertised names and schemas, and return only what you need.',
+		'Prefer eval for ordinary bridge calls, even one call with a direct tool available. Use await tool["name"](args) with advertised names and schemas. Return only what you need.',
 		...(enabled.some(tool => tool.name === "bash")
 			? ['Read mounted command help with await tool.bash({"command": "<name> --help"}) inside eval.'] : []),
 		...(enabled.some(tool => tool.name === "task") ? [
-			"Spawn asynchronous workers with await tool.task(args) inside eval. Run blocking workers through top-level task so their usage is recorded for goal budgets and resumed session cost limits. If that route is unavailable, do not spawn a blocking worker through eval.",
-			...(python ? ["On Windows, when passing Python kernel-defined tools to a worker, finish the Python cell and use the advertised top-level task with `tools`. The Python kernel cannot serve those tools while a cell is running, even while it is awaiting a worker."] : []),
+			"Async workers: await tool.task(args) in eval. For usage accounting, run blocking workers only via top-level task. If unavailable, never substitute eval.",
+			...(python && process.platform === "win32" ? ["On Windows, finish the Python cell before passing kernel-defined tools to a worker via top-level task with `tools`. A running cell cannot serve those tools."] : []),
 		] : []),
-		"While native Prewalk is waiting for its implementation handoff, send the checklist update via top-level todo when offered and the first authorized file change via the native edit/write route (or an outer bash write-class tool command). Resume using eval for ordinary work after the handoff.",
-		"Use the advertised top-level route whenever the host consumes the outer result: for plan or preview decisions (propose, resolve, reject), call the direct tool when offered, or use outer bash for a mounted command. Never dispatch a decision inside eval. The same top-level rule applies to human questions, native waits, session changes and attachments. Never route around a denied call.",
-		"On a restricted turn, such as an AutoLearn capture, obey its permitted routes; a displayed eval schema does not override a restriction on its use.",
+		"For Prewalk handoff, update the checklist via top-level todo if offered. Make the first authorized change via native edit/write or an outer bash write-class tool command, then resume eval.",
+		"Use top-level calls when the host needs the outer result: human questions, native waits, session changes, attachments and plan or preview decisions (propose, resolve, reject). Use the direct tool when offered or outer bash for a mounted command. Never dispatch a decision inside eval. Respect turn restrictions (including AutoLearn) even if eval is visible. Never bypass a denial.",
 		"</omp-code-mode>",
 	].join("\n");
 }

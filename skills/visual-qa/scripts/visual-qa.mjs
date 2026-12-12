@@ -214,44 +214,28 @@ function decodePixels(idat, width, height, bpp) {
   }
   return pixels;
 }
-function normalizeToRgba(pixels, pixelCount, channels) {
+function normalizeToRgba(pixels, { width, height, channels }, transparency) {
+  const pixelCount = width * height;
+  const grayscale = channels <= 2;
+  const alpha = channels === 2 || channels === 4;
+  let key;
+  if (transparency) {
+    if (alpha || transparency.length !== channels * 2)
+      throw new PngDecodeError("invalid tRNS chunk for color type");
+    // Even 8-bit grayscale and RGB keys use 16-bit big-endian samples.
+    key = Array.from({ length: channels }, (_, i) => transparency.readUInt16BE(i * 2));
+    if (key.some(sample => sample > 255))
+      throw new PngDecodeError("tRNS sample exceeds bit depth");
+  }
   const rgba = new Uint8Array(pixelCount * 4);
   let hasTransparent = false;
   for (let i = 0;i < pixelCount; i++) {
     const src = i * channels;
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    let a = 255;
-    switch (channels) {
-      case 1: {
-        const v = pixels[src] ?? 0;
-        r = v;
-        g = v;
-        b = v;
-        break;
-      }
-      case 2: {
-        const v = pixels[src] ?? 0;
-        r = v;
-        g = v;
-        b = v;
-        a = pixels[src + 1] ?? 255;
-        break;
-      }
-      case 3: {
-        r = pixels[src] ?? 0;
-        g = pixels[src + 1] ?? 0;
-        b = pixels[src + 2] ?? 0;
-        break;
-      }
-      default: {
-        r = pixels[src] ?? 0;
-        g = pixels[src + 1] ?? 0;
-        b = pixels[src + 2] ?? 0;
-        a = pixels[src + 3] ?? 255;
-      }
-    }
+    const r = pixels[src];
+    const g = grayscale ? r : pixels[src + 1];
+    const b = grayscale ? r : pixels[src + 2];
+    const transparent = key && r === key[0] && (grayscale || (g === key[1] && b === key[2]));
+    const a = alpha ? pixels[src + channels - 1] : transparent ? 0 : 255;
     const dst = i * 4;
     rgba[dst] = r;
     rgba[dst + 1] = g;
@@ -281,7 +265,7 @@ function decodePng(buffer) {
   }
   const idat = Buffer2.concat(idatChunks.map((chunk) => chunk.data));
   const pixels = decodePixels(idat, header.width, header.height, header.channels);
-  const normalized = normalizeToRgba(pixels, header.width * header.height, header.channels);
+  const normalized = normalizeToRgba(pixels, header, chunks.find(chunk => chunk.type === "tRNS")?.data);
   return {
     width: header.width,
     height: header.height,

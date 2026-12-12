@@ -31,6 +31,7 @@ function clauseKind(clause: string) {
 
 export function classifyRequest(input: ReturnType<typeof superRequest>) {
   const text = visibleSuperText(input.text.slice(input.invocationLength))
+    .replaceAll("<code>chillax</code>", " ")
     .replace(/(?<!\w)'[^'\r\n]+'(?!\w)/g, "").replace(/\0+/g, " ").trim();
   const words = text.replace(lead, "");
   if (input.literalTask) return "restricted";
@@ -38,6 +39,7 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
   let editing = false;
   let restricted = false;
   let sequencedEdit = false;
+  const planning = input.workflow === "super-plan" || input.workflow === "super-research";
   const tasks = text.split(boundary).map(part => {
     const sentence = part.trim();
     const opening = connector.exec(sentence);
@@ -52,9 +54,9 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
     if (!request || negative.test(request)) continue;
     for (const [step, segment] of request.split(sequence).entries()) {
       const head = clauseKind(segment);
-      // A plain conjunction can be inside an infinitive; explicit sequencing isn't.
+      // A planning objective can list several edits without requesting execution.
       const topic = head === "document" && /\b(?:plan|strategy|design|proposal)\b.*\b(?:to|how|whether)\b/i.test(segment);
-      const parts = head === "advice" ? [segment] : segment.split(topic ? carryOut : coordinate);
+      const parts = head === "advice" ? [segment] : segment.split(planning || topic ? carryOut : coordinate);
       for (const [index, part] of parts.entries()) {
         const clause = part.replace(lead, "");
         if (negative.test(clause)) continue;
@@ -68,7 +70,6 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
       }
     }
   }
-  const planning = input.workflow === "super-plan" || input.workflow === "super-research";
   if (fenced || planning && !sequencedEdit) return "restricted";
   if (editing) return "implementation";
   if (restricted) return "restricted";

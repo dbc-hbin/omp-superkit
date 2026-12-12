@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { adapter } from "./adapt-frontend-refs.mjs";
@@ -17,6 +18,12 @@ export class FrontendMaterializationError extends Error {
 }
 
 const initialize = "git submodule update --init --recursive && bun upstream/frontend-source-pins.mjs";
+
+// Exact LF and CRLF outputs of the 0.5.6 adapter (cbfdaea) and its pinned source.
+const retiredTasteDigests = new Set([
+  "dd508eb6ad6c50959b5fb81a804c25a71864dbb902888b3687f2a6c2295c8545",
+  "74f8793edb570b8fd6e55962480d246a5e82b52a2a3339a8ae4662587a694730",
+]);
 
 // Gitlinks and the frontend lock file are the source pins; generation never fetches.
 /** @param {string} repoRoot */
@@ -98,11 +105,17 @@ export function materializeFrontendRefs({ repoRoot = repositoryRoot, targetRoot 
     }
     return { target, bytes: materializedContent(target, source, readFileSync(sourcePath)) };
   });
-  // Running this command explicitly regenerates manifest-owned outputs only.
   for (const { target, bytes } of outputs) {
     const output = join(targetRoot, target);
     mkdirSync(dirname(output), { recursive: true });
     writeFileSync(output, bytes);
+  }
+  // Never follow a link or prune unrecognized local content during an upgrade.
+  const design = join(targetRoot, "references", "design");
+  const retired = join(design, "gpt-tasteskill.md");
+  if (checkedDirectories.has(design) && lstatSync(retired, { throwIfNoEntry: false })?.isFile()) {
+    const digest = createHash("sha256").update(readFileSync(retired)).digest("hex");
+    if (retiredTasteDigests.has(digest)) unlinkSync(retired);
   }
   return { materialized: outputs.length };
 }

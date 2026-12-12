@@ -28,12 +28,13 @@ test("the packed OMP extensions and frontend guides are available after an offli
     const root = join(cwd, "node_modules", name);
     const frontend = join(root, "skills", "frontend");
     const routes = await Bun.file(join(frontend, "SKILL.md")).text();
+    const references = new Set(Array.from(routes.matchAll(/`(references\/[^`\n]+\.md)`/g), match => match[1]));
     for (const guide of [
       "references/web/liquid-glass.md",
       "references/native/apple-liquid-glass.md",
       "references/web/stack-guidance.md",
     ]) {
-      expect(routes).toContain(guide);
+      expect(references.has(guide)).toBe(true);
       expect(await Bun.file(join(frontend, guide)).exists()).toBe(true);
     }
     expect(await Bun.file(join(frontend, "references/design/gpt-tasteskill.md")).exists()).toBe(false);

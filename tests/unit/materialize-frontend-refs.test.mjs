@@ -210,8 +210,13 @@ test("preserves the moved source bodies and strips Taste Skill frontmatter", () 
   expect(existsSync(join(design, "output-skill.md"))).toBe(false);
 });
 
-test("the shipped image guide does not require generating a new image for a supplied reference", () => {
+test("materialization replaces both upstream image policies and preserves adjacent reference links", () => {
   const source = [
+    "---",
+    "name: image-to-code",
+    "description: Upstream generation policy",
+    "---",
+    "",
     "IMPORTANT:",
     "For visual website tasks, you must first generate the design image(s) yourself.",
     "Do not skip image generation when image generation is available.",
@@ -226,18 +231,25 @@ test("the shipped image guide does not require generating a new image for a supp
     "",
     "## Analysis",
     "Before implementing anything, deeply analyze the generated image(s).",
+    "[Example](example.png)",
   ].join("\n");
   const { root, targetRoot } = fixture({ contents: new Map([
     ["imagegen-skills/skills/image-to-code/SKILL.md", source],
   ]) });
   materializeFrontendRefs({ repoRoot: root, targetRoot });
 
-  const guide = readFileSync(join(targetRoot, "references/design/image-to-code-skill.md"), "utf8");
-  expect(guide).toContain("Use a supplied image directly.");
-  expect(guide).toContain("Generate concepts only when");
-  expect(guide).toContain("analyze the supplied or chosen reference image");
-  expect(guide).not.toContain("Do not skip image generation");
-  expect(guide).not.toContain("image generation is mandatory first");
+  const output = "references/design/image-to-code-skill.md";
+  const guide = readFileSync(join(targetRoot, output), "utf8");
+  const links = Array.from(guide.matchAll(/`(\.\.\/[^`\n]+\.md)`|\]\(([^)]+)\)/g), match => match[1] ?? match[2]);
+  expect(links).toEqual(["../runtime.md", "example.png"]);
+
+  // Neither the upstream description nor the replaced policies should leak through.
+  const variant = source.replace("description: Upstream generation policy", "description: Revised upstream policy")
+    .replace("Do not skip image generation when image generation is available.", "A")
+    .replace("For website design requests where visual quality matters, image generation is mandatory first.", "B");
+  const other = fixture({ contents: new Map([["imagegen-skills/skills/image-to-code/SKILL.md", variant]]) });
+  materializeFrontendRefs({ repoRoot: other.root, targetRoot: other.targetRoot });
+  expect(readFileSync(join(other.targetRoot, output), "utf8")).toEqual(guide);
 });
 
 test("suppresses sibling-import bytecode and regenerates repeatably from the source", () => {

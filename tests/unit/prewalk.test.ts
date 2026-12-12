@@ -18,6 +18,7 @@ test.each([
   "Do not implement for now.",
   "Do not change any code until I approve.",
   "/super-run Do not modify any files yet.",
+  "/super-run workflowz <code>chillax</code> Do not modify any files yet.",
   "/refactor Do not implement for now.",
   "/super-run 아직 수정하지 마.",
   "수정하지 말고 원인만 분석해.",
@@ -45,6 +46,8 @@ test.each([
   "Fix the parser. Please do not edit any files.",
   "이 코드가 왜 필요한지 설명해줘.",
   "/super-plan fix login",
+  "/super-plan Fix login and add tests. Plan only.",
+  "/super-research Fix login and update the client.",
   "/skill:super-plan fix login",
   "/skill:super-research implement alternatives",
   "/skill:improve-task-prompt /super-plan migrate the database",
@@ -114,6 +117,7 @@ test.each([
   "/super-run local://approved-plan.md",
   "/skill:super-run local://approved-plan.md",
   "/super-plan plan this, then implement it",
+  "/super-plan Create a design and implement it.",
   "/skill:super-plan 계획 세우고 구현해",
 ])("restores prewalk only for clear implementation requests: %s", prompt => {
   expect(scope(prompt)).toBe("implementation");

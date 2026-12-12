@@ -109,24 +109,24 @@ const EDITION_LINE = 'edition = "2024"\n';
 
 type ProjectOptions = { readonly name: string; readonly path: string };
 
-function cargoInit(projectDir: string, name: string): void {
-  const init = runTool("cargo", ["init", projectDir, "--name", name]);
-  switch (init.kind) {
+function createCargoProject(projectDir: string, name: string): void {
+  const result = runTool("cargo", ["new", "--bin", "--edition", "2024", "--name", name, projectDir]);
+  switch (result.kind) {
     case "ok":
       return;
     case "unavailable":
-      throw new ScaffoldError(`cargo not found (${init.reason}). Install Rust via https://rustup.rs`);
+      throw new ScaffoldError(`cargo not found (${result.reason}). Install Rust via https://rustup.rs`);
     case "failed":
-      throw new ScaffoldError(`cargo init failed:\n${init.stderr}`);
+      throw new ScaffoldError(`cargo new failed:\n${result.stderr}`);
     default:
-      return assertNever(init);
+      return assertNever(result);
   }
 }
 
 function scaffold({ name, path }: ProjectOptions): void {
   const projectDir = join(path, name);
   console.error(`Creating project ${name} at ${projectDir}`);
-  cargoInit(projectDir, name);
+  createCargoProject(projectDir, name);
 
   writeFileSync(join(projectDir, "rust-toolchain.toml"), RUST_TOOLCHAIN_TOML);
   console.error("  wrote rust-toolchain.toml");

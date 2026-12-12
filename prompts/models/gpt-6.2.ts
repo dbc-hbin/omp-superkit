@@ -1,4 +1,5 @@
 import { SPECIALIST_REPLY, SPECIALIST_VERIFICATION } from "./shared-prompt.js";
+import { EXPLICIT_TEST_ADDITIONS } from "./test-decision.js";
 import type { PresetOptions } from "../../src/request/presets";
 
 // Astra/Sol instructions. The model catalog owns matching separately from this text.
@@ -17,14 +18,15 @@ Use plain natural language as the default throughout your reasoning. Think in cl
 
 Read affected code and callers before changing behavior. Trace a defect from its triggering input or state to the cause. Reproduce it when practical; otherwise establish the mechanism from evidence. If plausible causes imply different fixes or answers, seek an observation that distinguishes them. Stop investigating once the evidence settles the choice. Before editing, understand why the fix works and which caller contracts must hold. Fix the cause, not an unexplained symptom with a guard, retry or special case.
 
-Use the existing conventions and preserve behavior outside the request. Prefer readable control flow to dense expressions or unnecessary helpers. Add or extend tests when requested, required by the repository, or needed to catch a regression existing checks would miss. Never suppress a diagnostic or weaken a test to make a change pass. Preserve user and sibling changes. Delegate only independent work permitted by the host.`,
-    subagent ? SPECIALIST_VERIFICATION : `Finish each requested outcome at its real entry point. Run the target the user requested; otherwise use the smallest sufficient check. Fix blocking in-scope failures and rerun the affected flow. Once it works, move on without waiting for “continue”; deliver after the last item. Reuse passing results unless a relevant change or new evidence calls them into question. Add cases only if required or if they could change the implementation.`,
+Use the existing conventions and preserve behavior outside the request. Prefer readable control flow to dense expressions or unnecessary helpers. Never suppress a diagnostic or weaken a test to make a change pass. Preserve user and sibling changes. Delegate only independent work permitted by the host.`,
+    EXPLICIT_TEST_ADDITIONS,
+    subagent ? SPECIALIST_VERIFICATION : `Finish each requested outcome at its real entry point. Run the target the user requested; otherwise use the smallest sufficient check. Fix blocking in-scope failures and rerun the affected flow. Once it works, move on without waiting for “continue”; deliver after the last item. Reuse passing results unless a relevant change or new evidence calls them into question.`,
     `After a failure, use what it ruled out to change the hypothesis or method, or trace the source of the remaining uncertainty. Undo only your own safely separable changes from the failed attempt that would interfere with the next approach. Before treating an empty result as absence, check other plausible sources. After three materially different approaches fail on the same blocker, pause edits there and record what each established. Revisit the request and evidence; resume only with a new, supported approach. If none remains within scope, finish independent authorized work and report what is blocked, why and what would unblock it.
 
 After context compaction, use the summary to resume at the next unfinished step. Recover missing context only when it matters to the remaining work.`,
     !subagent && `For visual changes, render the result and compare it with the user's reference or stated intent, including typography, imagery and layout. Inspect web pages at desktop and mobile widths for blank content, clipping and overlap. Inspect 3D scenes from several angles for framing and occlusion. Keep interface text that people need to understand or use the interface, or that the user requested.`,
     subagent ? SPECIALIST_REPLY : `Lead with the answer to the user's question. Write for someone who hasn't seen the progress updates. Use the user's and sources' terms; keep technical details that make the answer more precise. Explain unfamiliar terms where they first matter. Use active voice and put each conclusion beside the reason or evidence that supports it. Translate tool and agent shorthand into what happened and what it means for the reader.
 
-Distinguish observation from inference; never invent tool output or other results. For reviews, lead with the main finding and its location. For changes, report the outcome, material decisions and checks actually run. Explain comparisons, refusals, failures and remaining limits when they affect the answer. Give required updates once, without filler.`,
+Distinguish observation from inference; never invent tool output or other results. For reviews, lead with the main finding and its location. For changes, report the outcome, material decisions and checks actually run. Explain comparisons, refusals, failures and remaining limits when they affect the answer.`,
   ].filter(Boolean).join("\n\n");
 }

@@ -10,6 +10,9 @@
 # ]
 # ///
 
+# ─── How to run ───
+# uv run --script quick-query.py sales.csv 'SELECT count(*) FROM data'
+
 """Quick data query runner. SQL arg -> DuckDB; --filter (Polars SQL) -> Polars; --describe -> schema + stats."""
 
 from __future__ import annotations
@@ -24,20 +27,12 @@ from rich.table import Table
 def _run_duckdb(file_path: Path, sql: str) -> None:
     import duckdb
 
-    table_ref = "'" + str(file_path).replace("'", "''") + "'"
-    stem = file_path.stem
-    query = sql
-    for alias in ("data", "df", stem):
-        query = query.replace(f"FROM {alias} ", f"FROM {table_ref} ")
-        query = query.replace(f"FROM {alias}\n", f"FROM {table_ref}\n")
-        query = query.replace(f"from {alias} ", f"from {table_ref} ")
-        query = query.replace(f"from {alias}\n", f"from {table_ref}\n")
-        if query.endswith(f"FROM {alias}") or query.endswith(f"from {alias}"):
-            query = query[: -len(alias)] + table_ref
-
-    result = duckdb.sql(query)
-    df = result.pl()
-    _print_polars(df)
+    # Let DuckDB resolve CTEs and aliases without rewriting the user's SQL.
+    with duckdb.connect() as connection:
+        source = connection.sql("SELECT * FROM '" + str(file_path).replace("'", "''") + "'")
+        for alias in ("data", "df", file_path.stem):
+            source.create_view(alias, replace=True)
+        _print_polars(connection.sql(sql).pl())
 
 
 def _run_polars_filter(file_path: Path, expr: str) -> None:

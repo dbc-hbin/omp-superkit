@@ -75,7 +75,8 @@ export function collectPageSnapshot(props: readonly string[], maxElements: numbe
 		}
 		return [...moving].sort()
 	}
-	const all = Array.from(document.querySelectorAll("body, body *"))
+	// Transparent body content can be painted over the document root.
+	const all = Array.from(document.querySelectorAll(":root, body, body *"))
 		.filter((el) => !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "META", "LINK"].includes(el.tagName))
 		.slice(0, maxElements)
 	const indexOf = new Map<Element, number>()

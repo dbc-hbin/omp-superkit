@@ -192,6 +192,12 @@ test.each([
   ["Duo Chat ID on a different provider despite a Claude label", {
     id: "duo-chat-opus-5-5", provider: "custom", name: "Claude Opus 5.5",
   }, undefined],
+  ["Duo Chat label on a non-GitLab deployment", {
+    id: "deployment-42", provider: "custom", name: "Duo Chat Opus 5.5",
+  }, undefined],
+  ["official DeepSeek alias on an opaque deployment", {
+    id: "deployment-42", provider: "deepseek", identity: { logicalId: "deepseek-v4-flash" },
+  }, "deepseek-v4-1-flash"],
   ["Venice's compact ID corroborated by its catalog label", {
     id: "claude-opus-55", provider: "venice", name: "Claude Opus 5.5", identity: { class: "anthropic" },
   }, "claude-opus-5-5"],

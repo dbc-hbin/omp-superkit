@@ -102,12 +102,12 @@ export function resolvePresetName(model) {
   // a generic V4 Flash ID, never a specific revision or another family.
   if (direct === "deepseek-v4-flash" && alias !== undefined &&
       (lineage === undefined || lineage === "unknown" || lineage === "deepseek") &&
-      resolveModelAlias({ id: alias }) === "deepseek-v4-flash-0731") {
+      resolveModelAlias({ id: alias, provider: model.provider }) === "deepseek-v4-flash-0731") {
     return "deepseek-v4-flash-0731";
   }
   if (direct !== undefined) return direct ?? undefined;
 
-  let preset = alias === undefined ? undefined : resolveModelAlias({ id: alias });
+  let preset = alias === undefined ? undefined : resolveModelAlias({ id: alias, provider: model.provider });
   if (preset === undefined && alias !== undefined && logicalId === undefined) {
     // An OpenAI catalog label can append the concrete model to the deployed
     // alias, e.g. "Chat Latest (GPT-5.6 Sol)" for "openai/chat-latest".

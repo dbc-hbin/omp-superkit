@@ -41,7 +41,7 @@ function dossier() {
 function sourcedDossier(format: "html" | "md" = "html") {
   const session = dossier();
   const { succeed, write, bind } = session;
-  const source = write("observed.html", `<article><p>${count}</p><p>${excerpt}</p><p>Attendance rose by 8%.</p></article>`);
+  const source = write("observed.html", `<article><p>${count}</p><p>${excerpt}</p><p>Attendance rose by 8%.</p><p>Return: &minus;9%.</p></article>`);
   write("sources-ledger.md", `[S1] ${origin} Annual review\n`);
   succeed("source", "snapshot", "S1", "--input", source, "--origin", origin);
   const report = write(`report.${format}`, format === "html"
@@ -135,6 +135,8 @@ test.each([
   { value: "12.5 billion visitors", sourceExcerpt: count, kind: "number", issue: "number_mismatch" },
   { value: "12.5 million dollars", sourceExcerpt: count, kind: "number", issue: "number_mismatch" },
   { value: "8 percentage points", sourceExcerpt: "Attendance rose by 8%.", kind: "number", issue: "number_mismatch" },
+  { value: "9%", sourceExcerpt: "9%", kind: "number", issue: "number_mismatch" },
+  { value: "9%", sourceExcerpt: "9%", kind: "quote", issue: "quote_mismatch" },
   { value: "12.5", sourceExcerpt: count, kind: "number", issue: "number_mismatch" },
   { value: "12.5", sourceExcerpt: count, kind: "quote", issue: "quote_mismatch" },
   { value: "Demand met expectations.", sourceExcerpt: excerpt, kind: "quote", issue: "quote_mismatch" },

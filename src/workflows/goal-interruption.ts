@@ -5,7 +5,7 @@ const keepGoing = "Goal not interrupted. Continue the remaining authorized work;
 const wrongAction = "This particular action was refused. Follow the user's existing instruction; do not retry this action or ask permission to pause.";
 const denialType = "omp-super:goal-interruption-denied";
 type Action = "ask" | "pause";
-type Decision = "allow" | "deny-action" | "deny-goal" | "wait-for-job";
+type Decision = "allow" | "deny-action" | "deny-goal" | "wait-for-job" | "unavailable";
 
 function witnesses(branch: readonly SuperSessionEntry[], createdAt: number, key: string, action: Action) {
   let user = "", userTime = 0;
@@ -78,18 +78,20 @@ Return JSON only. Assess the whole goal before judging the proposed action:
 - If an observed external prerequisite blocks ALL remaining authorized work and no safe alternative or independent task remains, return {"decision":"blocked","quote":"...","unblock":"...","answersBlocker":false}. Quote specific current evidence (on a retry with freshFacts, quote the decisive new fact). Name the external change needed. Set answersBlocker true only if the proposed question directly resolves it; an irrelevant question does not erase the blocker.
 - Otherwise return {"decision":"continue"}: neither a pause nor a blocking question is justified. A correction, partial failure, pending job or agent's assertion that it is stuck is not a blocker. Never infer approval or bypass a refusal.`,
   });
-  if (review.assistantMessage.stopReason !== "stop") return "deny-goal";
+  if (review.assistantMessage.stopReason !== "stop") return "unavailable";
   const verdict: unknown = JSON.parse(review.replyText);
-  if (typeof verdict !== "object" || verdict === null || !("decision" in verdict)) return "deny-goal";
+  if (typeof verdict !== "object" || verdict === null || !("decision" in verdict)) return "unavailable";
   if (verdict.decision === "continue") return "deny-goal";
-  if (!("quote" in verdict) || typeof verdict.quote !== "string" || !verdict.quote.trim()) return "deny-goal";
+  if (!("quote" in verdict) || typeof verdict.quote !== "string" || !verdict.quote.trim()) return "unavailable";
   const quote = verdict.quote;
   if (verdict.decision === "user_requested") {
-    if (!("action" in verdict) || (verdict.action !== "pause" && verdict.action !== "ask") || !evidence.user.includes(quote)) return "deny-goal";
+    if (!("action" in verdict) || (verdict.action !== "pause" && verdict.action !== "ask")) return "unavailable";
+    if (!evidence.user.includes(quote)) return "deny-goal";
     return verdict.action === action ? "allow" : "deny-action";
   }
   if (verdict.decision !== "blocked" || !("unblock" in verdict) || typeof verdict.unblock !== "string" ||
-    !verdict.unblock.trim() || !(evidence.user.includes(quote) || [...evidence.observations].some(text => text.includes(quote)))) return "deny-goal";
+    !verdict.unblock.trim() || ("answersBlocker" in verdict && typeof verdict.answersBlocker !== "boolean")) return "unavailable";
+  if (!(evidence.user.includes(quote) || [...evidence.observations].some(text => text.includes(quote)))) return "deny-goal";
   if (freshFacts && !freshFacts.some(fact => fact.includes(quote) || quote.includes(fact))) return "deny-goal";
   if (pending) return "wait-for-job";
   return action === "pause" || ("answersBlocker" in verdict && verdict.answersBlocker === true) ? "allow" : "deny-action";
@@ -113,12 +115,13 @@ export function createInterruptionGuard(pi: Pick<SuperApi, "appendEntry">) {
     reviewing.add(key);
     try {
       const decision = await reviewInterruption(ctx.runEphemeralTurn.bind(ctx), goal.objective, action, question, evidence, pending, freshFacts)
-        .catch(() => "deny-goal");
+        .catch(() => "unavailable" as const);
       if (session !== ctx.sessionManager.getSessionId() || ctx.hasPendingMessages() || workInFlight(ctx) !== pending) return keepGoing;
       const current = witnesses(ctx.sessionManager.getBranch(), goal.createdAt, key, action);
       if (current.user !== evidence.user || current.userTime !== evidence.userTime ||
         current.observations.size !== evidence.observations.size || ![...current.observations].every(text => evidence.observations.has(text))) return keepGoing;
       if (decision === "allow") return;
+      if (decision === "unavailable") return "Interruption assessment unavailable. This attempt was blocked, not denied. Retry the assessment before interrupting the goal.";
       pi.appendEntry(denialType, { key, pending: decision === "wait-for-job", scope: decision === "deny-action" ? action : "goal" });
       return decision === "deny-action" ? wrongAction : keepGoing;
     } finally {

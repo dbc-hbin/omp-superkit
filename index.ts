@@ -219,10 +219,13 @@ Selecting this playbook changes only how you do the authorized task. It does not
     // A revived worker can send its unmarked base even after replaying the start
     // hook. Add usage guidance without taking ownership of that role or assignment.
     if (ownedHost === undefined) return syncGuidance();
-    if (!modelGuidance) return projected;
+    // A retry can restore the marked role after a standalone fallback. The
+    // role now owns the guidance, so retire any separate live copy.
+    const current = syncCodeModeBlock(projected, api);
+    if (!modelGuidance) return current;
     const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
     const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
-    return rewriteToolGuidancePayload(projected, ctx.model.api, prompt, { enabled, workerSelectionInSystem });
+    return rewriteToolGuidancePayload(current, ctx.model.api, prompt, { enabled, workerSelectionInSystem });
   });
   registerPrewalk(pi);
 }

@@ -22,6 +22,9 @@ export function adapter(target, content) {
       ].join("\n"));
     case "references/design/image-to-code-skill.md":
       return content
+        .replace(/^---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/, header =>
+          header.replace(/^description:[^\r\n]*/m,
+            "description: Implement a supplied visual reference directly. Generate concepts only when requested or needed to resolve an open design choice."))
         .replace(
           /IMPORTANT:\r?\nFor visual website tasks,[\s\S]*?(?=\r?\n\r?\n---)/,
           "A user-supplied image is the visual target: analyze it and implement to match. Do not generate a competing target. The generation-only sections below apply when the brief calls for image concepts or when an open visual decision needs them. Use the image tool contract in `../runtime.md`.",

@@ -10,6 +10,8 @@ export function readResearchContinuation(cwd: string, sessionId: string): Contin
   const research: unknown = JSON.parse(raw);
   if (typeof research !== "object" || research === null || !("status" in research) || research.status !== "active" ||
     !("goals" in research) || !Array.isArray(research.goals)) return;
+  // Older checkpoints have no binding. An explicit binding must match this session.
+  if ("run_id" in research && research.run_id !== sessionId) return;
   const goals = research.goals.filter((goal: unknown): goal is Record<string, unknown> => typeof goal === "object" && goal !== null);
   const completedIds = new Set(goals.flatMap(goal => goal.status === "complete" && typeof goal.id === "string" ? [goal.id] : []));
   const ready = goals.some(goal => {

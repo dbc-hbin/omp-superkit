@@ -1,4 +1,4 @@
-import type { ToolInfo } from "./code-mode";
+import { evalKernels, type ToolInfo } from "./code-mode";
 import { adaptResearchRouting } from "./host";
 import { adaptToolGuidance } from "./host-guidance";
 
@@ -300,11 +300,12 @@ export function requestToolView(payload: unknown, api: string, enabled: readonly
 	const cell = enabled.some(tool => tool.name === "eval") ? direct.get("eval") : undefined;
 	const parameters = layout.kind === "devin" ? devinToolSchema(cell?.jsonSchemaString)
 		: payloadObject(cell?.parametersJsonSchema ?? cell?.parameters ?? cell?.input_schema ?? payloadObject(cell?.inputSchema)?.json);
-	const catalog = allowed === undefined && typeof cell?.description === "string" && cell.description.startsWith("One cell per call;")
+	const catalog = allowed === undefined && typeof cell?.description === "string" &&
+		cell.description.startsWith("One cell per call;") && evalKernels(parameters)
 		? /^Session tool names: ([^\r\n]+)\.$/m.exec(cell.description)?.[1]?.split(", ") : undefined;
 	return enabled.flatMap(tool => {
 		if (tool.name === "eval") return parameters ? [{ ...tool, parameters }] : [];
-		if (direct.has(tool.name) || (parameters && catalog?.includes(tool.name))) return [tool];
+		if (direct.has(tool.name) || catalog?.includes(tool.name)) return [tool];
 		return [];
 	});
 }
