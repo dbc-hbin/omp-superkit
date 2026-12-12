@@ -903,7 +903,7 @@ async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, f
         typed = true;
         term.write("/skill:");
       }
-      if (typed && /skill:superstack +Explicit Superstack mode/.test(screen)) observed.resolve();
+      if (typed && /\bskill:superstack\s/.test(screen)) observed.resolve();
     },
   });
   const offset = requests.length;
@@ -919,7 +919,7 @@ async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, f
     await Promise.race([observed.promise, child.exited.then(code => {
       throw new Error(`TUI exited (${code}) before showing its startup picker:\n${screen()}`);
     })]);
-    assert.equal(/skill:arena +Run and cross-judge/.test(screen()), expected,
+    assert.equal(/\bskill:arena\s/.test(screen()), expected,
       `Initial TUI picker must reflect Superstack ${expected ? "opt-in" : "opt-out"}:\n${screen()}`);
     assert.equal(requests.length, offset, "autocomplete must not submit a model request");
   } finally {

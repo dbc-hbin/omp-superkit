@@ -24,3 +24,5 @@ jobs:
       - run: bun install
       - name: Verify startup against the latest stable OMP release
         run: bun run test:host:release
+      - name: Verify the Superstack startup picker and async child delivery
+        run: bun run test:host tests/super-host-check.ts --stack-default-only

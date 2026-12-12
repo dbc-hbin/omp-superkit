@@ -39,7 +39,7 @@ import { requestModelId } from "./src/request/request-tools";
 import type { PresetModel, PresetOptions } from "./src/request/presets";
 import { adaptPrewalkNotice, registerPrewalk } from "./src/workflows/prewalk";
 import type { PrewalkApi } from "./src/workflows/prewalk";
-import { admittedShippedSkill, registerSuper, superDirective } from "./src/workflows/super";
+import { admittedShippedSkill, registerSuper, superDirective, superDirectiveType } from "./src/workflows/super";
 import type { SuperApi, SuperContext } from "./src/workflows/super";
 import { registerSuperstackKeyword } from "./src/workflows/superstack-keyword";
 import { registerUpdateCheck, type UpdateCheckApi } from "./src/update-check";
@@ -51,6 +51,7 @@ interface PromptContext extends SuperContext {
 }
 interface ModelPromptApi {
   setLabel(label: string): void;
+  registerMessageRenderer?(customType: string, renderer: () => string): void;
   getAllTools(): ToolInfo[];
   on(event: "before_agent_start", handler: (event: { systemPrompt: string[] }, ctx: PromptContext) => { systemPrompt: string[] } | undefined): void;
   on(event: "context", handler: (event: { messages: Record<string, unknown>[] }, ctx: PromptContext) => { messages: Record<string, unknown>[] } | undefined): void;
@@ -70,6 +71,10 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
 
 export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   pi.setLabel("omp-superkit");
+  // OMP binds message renderers before the first frame. Register here so the
+  // skill gate also precedes the initial picker on cached starts. Directives
+  // stay hidden; if displayed, omit internal paths and session IDs.
+  pi.registerMessageRenderer?.(superDirectiveType, () => "SUPER workflow directive");
   const { findScopedSettings } = "pi" in pi
     ? await import("@oh-my-pi/pi-coding-agent/config/settings") : {};
   registerSuper(pi, {

@@ -99,6 +99,7 @@ export interface SuperApi {
 
 // Keep persisted session keys, policy markers and shipped CLI flags stable.
 const stateType = "omp-super:state";
+export const superDirectiveType = "omp-super:directive";
 const skillRoot = fileURLToPath(new URL("../../skills/", import.meta.url));
 const superCommand = "super";
 const literalTaskWorkflows = new Set(["improve-task-prompt", "restate-user-intent", "reframe-with-domain-terms", "unslop"]);
@@ -448,7 +449,7 @@ export function registerSuper(pi: SuperApi, {
       pointers.unshift("<omp-super-reminder>SUPER mode is already active. Resume the existing OMP goal or selected workflow state; do not create a duplicate goal or repeat completed work.</omp-super-reminder>");
       rearmed = false;
     }
-    return { systemPrompt: blocks, ...(pointers.length ? { message: { customType: "omp-super:directive", content: pointers.join("\n"), display: false as const } } : {}) };
+    return { systemPrompt: blocks, ...(pointers.length ? { message: { customType: superDirectiveType, content: pointers.join("\n"), display: false as const } } : {}) };
   });
 
   pi.on("session_stop", (event, ctx) => {
