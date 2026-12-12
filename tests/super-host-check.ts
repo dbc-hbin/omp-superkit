@@ -1607,7 +1607,7 @@ async function checkStandaloneWorkflows(): Promise<void> {
     "maintain-verification-skill": "Audit the existing live verification skill and drive each mapped feature.",
     "create-formal-verification-skill": "Author a reusable formal check of this retry invariant.",
     "maintain-formal-verification-skill": "Reconcile the formal model after the state transitions changed.",
-    recall: "이 저장 형식 작업은 어디까지 했지?",
+    "reconstruct-prior-work": "이 저장 형식 작업은 어디까지 했지?",
     "skill-authoring": "Draft a reusable skill without installing it.",
     "trace-forensics": "Diagnose an existing CPU profile without attaching to a running process.",
     refactor: "Simplify the parser without changing which inputs it accepts.",
