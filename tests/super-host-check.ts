@@ -893,17 +893,27 @@ async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, f
   const observed = Promise.withResolvers<void>();
   const decoder = new TextDecoder();
   let output = "";
-  let typed = false;
+  // OMP defers extensions that register no providers until after the first
+  // paint. The same synchronous registration that installs the skill gate
+  // adds this command, so its listing proves the gate is live. It lists no
+  // skill rows, so the picker below must draw every row it shows.
+  const loadProbe = "/stop-continuation";
+  let phase: "start" | "loading" | "picker" = "start";
+  let pickerStart = 0;
+  const picker = () => Bun.stripANSI(output.slice(pickerStart));
   const terminal = new Bun.Terminal({
     cols: 120, rows: 32,
     data(term, bytes) {
       output += decoder.decode(bytes, { stream: true });
       const screen = Bun.stripANSI(output);
-      if (!typed && screen.includes("╰─") && screen.includes(defaultProbeModel)) {
-        typed = true;
-        term.write("/skill:");
-      }
-      if (typed && /skill:superstack +Explicit Superstack mode/.test(screen)) observed.resolve();
+      if (phase === "start" && screen.includes("╰─") && screen.includes(defaultProbeModel)) {
+        phase = "loading";
+        term.write(loadProbe);
+      } else if (phase === "loading" && screen.includes("Stop automatic SUPER continuation")) {
+        phase = "picker";
+        pickerStart = output.length;
+        term.write("\x7f".repeat(loadProbe.length) + "/skill:");
+      } else if (phase === "picker" && /skill:superstack +Explicit Superstack mode/.test(picker())) observed.resolve();
     },
   });
   const offset = requests.length;
@@ -919,8 +929,8 @@ async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, f
     await Promise.race([observed.promise, child.exited.then(code => {
       throw new Error(`TUI exited (${code}) before showing its startup picker:\n${screen()}`);
     })]);
-    assert.equal(/skill:arena +Run and cross-judge/.test(screen()), expected,
-      `Initial TUI picker must reflect Superstack ${expected ? "opt-in" : "opt-out"}:\n${screen()}`);
+    assert.equal(/skill:arena +Use for an explicit Arena request/.test(picker()), expected,
+      `TUI skill picker must reflect Superstack ${expected ? "opt-in" : "opt-out"}:\n${screen()}`);
     assert.equal(requests.length, offset, "autocomplete must not submit a model request");
   } finally {
     clearTimeout(timer);
