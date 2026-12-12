@@ -9,6 +9,7 @@ const NAMED_ENTITIES = {
 	QUOT: '"', ldquo: "“", rdquo: "”", rdquor: "”", lsquo: "‘", rsquo: "’", rsquor: "’",
 	OpenCurlyDoubleQuote: "“", CloseCurlyDoubleQuote: "”", OpenCurlyQuote: "‘", CloseCurlyQuote: "’",
 	laquo: "«", raquo: "»", lsaquo: "‹", rsaquo: "›", dollar: "$", pound: "£", euro: "€", yen: "¥",
+	percnt: "%", permil: "‰", pertenk: "‱", deg: "°", micro: "µ", sup2: "²", sup3: "³",
 }
 const MAX_REFERENCE_BODY = Math.max(8, ...Object.keys(NAMED_ENTITIES).map((name) => name.length))
 

@@ -33,6 +33,8 @@ Options:
   -h, --help    Show this help`;
 
 const TEMPLATES_DIR = join(import.meta.dir, "templates");
+// env v11.4.2 requires Go 1.26. Keep the starter usable on Go 1.23.
+const ENV_VERSION = "v11.4.1";
 
 const LAYOUT = [
   "cmd/server",
@@ -45,7 +47,7 @@ const LAYOUT = [
 ] as const;
 
 const FILES = [
-  { template: ".golangci.yml", output: ".golangci.yml", substitute: false },
+  { template: ".golangci.yml.tmpl", output: ".golangci.yml", substitute: true },
   { template: "Taskfile.yml", output: "Taskfile.yml", substitute: false },
   { template: ".editorconfig", output: ".editorconfig", substitute: false },
   { template: "gitignore", output: ".gitignore", substitute: false },
@@ -84,14 +86,27 @@ function substitute(template: string, file: string, values: ReadonlyMap<string, 
 function initGoModule(projectDir: string, module: string): void {
   const init = runTool("go", ["mod", "init", module], projectDir);
   switch (init.kind) {
-    case "ok":
+    case "ok": {
+      // `go mod init` otherwise inherits the generator's local toolchain.
+      const edit = runTool(
+        "go",
+        ["mod", "edit", "-go=1.23", `-require=github.com/caarlos0/env/v11@${ENV_VERSION}`],
+        projectDir,
+      );
+      if (edit.kind !== "ok") {
+        throw new ScaffoldError(`go mod edit failed: ${edit.kind === "failed" ? edit.stderr : edit.reason}`);
+      }
       console.error(`  ran go mod init ${module}`);
       return;
+    }
     case "unavailable":
     case "failed": {
       const detail = init.kind === "unavailable" ? init.reason : `exit ${init.status}: ${init.stderr.trim()}`;
       console.error(`  warn go mod init failed (${detail}); writing fallback go.mod`);
-      writeFileSync(join(projectDir, "go.mod"), `module ${module}\n\ngo 1.23\n`);
+      writeFileSync(
+        join(projectDir, "go.mod"),
+        `module ${module}\n\ngo 1.23\n\nrequire github.com/caarlos0/env/v11 ${ENV_VERSION}\n`,
+      );
       return;
     }
     default:
@@ -125,7 +140,7 @@ function scaffold(options: ProjectOptions): void {
   writeFiles(projectDir, options);
 
   console.error(`\nDone! cd ${projectDir}`);
-  console.error("  go get github.com/caarlos0/env/v11");
+  console.error("  go mod tidy");
   console.error("  task        # fmt + lint + test");
 }
 

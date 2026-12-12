@@ -1,3 +1,4 @@
+import { codeModeFooter } from "./code-mode";
 import { PRESET_REGION } from "./host";
 import { payloadObject, requestLayout, rewriteArray, rewriteField, rewriteKiroCurrentInput } from "./request-tools";
 
@@ -214,35 +215,57 @@ function syncBlocks(value: unknown, guidance: string, typed: boolean): unknown {
 	return next.length === blocks.length && next.every((item, index) => item === blocks[index]) ? value : next;
 }
 
-function syncChatContent(value: unknown, guidance: string): unknown {
-	if (Array.isArray(value)) {
-		// A gateway may wrap a string (including our terminal paragraph) in
-		// a typed content block. Reuse that paragraph instead of appending.
-		const tail = payloadObject(value.at(-1));
-		if (tail?.type === "text" && typeof tail.text === "string") {
-			const prefix = syncText(tail.text, "");
-			if (typeof prefix === "string" && prefix !== tail.text) {
-				const updated = rewriteField(tail, "text", text => syncText(text, guidance));
-				return updated === tail ? value : [...value.slice(0, -1), updated];
-			}
-		}
+function syncChatContent(value: unknown, guidance: string, first: boolean): unknown {
+	// After a host prepend, a mixed message may contain quotations alongside
+	// real guidance. A generated block never confers ownership on its neighbors.
+	if (!Array.isArray(value)) {
+		if (!first && (typeof value !== "string" || (!value.endsWith(codeModeFooter) &&
+			!(value.startsWith("<omp-code-mode>\n") && standaloneCodeMode.test(value))))) return value;
+		return syncText(value, guidance);
 	}
-	return syncBlocks(value, guidance, true);
+	const blocks: readonly unknown[] = value;
+	const generatedOnly = !first || blocks.some(block => {
+		const item = payloadObject(block);
+		return item?.type === "text" && typeof item.text === "string" && item.text.endsWith(codeModeFooter);
+	});
+	let found = false;
+	const next = blocks.flatMap((block, index) => {
+		const item = payloadObject(block);
+		if (item?.type !== "text" || typeof item.text !== "string") return [block];
+		// Gateways can also wrap a coalesced string in a typed text block.
+		if (generatedOnly && !item.text.endsWith(codeModeFooter)) return [block];
+		if (!generatedOnly && index !== blocks.length - 1 && !standaloneCodeMode.test(item.text)) return [block];
+		const prefix = syncText(item.text, "");
+		if (prefix === item.text) return [block];
+		const text = found || !guidance ? prefix : syncText(item.text, guidance);
+		found = true;
+		return text === undefined ? [] : [rewriteField(item, "text", () => text)];
+	});
+	if (guidance && !found && first) next.push({ type: "text", text: guidance });
+	return next.length === blocks.length && next.every((item, index) => item === blocks[index]) ? value : next;
 }
 
 function syncChatMessages(value: unknown, guidance: string): unknown {
 	if (!Array.isArray(value)) return value;
 	const items: readonly unknown[] = value;
-	const first = payloadObject(items[0]);
-	if (!first || (first.role !== "system" && first.role !== "developer")) {
-		return guidance ? [{ role: "system", content: guidance }, ...items] : value;
+	const leading: PayloadObject[] = [];
+	for (const item of items) {
+		const entry = payloadObject(item);
+		if (!entry || (entry.role !== "system" && entry.role !== "developer") || (entry.type !== undefined && entry.type !== "message")) break;
+		leading.push(entry);
 	}
-	// OMP may have already coalesced all instructions into one message for a
-	// template that rejects a second system message. Reuse that leading slot.
-	const content = syncChatContent(first.content, guidance);
-	if (content === first.content) return value;
-	if (content === undefined && Object.keys(first).length === 2) return items.slice(1);
-	return [{ ...first, content: content ?? "" }, ...items.slice(1)];
+	if (!leading.length) return guidance ? [{ role: "system", content: guidance }, ...items] : value;
+	// A retry can prepend host instructions ahead of our fallback. Refresh
+	// its existing slot if present; otherwise reuse the first live message.
+	const owned = guidance ? leading.findIndex((entry, index) => syncChatContent(entry.content, "", index === 0) !== entry.content) : -1;
+	const next = leading.flatMap((entry, index) => {
+		const content = syncChatContent(entry.content, index === Math.max(0, owned) ? guidance : "", index === 0);
+		if (content === entry.content) return [entry];
+		if ((content === undefined || (Array.isArray(content) && !content.length)) && Object.keys(entry).length === 2) return [];
+		return [{ ...entry, content: content ?? "" }];
+	});
+	return next.length === leading.length && next.every((item, index) => item === items[index])
+		? value : [...next, ...items.slice(leading.length)];
 }
 
 function responsesCodeModeItem(guidance: string) {

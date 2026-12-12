@@ -60,6 +60,33 @@ test("Research checkpoint and report CLI entry points run under Node", () => {
   }
 });
 
+test("the Python scaffolder refuses to replace an edited script", () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "super-python-"));
+  const output = join(temp.path, "mine.py");
+  const create = () => Bun.spawnSync([process.execPath, join(root, "programming/scripts/python/new-script.ts"),
+    "mine", "--output", output], { cwd: temp.path });
+  expect(create().exitCode).toBe(0);
+  writeFileSync(output, "# hand edited copy");
+  expect(create().exitCode).toBe(1);
+  expect(readFileSync(output, "utf8")).toBe("# hand edited copy");
+});
+
+test("image-diff compares decoded rows, not Adam7 pass order", () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "super-png-"));
+  // 1x3 RGB pixels with red values 10,40,90. Adam7 stores the last row before the middle row.
+  const reference = join(temp.path, "adam7.png");
+  writeFileSync(reference, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAADCAIAAAGquMJDAAAAFElEQVR4nGPgYmBgiGJgYNBgYAAAA2gAjRuNqWoAAAAASUVORK5CYII=", "base64"));
+  for (const [encoded, diffPixels] of [
+    ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAADCAIAAADdv/LVAAAAFElEQVR4nGPgYmBg0GBgYIhiYAAAAqAAjQiQl2cAAAAASUVORK5CYII=", 0],
+    ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAADCAIAAADdv/LVAAAAFElEQVR4nGPgYmBgiGJgYNBgYAAAA2gAjRuNqWoAAAAASUVORK5CYII=", 2],
+  ] as const) {
+    const actual = join(temp.path, "plain.png");
+    writeFileSync(actual, Buffer.from(encoded, "base64"));
+    const result = runNode(temp.path, "visual-qa/scripts/visual-qa.mjs", 0, "image-diff", reference, actual);
+    expect(JSON.parse(result.stdout.toString())).toMatchObject({ totalPixels: 3, diffPixels });
+  }
+});
+
 test("shipped TUI evidence CLI measures ANSI CJK widths and rejects invalid dimensions", () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "omp-skill-cli-"));
   const visual = (status: number, ...args: string[]) => runNode(process.cwd(), "visual-qa/scripts/visual-qa.mjs", status, ...args);

@@ -172,7 +172,14 @@ export function parseHtml(source) {
 			top().children.push(node)
 			if (tag.name === "body") sawBody = true
 			if (tag.attrs.id) root.ids.set(tag.attrs.id, (root.ids.get(tag.attrs.id) ?? 0) + 1)
-			if (RAW_TAGS.has(tag.name)) {
+			if (tag.name === "textarea" || tag.name === "title") {
+				// RCDATA decodes character references but never creates child elements.
+				const [innerEnd, resume] = findRawClose(src, tag.end, tag.name)
+				stack.push(node)
+				flushText(innerEnd)
+				stack.pop()
+				at = textStart = resume
+			} else if (RAW_TAGS.has(tag.name)) {
 				node.raw = ""
 				if (!tag.selfClosing) {
 					const [innerEnd, resume] = findRawClose(src, tag.end, tag.name)

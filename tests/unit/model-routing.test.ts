@@ -131,6 +131,7 @@ test.each([
   [{ id: "deployment-42", identity: { class: "meta" }, name: "Gemini 4 Carbon" }, "gemini-4-argon"],
   [{ id: "anthropic/claude-opus-4.8", name: "Gemini 4 Carbon" }, "gemini-4-argon"],
   [{ id: "gemini-gateway/claude-opus-5.5" }, "claude-opus-5-5"],
+  [{ id: "gemini-gateway/claude-opus-5.5", name: "gemini-gateway/claude-opus-5.5" }, "claude-opus-5-5"],
   [{ id: "gemma-4", provider: "gemini-gateway" }, undefined],
 ] satisfies readonly (readonly [ModelReference, string | undefined])[])("selects shared Argon from model names, not the provider or gateway alone: %j", (model, preset) => {
   expect(resolvePresetName(model)).toBe(preset);

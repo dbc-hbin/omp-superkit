@@ -4,7 +4,8 @@
 // Each gate is { codes, skip?(ctx), run(ctx) -> Defect[] } over the context built by
 // gates-static.mjs. Plain Node ESM, node: builtins and siblings only.
 
-import { join } from "node:path"
+import { join, sep } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { proseText } from "./html-lite.mjs"
 
@@ -14,12 +15,29 @@ const DEFINITION_TAGS = new Set(["p", "li", "dd", "dt", "td"])
 const DEFINITION_LINE = /^\[(S|Source\s*)(\d+)\]/i
 const MIN_DEFINITIONS = 3
 const NOT_RELATIVE = /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/i
+const trimAscii = (value) => value.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "")
 
 function headingNodes(ctx, tags) {
 	return ctx.elements.map(({ node }) => node).filter((node) => tags.includes(node.tag))
 }
 
-/** Local references an asset gate checks: img src, source srcset, stylesheet href, script src. */
+// Commas inside a URL (including a data URI) belong to the URL. A trailing
+// comma ends a candidate; otherwise skip its descriptors up to the separator.
+function* srcsetUrls(value) {
+	// HTML separates candidates on ASCII whitespace; NBSP is a URL character.
+	const token = /[^ \t\n\f\r,][^ \t\n\f\r]*/g
+	for (let match; (match = token.exec(value));) {
+		const url = match[0].replace(/,+$/, "")
+		yield url
+		if (url === match[0]) {
+			const comma = value.indexOf(",", token.lastIndex)
+			if (comma < 0) break
+			token.lastIndex = comma + 1
+		}
+	}
+}
+
+/** Local references an asset gate checks: img src, img/source srcset, stylesheet href, script src. */
 function assetReferences(ctx) {
 	const refs = []
 	for (const node of ctx.all) {
@@ -27,18 +45,36 @@ function assetReferences(ctx) {
 		if (node.tag === "img" && attrs.src) refs.push({ node, url: attrs.src })
 		else if (node.tag === "script" && attrs.src) refs.push({ node, url: attrs.src })
 		else if (node.tag === "link" && attrs.href && /(?:^|\s)stylesheet(?:\s|$)/i.test(attrs.rel ?? "")) refs.push({ node, url: attrs.href })
-		else if (node.tag === "source" && attrs.srcset) {
-			for (const candidate of attrs.srcset.split(",")) {
-				const url = candidate.trim().split(/\s+/)[0]
-				if (url) refs.push({ node, url })
-			}
+		if ((node.tag === "source" || node.tag === "img") && attrs.srcset) {
+			for (const url of srcsetUrls(attrs.srcset)) refs.push({ node, url })
 		}
 	}
-	return refs.filter(({ url }) => url.trim() && !NOT_RELATIVE.test(url.trim()))
+	for (const ref of refs) ref.url = trimAscii(ref.url)
+	return refs.filter(({ url }) => url && !NOT_RELATIVE.test(url))
+}
+
+function assetDirectory(ctx) {
+	const base = ctx.all.find(node => node.tag === "base" && node.attrs.href !== undefined &&
+		!ctx.util.closest(node, ancestor => ancestor.tag === "template" || ancestor.tag === "noscript"))
+	const href = trimAscii(base?.attrs.href ?? "")
+	if (!href || href.startsWith("#")) return ctx.baseDir
+	const documentUrl = pathToFileURL(ctx.baseDir + sep)
+	// An invalid or forbidden base leaves the document's fallback URL in effect.
+	if (!URL.canParse(href, documentUrl)) return ctx.baseDir
+	const target = new URL(href, documentUrl)
+	if (target.protocol === "data:" || target.protocol === "javascript:") return ctx.baseDir
+	// Absolute and remote assets are outside this local, relative-file gate.
+	if (NOT_RELATIVE.test(href) || target.protocol !== "file:" || target.host) return null
+	try {
+		return fileURLToPath(new URL(".", target))
+	} catch {
+		// Keep malformed %-escapes literal, as for individual asset URLs.
+		return join(ctx.baseDir, href.replace(/[?#].*$/, "").replace(/[^/]*$/, ""))
+	}
 }
 
 function localPath(baseDir, url) {
-	const bare = url.trim().replace(/[?#].*$/, "")
+	const bare = url.replace(/[?#].*$/, "")
 	let decoded = bare
 	try {
 		decoded = decodeURIComponent(bare)
@@ -97,9 +133,11 @@ export const structureGates = [
 		codes: ["broken_asset_reference"],
 		skip: (ctx) => !ctx.baseDir,
 		run(ctx) {
+			const directory = assetDirectory(ctx)
+			if (!directory) return []
 			const defects = []
 			for (const { node, url } of assetReferences(ctx)) {
-				const problem = assetProblem(ctx.fs, localPath(ctx.baseDir, url))
+				const problem = assetProblem(ctx.fs, localPath(directory, url))
 				if (problem) defects.push(ctx.defect("broken_asset_reference", node, `<${node.tag}> asset "${url}" ${problem}`))
 			}
 			return defects

@@ -1486,10 +1486,14 @@ describe("evidence-bound SUPER continuations", () => {
       const signal = new AbortController().signal;
       host.prepare("/super-research continue selected work", "extension");
       expect(host.emit("session_stop", { signal })).toBeUndefined();
+      host.prepare('[IMPORTANT: User invoked the "super-research" skill; follow its instructions.]\nExplain this transcript only.', "rpc");
+      expect(host.emit("session_stop", { signal })).toBeUndefined();
       host.prepare("/super-research continue selected work", "rpc");
       expect(host.emit("session_stop", { signal })).toMatchObject({
         continue: true, additionalContext: expect.stringContaining(path),
       });
+      expect(host.emit("session_stop", { signal })).toBeUndefined();
+      host.prepare("Status only. Do not resume research.", "rpc");
       expect(host.emit("session_stop", { signal })).toBeUndefined();
       state.attempt++;
       writeFileSync(path, JSON.stringify(state));

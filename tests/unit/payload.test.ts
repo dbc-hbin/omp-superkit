@@ -491,6 +491,8 @@ describe("syncCodeModeBlock", () => {
 		for (const role of ["system", "developer"]) {
 			const leading = { role, content: `Provider prefix\r\n\r\n${mixed}\r\n`, name: "policy" };
 			const payload = { model: "qwen-3", messages: [leading, ...history], metadata: { text: stale } };
+			const retry = { ...payload, messages: [leading, { role: "system", content: stale }, ...history] };
+			expect(syncCodeModeBlock(retry, "openai-completions")).toEqual(payload);
 			const appended = syncCodeModeBlock(payload, "openai-completions", stale);
 			const updated = syncCodeModeBlock(appended, "openai-completions", current);
 			expect(updated).toEqual({ ...payload, messages: [{ ...leading, content: `${leading.content}\n\n${current}` }, ...history] });

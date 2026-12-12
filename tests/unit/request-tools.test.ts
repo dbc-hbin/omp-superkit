@@ -12,6 +12,13 @@ const response = <T extends { readonly name: string }>(tool: T) => ({ type: "fun
 const taskDescription = "Read-only research MUST use `scout` only when files unknown.";
 
 describe("requestToolView", () => {
+	test("Responses advertises the native freeform patch in place of edit only when available", () => {
+		const tools = [{ type: "custom", name: "apply_patch" }, response(read)];
+		const editors = [read, { name: "edit" }];
+		expect(requestToolView({ tools }, "openai-responses", editors)).toEqual([read, { name: "apply_patch" }]);
+		expect(requestToolView({ tools, tool_choice: response(read) }, "openai-responses", editors)).toEqual([read]);
+	});
+
 	test("uses the effective native eval schema across concrete tool transports", () => {
 		const anthTool = { name: "_eval", input_schema: wireSchema };
 		const googleTools = [{ functionDeclarations: [{ name: "eval", parametersJsonSchema: wireSchema }] }];

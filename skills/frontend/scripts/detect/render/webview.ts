@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
-import { fileURLToPath, pathToFileURL } from "node:url"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { collectPageSnapshot, SCRIPT_ERROR_PROBE } from "../snapshot/collect"
 import { STYLE_PROPS } from "../snapshot/style-props"
 import type { PageSnapshot } from "../types"
@@ -11,8 +11,15 @@ import { CONTENT_STRESS_SCRIPT, RenderError, type RenderRequest, type RenderTarg
 const MAX_ELEMENTS = 20_000
 const SETTLE_FRAMES = "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))"
 
-function withProbe(html: string, baseHref?: string): string {
-	return insertAfterProlog(html, `${baseHref ? `<base href="${baseHref}">` : ""}<script>${SCRIPT_ERROR_PROBE}</script>`)
+// A WebArchive gives WebKit the instrumented bytes at the original file URL.
+// WebKit then applies authored bases as it parses them, just as for the source.
+function webArchive(html: string, url: URL): string {
+	return `<plist version="1.0"><dict><key>WebMainResource</key><dict>
+		<key>WebResourceURL</key><string>${Bun.escapeHTML(url.href)}</string>
+		<key>WebResourceMIMEType</key><string>text/html</string>
+		<key>WebResourceTextEncodingName</key><string>UTF-8</string>
+		<key>WebResourceData</key><data>${Buffer.from(html).toString("base64")}</data>
+	</dict></dict></plist>`
 }
 
 function isSnapshot(value: unknown): value is PageSnapshot {
@@ -24,9 +31,10 @@ export function createWebViewRenderer(options: { readonly backend?: "webkit" | "
 	const scratch = mkdtempSync(join(tmpdir(), "frontend-detect-"))
 	let counter = 0
 	const chrome = options.backend === "chrome" || (options.backend === undefined && process.platform !== "darwin")
-	const writePage = (html: string, baseHref?: string): string => {
-		const file = join(scratch, `page-${counter++}.html`)
-		writeFileSync(file, withProbe(html, baseHref))
+	const writePage = (html: string, url?: URL): string => {
+		const page = insertAfterProlog(html, `<script>${SCRIPT_ERROR_PROBE}</script>`)
+		const file = join(scratch, `page-${counter++}.${url ? "webarchive" : "html"}`)
+		writeFileSync(file, url ? webArchive(page, url) : page)
 		return pathToFileURL(file).href
 	}
 	const open = async (view: Bun.WebView, target: RenderTarget): Promise<void> => {
@@ -37,8 +45,8 @@ export function createWebViewRenderer(options: { readonly backend?: "webkit" | "
 			return view.navigate(target.url)
 		}
 		if (target.url.startsWith("file:")) {
-			const path = fileURLToPath(target.url)
-			return view.navigate(writePage(readFileSync(path, "utf8"), pathToFileURL(`${dirname(path)}/`).href))
+			const url = new URL(target.url)
+			return view.navigate(writePage(readFileSync(url, "utf8"), url))
 		}
 		return view.navigate(target.url)
 	}

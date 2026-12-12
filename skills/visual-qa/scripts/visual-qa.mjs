@@ -147,11 +147,13 @@ function parseHeader(data) {
   if (data.length < 13) {
     throw new PngDecodeError("invalid IHDR chunk length");
   }
+  if (data[12] > 1) throw new PngDecodeError(`unsupported interlace method ${data[12]}`);
   const colorType = data[9] ?? 0;
   return {
     width: data.readUInt32BE(0),
     height: data.readUInt32BE(4),
     bitDepth: data[8] ?? 0,
+    interlaced: data[12] === 1,
     colorType,
     channels: channelsForColorType(colorType)
   };
@@ -196,21 +198,33 @@ function unfilterRow(filterType, row, prev, bpp) {
   }
   return out;
 }
-function decodePixels(idat, width, height, bpp) {
+// Each Adam7 pass is a separate filtered image: x/y origin, then x/y stride.
+const adam7 = [
+  [0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4],
+  [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]
+];
+function decodePixels(idat, { width, height, channels: bpp, interlaced }) {
   const inflated = inflateSync(idat);
-  const rowBytes = width * bpp;
-  if (inflated.length < height * (rowBytes + 1)) {
+  if (inflated.length < height * (width * bpp + 1)) {
     throw new PngDecodeError("truncated image data");
   }
   const pixels = Buffer2.alloc(width * height * bpp);
-  let prev = null;
-  for (let y = 0;y < height; y++) {
-    const rowStart = y * (rowBytes + 1);
-    const filterType = inflated[rowStart] ?? 0;
-    const filtered = inflated.subarray(rowStart + 1, rowStart + 1 + rowBytes);
-    const row = unfilterRow(filterType, filtered, prev, bpp);
-    row.copy(pixels, y * rowBytes);
-    prev = row;
+  let offset = 0;
+  for (const [left, top, dx, dy] of interlaced ? adam7 : [[0, 0, 1, 1]]) {
+    if (left >= width) continue;
+    const rowBytes = Math.ceil((width - left) / dx) * bpp;
+    let prev = null;
+    for (let y = top; y < height; y += dy) {
+      const filter = inflated[offset++];
+      if (offset + rowBytes > inflated.length) throw new PngDecodeError("truncated image data");
+      const row = unfilterRow(filter, inflated.subarray(offset, offset + rowBytes), prev, bpp);
+      offset += rowBytes;
+      if (dx === 1) row.copy(pixels, y * width * bpp);
+      else for (let x = left, src = 0; x < width; x += dx, src += bpp) {
+        row.copy(pixels, (y * width + x) * bpp, src, src + bpp);
+      }
+      prev = row;
+    }
   }
   return pixels;
 }
@@ -264,7 +278,7 @@ function decodePng(buffer) {
     throw new PngDecodeError("missing IDAT chunk");
   }
   const idat = Buffer2.concat(idatChunks.map((chunk) => chunk.data));
-  const pixels = decodePixels(idat, header.width, header.height, header.channels);
+  const pixels = decodePixels(idat, header);
   const normalized = normalizeToRgba(pixels, header, chunks.find(chunk => chunk.type === "tRNS")?.data);
   return {
     width: header.width,

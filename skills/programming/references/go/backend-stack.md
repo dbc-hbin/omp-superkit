@@ -15,7 +15,7 @@ Keep `cmd/server/main.go` as wiring; put startup in `internal/cmd`, typed config
 
 ## `cmd/server/main.go`
 
-Create the root context with `signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)`, defer its stop function, and pass it to `cmd.Execute(ctx)`. Log the returned error once and choose the process exit code in `main`.
+Create the root context with `signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)`, defer its stop function, and call `cmd.Execute(ctx, logger)`. Use the same logger to report a returned error once and choose the process exit code in `main`.
 
 
 ## `internal/config/config.go`

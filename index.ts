@@ -91,7 +91,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   registerUpdateCheck(pi);
   registerEditPreset(pi);
   let originalBehavior: string | undefined;
-  let originalHost: string | undefined;
+  let originalHost: { text: string; modelGuidance: boolean } | undefined;
   let options: PresetOptions = { surface: "terminal", toolNames: [] };
   const profiles = new Map<string, { prompt: string; modelGuidance: boolean }>();
   const codexChain = createCodexCodeModeChain();
@@ -141,8 +141,8 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     originalBehavior = result.originalBehavior;
     if (preset && ctx.model && !acpGuidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
     if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(nativeFallbackBehavior(result.originalBehavior), ctx.agent.kind === "sub", ""));
-    originalHost = result.blocks[0];
-    result.blocks[0] = projectHostGuidance(result.blocks[0], originalHost, preset !== undefined, originalBehavior);
+    originalHost = { text: result.blocks[0], modelGuidance: preset !== undefined };
+    result.blocks[0] = projectHostGuidance(originalHost.text, originalHost.text, originalHost.modelGuidance, originalBehavior, null);
     result.blocks.splice(1, 0, `# User-ordered TODOs
 When the user specifies a TODO order, including expressly requiring a document's order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize within it, and do not start, delegate, or verify later items before it is complete. If that item is blocked, report what would unblock it without advancing.
 
@@ -201,7 +201,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
       replacement = { prompt: markPreset(preset?.prompt ?? nativeFallbackBehavior(originalBehavior), ctx.agent.kind === "sub", guidance), modelGuidance: preset !== undefined };
       profiles.set(key, replacement);
     }
-    const host = originalHost;
+    const { text: host, modelGuidance: initialGuidance } = originalHost;
     const opening = host.slice(0, host.indexOf("<omp-model-preset>"));
     const { prompt, modelGuidance } = replacement;
     let ownedHost: string | undefined;
@@ -216,7 +216,13 @@ Selecting this playbook changes only how you do the authorized task. It does not
         if (prefix && !/\r?\n\r?\n$/.test(prefix)) continue;
         const after = text.slice(role.index + role[0].length);
         if (!/^\s*[§⁂] Runtime\n/.test(after)) continue;
-        ownedHost = projectHostGuidance(opening + prompt + after, host, modelGuidance, originalBehavior);
+        // The payload may be the turn-start prompt or an earlier provider
+        // projection. An absent native rule only needs restoring if that
+        // incoming profile owned it, not if another hook deleted it.
+        const previous = host.startsWith(role[0], opening.length) ? initialGuidance
+          : [...profiles.values()].find(profile => profile.prompt === role[0])?.modelGuidance;
+        ownedHost = projectHostGuidance(opening + prompt + after, host, modelGuidance, originalBehavior,
+          previous === undefined ? undefined : previous ? role[1] : null);
         return prefix + ownedHost;
       }
       return text;

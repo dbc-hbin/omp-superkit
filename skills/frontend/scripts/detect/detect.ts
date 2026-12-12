@@ -5,6 +5,7 @@ import { extensionOf } from "./core/source"
 import { lintSnapshot, lintSources, sortFindings, type LintOptions } from "./lint"
 import type { RenderTarget, Renderer } from "./render/renderer"
 import { createWebViewRenderer } from "./render/webview"
+import { ALL_RULES } from "./rules"
 import type { DetectConfig, Finding, Viewport } from "./types"
 
 /** @public */
@@ -33,11 +34,17 @@ export async function detectPage(target: RenderTarget, options: DetectPageOption
 		const findings: Finding[] = []
 		const passes = [
 			...(options.viewports ?? DEFAULT_VIEWPORTS).map((viewport) => ({ viewport, contentStress: false })),
-			...(options.reflow ? REFLOW_VIEWPORTS.map((viewport) => ({ viewport, contentStress: viewport.width === 320 })) : []),
+			...(options.reflow ? REFLOW_VIEWPORTS.flatMap(viewport => [
+				{ viewport, contentStress: false },
+				...(viewport.width === 320 ? [{ viewport, contentStress: true }] : []),
+			]) : []),
 		]
 		for (const pass of passes) {
 			const snapshot = await renderer.render({ target, ...pass })
-			findings.push(...lintSnapshot(snapshot, options))
+			const rules = pass.contentStress
+				? (options.rules ?? ALL_RULES).filter(rule => rule.meta.id === "viewport-reflow")
+				: options.rules
+			findings.push(...lintSnapshot(snapshot, { ...options, rules }))
 		}
 		return sortFindings(dedupe(findings))
 	} finally {
@@ -67,7 +74,7 @@ function dedupe(findings: readonly Finding[]): readonly Finding[] {
 	const seen = new Set<string>()
 	return findings.filter((f) => {
 		const where = f.location.kind === "element" ? f.location.selector : f.location.kind === "source" ? `${f.location.line}:${f.location.column}` : "page"
-		const key = `${f.ruleId}|${where}|${f.message}`
+		const key = `${f.ruleId}|${where}|${f.message}|${f.ruleId === "script-error" ? f.snippet : ""}`
 		if (seen.has(key)) return false
 		seen.add(key)
 		return true

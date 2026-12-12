@@ -24,6 +24,11 @@ export function evalKernels(parameters: unknown) {
 	if (python || js) return { python, js };
 }
 
+export const codeModeFooter = [
+	"Use top-level calls when the host needs the outer result: human questions, native waits, session changes, attachments and plan or preview decisions (propose, resolve, reject). Use the direct tool when offered or outer bash for a mounted command. Never dispatch a decision inside eval. Respect turn restrictions (including AutoLearn) even if eval is visible. Never bypass a denial.",
+	"</omp-code-mode>",
+].join("\n");
+
 /** OMP owns discovery, execution and the provider-visible tools. Only steer how to use them. */
 export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
 	const kernels = evalKernels(enabled.find(tool => tool.name === "eval")?.parameters);
@@ -42,7 +47,6 @@ export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
 			...(python && process.platform === "win32" ? ["On Windows, finish the Python cell before passing kernel-defined tools to a worker via top-level task with `tools`. A running cell cannot serve those tools."] : []),
 		] : []),
 		"For Prewalk handoff, update the checklist via top-level todo if offered. Make the first authorized change via native edit/write or an outer bash write-class tool command, then resume eval.",
-		"Use top-level calls when the host needs the outer result: human questions, native waits, session changes, attachments and plan or preview decisions (propose, resolve, reject). Use the direct tool when offered or outer bash for a mounted command. Never dispatch a decision inside eval. Respect turn restrictions (including AutoLearn) even if eval is visible. Never bypass a denial.",
-		"</omp-code-mode>",
+		codeModeFooter,
 	].join("\n");
 }

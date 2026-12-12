@@ -1,7 +1,50 @@
 import { PRESET_OPENING, PRESET_REGION, taskWorkerSelection } from "./host";
 
-/** Project the recognized host's behavioral defaults without changing its capability or permission contracts. */
-export function projectHostGuidance(text: string, source: string, modelGuidance: boolean, originalBehavior?: string): string {
+// Change only defaults we still recognize in the live block. When undoing a
+// removal, use the following native line as an anchor, not as replacement text.
+function projectRule(live: string, native: string, rule: string, reduced: string, active: boolean, previous?: boolean): string {
+  const boundary = rule.startsWith("\n# ") ? "\n# " : "\n";
+  const matches = (text: string, value: string) => {
+    const index = text.indexOf(value);
+    const end = index + value.length;
+    return index >= 0 && (end === text.length || text.startsWith(boundary, end));
+  };
+  if (active === previous || !matches(native, rule)) return live;
+  const from = active ? rule : reduced;
+  const to = active ? reduced : rule;
+  if (from) return matches(live, from) ? live.replace(from, () => to) : live;
+  const lines = live.split("\n");
+  if (live.includes(rule) || lines.includes(rule.split("\n")[1])) return live;
+  const following = native.slice(native.indexOf(rule) + rule.length).split("\n");
+  for (const line of following) {
+    if (!line) continue;
+    const at = lines.indexOf(line);
+    if (at >= 0) {
+      lines.splice(at, 0, rule.slice(1));
+      return lines.join("\n");
+    }
+  }
+  return live + rule;
+}
+
+// A hook may recreate a suppressed heading with its own body. Only replace
+// whole sections when unmodified; otherwise merge just the native defaults.
+function projectSection(live: string, native: string, section: string, active: boolean, retained?: string): string {
+  const heading = section.slice(0, section.indexOf("\n", 1));
+  const start = live.indexOf(heading + "\n");
+  if (start < 0) return retained ? live : projectRule(live, native, section, "", active);
+  const next = live.indexOf("\n# ", start + heading.length);
+  const end = next < 0 ? live.length : next;
+  let current = live.slice(start, end);
+  if (!retained && current === section) return active ? live.slice(0, start) + live.slice(end) : live;
+  for (const [block, line] of section.slice(heading.length).matchAll(/([^\n]+)(?:\n(?=\n|$))*/g)) {
+    if (line !== retained) current = projectRule(current, section, `\n${block}`, "", active);
+  }
+  return live.slice(0, start) + current + live.slice(end);
+}
+
+/** previousProfile is the incoming model profile, null for native, or unknown for standalone projections. */
+export function projectHostGuidance(text: string, source: string, modelGuidance: boolean, originalBehavior?: string, previousProfile?: string | null): string {
   const role = /\n([§⁂]) Role\n/.exec(source);
   // Headerless native templates reach here only after replaceHostBehavior has
   // recognized their opening and installed our marker at the start.
@@ -16,64 +59,82 @@ export function projectHostGuidance(text: string, source: string, modelGuidance:
   const workflowAt = source.indexOf(`\n${marker} Workflow\n`, policyAt);
   const deliveryAt = source.indexOf(`\n${marker} Delivery\n`, workflowAt);
   if (policyAt < 0 || workflowAt <= policyAt) return text;
-  let policy = source.slice(policyAt, workflowAt);
-  let workflow = deliveryAt > workflowAt ? source.slice(workflowAt, deliveryAt) : undefined;
-  if (modelGuidance) {
+  const previous = previousProfile === undefined ? undefined : previousProfile !== null;
+  const nativePolicy = source.slice(policyAt, workflowAt);
+  const policyRegion = new RegExp(`\\n${marker} Tool Policy(?=\\n)[\\s\\S]*?(?=\\n${marker} Workflow\\n)`);
+  let result = text.replace(policyRegion, policy => {
+    if (previous === modelGuidance) return policy;
     // OMP advertises HTML embeds conditionally in Engineering, inside the role
     // replaced by the model profile. Keep those actual client instructions;
     // fallback restores the original role (which already contains them).
     const engineering = originalBehavior?.split("\n# Engineering\n")[1]?.split(/\n# /, 1)[0];
     const embed = engineering?.match(/^  - Picture that exists [^\n]*`<iframe src=[^\n]+(?:\n    - [^\n]+)*/m)?.[0];
     // Keep native entry points without bringing back batching and readback defaults.
-    policy = policy.replace(/(^|\n)# (General|Exploration)\n([\s\S]*?)(?=\n# |$)/g, (_section, start: string, heading: string, body: string) => {
+    for (const [section, heading, body] of nativePolicy.matchAll(/\n# (General|Exploration)\n([\s\S]*?)(?=\n# |$)/g)) {
       const rule = heading === "General"
         ? body.match(/^- \*\*Direct entry\.\*\* [^\n]+/m)?.[0]
         : body.match(/^- Path from an import or config\? [^\n]+/m)?.[0];
-      return rule ? `${start}# ${heading}\n${rule}\n` : start;
-    });
+      policy = projectSection(policy, nativePolicy, section, modelGuidance, rule);
+    }
     // Delegation contains host-selected permissions and gates, not just preferences.
     // Keep those gates first, then expose the same worker selection as the
     // task tool even when the model dispatches through Eval.
-    policy = policy.replace(/(^|\n)# Delegation\n[\s\S]*?(?=\n# |$)/, section => {
-      const gates = section.replace(
-        /^Delegation preferred\. Once design settles, SHOULD fan substantial work to `task`; multi-file changes, refactors, features, tests, investigations strong candidates\. Judge small single-file\/interactive work\.(?:\n|$)/m, "",
-      );
-      return `${gates.trimEnd()}\n\n${taskWorkerSelection}\n`;
+    const selection = `\n\n${taskWorkerSelection}\n`;
+    const inline = embed && `\n# Inline HTML\n${embed.trimStart()}\n`;
+    if (!modelGuidance && inline) policy = policy.replace(inline, "");
+    const delegation = /\n# Delegation(?=\n|$)[\s\S]*?(?=\n# |$)/;
+    const original = nativePolicy.match(delegation)?.[0];
+    if (original) policy = policy.replace(delegation, section => {
+      const preference = "\nDelegation preferred. Once design settles, SHOULD fan substantial work to `task`; multi-file changes, refactors, features, tests, investigations strong candidates. Judge small single-file/interactive work.";
+      if (!modelGuidance) section = section.replace(selection, "");
+      const gates = projectRule(section, original, preference, "", modelGuidance);
+      return modelGuidance && !gates.includes(taskWorkerSelection) ? gates + selection : gates;
     });
-    const profile = region[1];
-    if (embed) policy += `\n# Inline HTML\n${embed.trimStart()}\n`;
-    workflow = workflow?.replace(/(^|\n)# (?:2\. Verify|3\. Cleanup)\n[\s\S]*?(?=\n# \d\. |$)/g, "$1");
-    // Recognize coverage in the active profile, never a model-name allowlist.
-    workflow = workflow?.replace(/(^|\n)# 1\. Before Editing\n[\s\S]*?(?=\n# \d\. |$)/, before => {
-      const runtime = source.slice(source.indexOf(`\n${marker} Runtime\n`), policyAt);
-      if (runtime.includes("Matching skill → MUST read skill://<name> first.")) {
-        before = before.replace("\n- Read relevant skills first.\n", "\n")
-          .replace("\n- Read relevant skills and rules first.\n", "\n- Read relevant rules first.\n");
+    if (modelGuidance && inline && !policy.includes(inline)) policy += inline;
+    return policy;
+  });
+  if (deliveryAt > workflowAt) {
+    const nativeWorkflow = source.slice(workflowAt, deliveryAt);
+    const workflowRegion = new RegExp(`\\n${marker} Workflow(?=\\n)[\\s\\S]*?(?=\\n${marker} Delivery\\n)`);
+    result = result.replace(workflowRegion, workflow => {
+      if (previous !== modelGuidance) {
+        for (const [section] of nativeWorkflow.matchAll(/\n# (?:2\. Verify|3\. Cleanup)\n[\s\S]*?(?=\n# |$)/g)) {
+          workflow = projectSection(workflow, nativeWorkflow, section, modelGuidance);
+        }
       }
-      if (/\b(?:build|built) on the code that already does the job(?: instead of (?:adding )?|, not )a parallel copy/.test(profile)
-        && /(?:fit new behavior|fitted) into the structure that is there/.test(profile)) {
-        before = before.replace("\n- Reuse existing patterns; NEVER add a second convention.\n", "\n");
-      }
-      if (/Todo discipline:[^\n]*(?:update the list when scope shifts|drive every transition the moment it happens)[^\n]*Trivial single-step asks need (?:no todo list|none)\./.test(profile)
-        || (profile.includes("move each the instant its state changes") && profile.includes("A one-step ask or a question gets no list."))) {
-        before = before.replace("\n- Update todos; skip trivial requests.\n", "\n");
-      }
-      return before;
+      // Recognize coverage in the active profile, never a model-name allowlist.
+      const editing = /\n# 1\. Before Editing(?=\n|$)[\s\S]*?(?=\n# \d\. |$)/;
+      const original = nativeWorkflow.match(editing)?.[0];
+      if (!original) return workflow;
+      return workflow.replace(editing, before => {
+        const runtime = source.slice(source.indexOf(`\n${marker} Runtime\n`), policyAt);
+        if (runtime.includes("Matching skill → MUST read skill://<name> first.")) {
+          before = projectRule(before, original, "\n- Read relevant skills first.", "", modelGuidance, previous);
+          before = projectRule(before, original, "\n- Read relevant skills and rules first.", "\n- Read relevant rules first.", modelGuidance, previous);
+        }
+        const reuse = (profile: string) => /\b(?:build|built) on the code that already does the job(?: instead of (?:adding )?|, not )a parallel copy/.test(profile)
+          && /(?:fit new behavior|fitted) into the structure that is there/.test(profile);
+        const todos = (profile: string) => /Todo discipline:[^\n]*(?:update the list when scope shifts|drive every transition the moment it happens)[^\n]*Trivial single-step asks need (?:no todo list|none)\./.test(profile)
+          || (profile.includes("move each the instant its state changes") && profile.includes("A one-step ask or a question gets no list."));
+        for (const [rule, covers] of [
+          ["\n- Reuse existing patterns; NEVER add a second convention.", reuse],
+          ["\n- Update todos; skip trivial requests.", todos],
+        ] as const) {
+          before = projectRule(before, original, rule, "", modelGuidance && covers(region[1]), previousProfile === undefined ? undefined : covers(previousProfile ?? ""));
+        }
+        return before;
+      });
     });
-  }
-  let result = text.replace(new RegExp(`\\n${marker} Tool Policy\\n[\\s\\S]*?(?=\\n${marker} Workflow\\n)`), () => policy);
-  if (workflow !== undefined) {
-    const workflowText = workflow;
-    result = result.replace(new RegExp(`\\n${marker} Workflow\\n[\\s\\S]*?(?=\\n${marker} Delivery\\n)`), () => workflowText);
   }
   const criticalRegion = new RegExp(`\\n${marker} Critical\\n<critical>[\\s\\S]*?<\\/critical>`);
   const originalCritical = criticalRegion.exec(source)?.[0];
-  if (originalCritical !== undefined) {
-    const critical = modelGuidance
-      ? originalCritical.replace("session limits, token budgets, or effort estimates", "session limits, effort estimates")
-        .replace(/^- NEVER re-audit applied edit[^\n]*(?:\n|$)/m, "")
-      : originalCritical;
-    result = result.replace(criticalRegion, () => critical);
+  if (originalCritical !== undefined && modelGuidance !== previous) {
+    result = result.replace(criticalRegion, critical => {
+      const limits = originalCritical.match(/\n[^\n]*session limits, token budgets, or effort estimates[^\n]*/)?.[0];
+      if (limits) critical = projectRule(critical, originalCritical, limits, limits.replace("token budgets, or ", ""), modelGuidance);
+      const reAudit = originalCritical.match(/\n- NEVER re-audit applied edit[^\n]*/)?.[0];
+      return reAudit ? projectRule(critical, originalCritical, reAudit, "", modelGuidance) : critical;
+    });
   }
   return result;
 }

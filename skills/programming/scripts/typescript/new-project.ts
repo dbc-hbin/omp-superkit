@@ -5,8 +5,8 @@
  * ─── How to run ───
  * 1. Install Bun: curl -fsSL https://bun.sh/install | bash
  * 2. Run:
- *      bun run scripts/new-project.ts my-api
- *      bun run scripts/new-project.ts my-api --path ./projects
+ *      bun run "$SKILL_DIR/scripts/typescript/new-project.ts" my-api
+ *      bun run "$SKILL_DIR/scripts/typescript/new-project.ts" my-api --path ./projects
  * ──────────────────
  *
  * Creates:
@@ -113,4 +113,4 @@ dist/
 writeFileSync(join(root, ".gitignore"), gitignore);
 
 console.log(`✓ Created: ${root}`);
-console.log(`  cd ${name} && bun install && bun run check`);
+console.log(`  cd ${Bun.$.escape(root)} && bun install && bun run check`);

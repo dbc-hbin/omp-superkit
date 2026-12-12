@@ -31,8 +31,11 @@ export const GEMINI_ARGON_PRESET = "gemini-4-argon";
 const GEMINI_NAME = /gemini/i;
 
 function hasGeminiModelId(id) {
-  // A gateway namespace by itself is not a model name.
-  return id !== undefined && GEMINI_NAME.test(id.slice(id.lastIndexOf("/") + 1));
+  // Strip leading namespaces, not slashes in a display label such as
+  // "Gemini 4 Carbon (128k/1M)".
+  if (id === undefined) return false;
+  const namespace = /^(?:\[[\w.-]+\]\s*)?(?:[\w.-]+[/:@]\s*)*[\w.-]+\/\s*/;
+  return GEMINI_NAME.test(id.trim().replace(namespace, ""));
 }
 
 function claudePresetName(identity) {
@@ -92,7 +95,7 @@ function resolveModelAlias(model, claudeCorroboration) {
 
 export function resolvePresetName(model) {
   const { class: lineage, logicalId } = model.identity ?? {};
-  if (hasGeminiModelId(model.id) || hasGeminiModelId(logicalId) || (model.name !== undefined && GEMINI_NAME.test(model.name))) {
+  if (hasGeminiModelId(model.id) || hasGeminiModelId(logicalId) || hasGeminiModelId(model.name)) {
     return GEMINI_ARGON_PRESET;
   }
   const alias = logicalId ?? model.name;

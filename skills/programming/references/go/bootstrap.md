@@ -1,6 +1,6 @@
 # Bootstrap — Project Layout, Toolchain, Taskfile, CI
 
-Run `bun run ../../scripts/go/new-project.ts <name>` for the scaffold. Its linked templates own the generated files; add project-specific generators and migration targets from this guide.
+Run `bun run "$SKILL_DIR/scripts/go/new-project.ts" <name>` for the scaffold. Its linked templates own the generated files; add project-specific generators and migration targets from this guide.
 
 ## Toolchain pin
 
@@ -14,17 +14,22 @@ go version           # ≥ 1.23
 
 ## Required global installs
 
-These are CLI tools, installed once per machine via `go install`:
+Install the starter's tools with Go 1.23. Newer tool releases may require a newer Go version.
 
 ```bash
-go install mvdan.cc/gofumpt@latest
-go install golang.org/x/tools/cmd/goimports@latest
-go install github.com/golangci/golangci-lint/cmd/golangci-lint@v2.0.0
-go install go.uber.org/nilaway/cmd/nilaway@latest
+go install mvdan.cc/gofumpt@v0.7.0
+go install golang.org/x/tools/cmd/goimports@v0.31.0
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.0.0
+go install go.uber.org/nilaway/cmd/nilaway@v0.0.0-20250312172456-549502ddea40
+go install github.com/go-task/task/v3/cmd/task@v3.42.1
+```
+
+Install these only for projects that use SQL generation, migrations or mocks:
+
+```bash
 go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
 go install github.com/pressly/goose/v3/cmd/goose@latest
 go install go.uber.org/mock/mockgen@latest
-go install github.com/go-task/task/v3/cmd/task@latest
 ```
 
 For Connect/protobuf projects, additionally:
@@ -65,7 +70,7 @@ Track generator inputs and outputs in Taskfile `sources` / `generates`: SQL quer
 
 ## `go.mod` template
 
-Set the module path and `go 1.23` in `go.mod`. Use the choices in [libraries.md](libraries.md) for direct dependencies; let `go mod tidy` resolve indirects. Avoid copying unrelated dependencies from a sample service.
+The scaffold sets the module path, `go 1.23` and a compatible `caarlos0/env/v11` release in `go.mod`. Run `go mod tidy` in the new project and commit `go.mod` and `go.sum` before CI. Use [libraries.md](libraries.md) for additional direct dependencies.
 
 ## `.editorconfig`
 
@@ -79,7 +84,7 @@ The scaffold's [gitignore](../../scripts/go/templates/gitignore) excludes build/
 
 `.github/workflows/ci.yml`:
 
-Use the scaffold's [CI template](../../scripts/go/templates/ci.yml). Configure checkout and setup-go for the project's toolchain, install the tools listed above, then run:
+Use the scaffold's [CI template](../../scripts/go/templates/ci.yml). Configure checkout and setup-go for the project's toolchain, install the tools pinned in the template, then run:
 
 ```bash
 gofumpt -l . | (! grep .)

@@ -287,7 +287,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       const skillsClosed = !active(ctx);
       const closedSkill = (message: Message) => {
         const details = skillsClosed && nativeSkillDetails(message);
-        return details && skills.owns(details.path);
+        return details && skills.ownsPrompt(details.path);
       };
       const gatedPointer = /^<omp-(refactor|unslop)-pointer>The user explicitly invoked \1\.[\s\S]*?<\/omp-\1-pointer>/gm;
       const closedDirective = (message: Message) => skillsClosed &&

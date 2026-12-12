@@ -118,6 +118,10 @@ function isWireDefinition(entry: PayloadObject | undefined): entry is WireDefini
 	return typeof entry?.name === "string";
 }
 
+function isPatchAlias(entry: PayloadObject | undefined): entry is WireDefinition & { readonly type: "custom" } {
+	return entry?.type === "custom" && entry.name === "apply_patch";
+}
+
 function visitTools(layout: RequestLayout, visit: ToolVisitor): PayloadObject {
 	const { kind, body } = layout;
 	const definition = (value: unknown, namespace?: string): unknown => {
@@ -132,7 +136,7 @@ function visitTools(layout: RequestLayout, visit: ToolVisitor): PayloadObject {
 				if (entry.type === "namespace" && entry.name === "functions" && namespace === undefined) {
 					return rewriteField(entry, "tools", mapDefinitions(entry.name));
 				}
-				return entry.type === "function" || (namespace === "functions" && entry.type === undefined)
+				return entry.type === "function" || isPatchAlias(entry) || (namespace === "functions" && entry.type === undefined)
 					? definition(entry, namespace) : tool;
 			case "chat": return entry.type === "function" ? rewriteField(entry, "function", definition) : tool;
 			case "anthropic": return "input_schema" in entry ? definition(entry) : tool;
@@ -202,7 +206,7 @@ function wireNames(layout: RequestLayout, api: string, tools: readonly WireTool[
 	};
 }
 
-type Choice = { readonly name: string; readonly namespace?: unknown };
+type Choice = { readonly name: string; readonly namespace?: unknown; readonly type?: unknown };
 
 function namedChoice(value: unknown): Choice[] {
 	const choice = payloadObject(value);
@@ -242,13 +246,15 @@ function allowedTools(layout: RequestLayout): readonly Choice[] | undefined {
 	if (type === "allowed_tools") {
 		const allowlist = kind === "chat" ? payloadObject(object?.allowed_tools) : kind === "responses" ? object : undefined;
 		if (!Array.isArray(allowlist?.tools)) return [];
-		return allowlist.tools.flatMap(tool => {
+		return allowlist.tools.flatMap<Choice>(tool => {
 			const entry = payloadObject(tool);
+			if (kind === "responses" && isPatchAlias(entry)) return [entry];
 			if (entry?.type !== "function") return [];
 			const fn = kind === "chat" ? payloadObject(entry.function) : entry;
 			return typeof fn?.name === "string" ? [{ name: fn.name, namespace: fn.namespace }] : [];
 		});
 	}
+	if (kind === "responses" && isPatchAlias(object)) return [object];
 	if (type === "tool" || type === "function" || (choice === body.function_call && type === undefined)) return namedChoice(object);
 	return [];
 }
@@ -294,7 +300,9 @@ export function requestToolView(payload: unknown, api: string, enabled: readonly
 	for (const { definition, namespace } of tools) {
 		const name = definition.name;
 		if (active && !active.has(name)) continue;
-		if (allowed && !allowed.some(choice => choice.name === name && (choice.namespace === undefined || choice.namespace === namespace))) continue;
+		if (allowed && !allowed.some(choice => choice.name === name &&
+			(choice.namespace === undefined || choice.namespace === namespace) &&
+			(layout.kind !== "responses" || (choice.type === "custom") === (definition.type === "custom")))) continue;
 		direct.set(resolve(name), definition);
 	}
 	const cell = enabled.some(tool => tool.name === "eval") ? direct.get("eval") : undefined;
@@ -303,8 +311,13 @@ export function requestToolView(payload: unknown, api: string, enabled: readonly
 	const catalog = allowed === undefined && typeof cell?.description === "string" &&
 		cell.description.startsWith("One cell per call;") && evalKernels(parameters)
 		? /^Session tool names: ([^\r\n]+)\.$/m.exec(cell.description)?.[1]?.split(", ") : undefined;
+	// Responses exposes OMP's edit tool as a freeform patch. Prefer the name
+	// the model can call directly over the internal name in eval's catalog.
+	const patchAlias = layout.kind === "responses" && isPatchAlias(direct.get("apply_patch")) &&
+		!enabled.some(tool => tool.name === "apply_patch");
 	return enabled.flatMap(tool => {
 		if (tool.name === "eval") return parameters ? [{ ...tool, parameters }] : [];
+		if (tool.name === "edit" && patchAlias) return [{ name: "apply_patch" }];
 		if (direct.has(tool.name) || catalog?.includes(tool.name)) return [tool];
 		return [];
 	});

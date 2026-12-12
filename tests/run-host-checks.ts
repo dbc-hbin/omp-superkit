@@ -5,7 +5,7 @@ const checks: readonly (readonly string[])[] = [
   ["tests/super-host-check.ts"],
   ["tests/super-goal-host-check.ts"],
   ["tests/super-goal-host-check.ts", "--plan-only"],
-  ["tests/super-goal-host-check.ts", "--async-wake"],
+  ["run", "test:host:async-wake"],
   ["tests/child-preset-host-check.ts"],
   ["tests/prewalk-host-check.ts"],
   ["tests/code-mode-host-check.ts"],
@@ -25,11 +25,12 @@ await withLatestStockOmp(async binary => {
     SUPERKIT_SUPER_GOAL_OMP: binary,
   };
   for (const check of args.length ? [args] : checks) {
+    console.log(`Checking ${check.join(" ")}`);
     const child = Bun.spawn([process.execPath, ...check], { env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
     const code = await child.exited;
     if (code !== 0) {
       process.exitCode = code;
-      break;
+      console.error(`Failed: ${check.join(" ")} (exit ${code})`);
     }
   }
 });

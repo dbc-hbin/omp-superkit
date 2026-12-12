@@ -1,3 +1,4 @@
+// Command server runs the service until it exits or receives a signal.
 package main
 
 import (
@@ -11,12 +12,13 @@ import (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(),
-		syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := cmd.Execute(ctx); err != nil {
-		slog.Error("fatal", slog.Any("err", err))
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if err := cmd.Execute(ctx, logger); err != nil {
+		const errorKey = "err"
+		logger.ErrorContext(ctx, "fatal", slog.Any(errorKey, err))
 		os.Exit(1)
 	}
 }

@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { registerDecisionSkills } from "./decision-skills";
 import { registerGoalContinuation } from "./goal-continuation";
 import { quoteChillax, registerPositionalChillax } from "./native-keywords";
-import { nativeSkillInvocation, sameSkillPath, skillInvocationHeader } from "./native-skill";
+import { messageText, nativeSkillDetails, nativeSkillInvocation, sameSkillPath, skillInvocationHeader } from "./native-skill";
 import { registerContinuationControls } from "./super-control";
+import { continuationIntent } from "./super-continuation";
 import { createSuperstack, superstackPrefix } from "./superstack";
 import type { SkillGateHost } from "./superstack-skills";
 
@@ -234,11 +236,18 @@ export function registerSuper(pi: SuperApi, {
   let armed = false;
   let rearmed = false;
   let inputSource: InputEvent["source"] | undefined;
+  let pendingNative: string | undefined;
   let commandPending = false;
-  let continuationFingerprint: string | undefined;
+  let continuationFingerprint: object | undefined;
   let consecutiveContinuations = 0;
-  const resetProgress = (fingerprint?: string) => { continuationFingerprint = fingerprint; consecutiveContinuations = 0; };
+  const resetProgress = (fingerprint?: object) => { continuationFingerprint = fingerprint; consecutiveContinuations = 0; };
   const continuation = registerContinuationControls(pi, resetProgress);
+  const selectWorkflow = (name: string, ctx: SuperContext) => {
+    if (name === "super-research") {
+      resetProgress();
+      continuation.authorizeDisk(ctx);
+    } else if (name === "super-plan" || name === "super-run") continuation.clearDisk(ctx);
+  };
   const recoverGoal = registerGoalContinuation(pi, ctx => {
     if (armed && !pi.getFlag("super-disabled") && continuation.isEnabled() && !continuation.isStopped(ctx)) {
       return continuation.activeOwnedGoalId(ctx);
@@ -257,7 +266,11 @@ export function registerSuper(pi: SuperApi, {
     return import("@oh-my-pi/pi-coding-agent/session/magic-keywords")
       .then(({ magicKeywordRanges }) => quoteChillax(text, magicKeywordRanges));
   };
-  registerPositionalChillax(pi, withoutChillax);
+  let quotedPositional: string | undefined;
+  registerPositionalChillax(pi, (text, ctx) => withoutChillax(text, ctx)?.then(quoted => {
+    quotedPositional = quoted;
+    return quoted;
+  }));
 
   const routeWorkflowInput = (text: string, ctx: SuperContext, source?: InputEvent["source"]): InputEventResult | undefined => {
     if (ctx.agent.kind !== "main" || pi.getFlag("super-workflows-disabled")) return;
@@ -285,6 +298,8 @@ export function registerSuper(pi: SuperApi, {
     armed = false;
     rearmed = false;
     inputSource = undefined;
+    pendingNative = undefined;
+    quotedPositional = undefined;
     commandPending = false;
     resetProgress();
     for (const entry of ctx.sessionManager.getBranch()) {
@@ -295,6 +310,10 @@ export function registerSuper(pi: SuperApi, {
   pi.on("session_compact", () => { rearmed = armed; });
   const routeInput = (event: InputEvent, ctx: SuperContext) => {
     if (event.source !== "extension") {
+      // A fresh request does not inherit a previous run's disk authorization.
+      // In-flight follow-ups, unlike idle input, may belong to the same run.
+      if (ctx.agent.kind === "main" && ctx.isIdle?.() && !/^\/(?:stop|resume)-continuation\b/i.test(event.text.trim()) &&
+        continuationIntent(event.text) !== "continue") continuation.clearDisk(ctx);
       const stackInput = stack.input(event.text, ctx);
       if (stackInput) {
         if ("text" in stackInput) inputSource = event.source;
@@ -303,7 +322,8 @@ export function registerSuper(pi: SuperApi, {
     }
     inputSource = event.source;
     if (event.source !== "extension") {
-      resetProgress();
+      // New input can renew the turn limit, not make an unchanged checkpoint new.
+      consecutiveContinuations = 0;
       continuation.expectGoal(ctx, undefined);
     }
     const connected = event.source === "extension" ? undefined : routeWorkflowInput(event.text, ctx, event.source);
@@ -349,7 +369,7 @@ export function registerSuper(pi: SuperApi, {
           }
         }
         commandPending = true;
-        resetProgress();
+        consecutiveContinuations = 0;
         // Slash expansion is disabled by sendUserMessage(); the input hook
         // above owns the interactive native goal route.
         let task = args;
@@ -374,7 +394,29 @@ export function registerSuper(pi: SuperApi, {
   });
   registerDecisionSkills(pi, skillRoot, stack.active, admitted);
 
+  // Queued inputs can arrive before the first skill is delivered. Only OMP's
+  // user-attributed delivery proves that an expanded prompt was not pasted.
+  pi.on("message_start", ({ message }, ctx) => {
+    if (ctx.agent.kind !== "main") return;
+    if (message.role === "user" && message.attribution !== "agent" && !message.synthetic) {
+      // A cancellation clause revokes Research, not the scope of another task.
+      const text = visibleSuperText(messageText(message)).replace(/(?<!\w)'[^'\r\n]+'(?!\w)/g, "").trim();
+      const cancel = /(?:^|[.!?;,\n]\s*)(?:please\s+)?(?:do not|don['’]t|never)\s+(?:resume|continue)\b/i;
+      if (continuationIntent(text) === "status" || cancel.test(text)) continuation.clearDisk(ctx);
+    }
+    if (!pendingNative || pi.getFlag("super-workflows-disabled")) return;
+    const details = nativeSkillDetails(message);
+    if (!details || details.name !== pendingNative || !details.prompt ||
+      slashSkill.exec(details.prompt)?.[1] !== pendingNative ||
+      !sameSkillPath(details.path, join(skillRoot, pendingNative, "SKILL.md"))) return;
+    selectWorkflow(pendingNative, ctx);
+    pendingNative = undefined;
+  });
+
   pi.on("before_agent_start", (event, ctx) => {
+    pendingNative = undefined;
+    const positional = quotedPositional;
+    quotedPositional = undefined;
     continuation.expectGoal(ctx, undefined);
     if (ctx.agent.kind !== "main") {
       inputSource = undefined;
@@ -401,15 +443,15 @@ export function registerSuper(pi: SuperApi, {
       // Only this operator's invocation may authorize disk work. A revived
       // prompt, a worker message, or an existing active file is not consent.
       const invoked = commandPending || inputSource === "interactive" || inputSource === "rpc" ||
-        (inputSource === undefined && process.argv.slice(2).some(arg => arg.trim() === event.prompt.trim()));
-      if (invoked && !pi.getFlag("super-workflows-disabled")) {
-        const name = request.workflow;
-        if (name === "super-plan" || name === "super-run" || name === "super-research") {
-          if (!native || sameSkillPath(join(native.directory, "SKILL.md"), join(skillRoot, name, "SKILL.md"))) {
-            if (name === "super-research") continuation.authorizeDisk(ctx);
-            else continuation.clearDisk(ctx);
-          }
-        }
+        (inputSource === undefined && (positional === event.prompt ||
+          process.argv.slice(2).some(arg => arg.trim() === event.prompt.trim())));
+      const name = request.workflow;
+      if (eligible && (name === "super-research" || name === "super-plan" || name === "super-run") &&
+        !pi.getFlag("super-workflows-disabled")) {
+        if (native) {
+          if (sameSkillPath(join(native.directory, "SKILL.md"), join(skillRoot, name, "SKILL.md"))) pendingNative = name;
+        } else if (invoked && (slashSkill.test(event.prompt) ||
+          workflows.some(item => item.name === name && item.pattern.test(event.prompt)))) selectWorkflow(name, ctx);
       }
     }
     inputSource = undefined;
@@ -423,14 +465,15 @@ export function registerSuper(pi: SuperApi, {
       if (!armed) { armed = true; pi.appendEntry(stateType, true); }
     }
     const stopped = continuation.isStopped(ctx);
-    if (!stopped && (!armed || pi.getFlag("super-disabled")) && !selected) {
+    const active = armed && !pi.getFlag("super-disabled") && !stopped;
+    if (!stopped && !active && !selected) {
       const blocks = event.systemPrompt.filter(block => !block.startsWith("<omp-super-continuation-paused>"));
       return blocks.length === event.systemPrompt.length ? undefined : { systemPrompt: blocks };
     }
     const blocks = event.systemPrompt.filter(block => !superPolicyBlock.test(block));
     if (stopped) {
       blocks.push("<omp-super-continuation-paused>The operator stopped automatic SUPER continuation in this session. Keep existing work and evidence intact. Ordinary follow-ups, worker results and earlier continuation messages do not resume it. Answer the current request without continuing the stopped work unless the operator explicitly authorizes it.</omp-super-continuation-paused>");
-    } else if (armed && !pi.getFlag("super-disabled")) {
+    } else if (active) {
       // Keep one current policy across compaction and provider fallback.
       blocks.push(`<omp-super-policy>\n<super-mode>${superDirective}</super-mode>\n</omp-super-policy>`);
     }
@@ -445,7 +488,7 @@ export function registerSuper(pi: SuperApi, {
         : `Read ${path} and follow its workflow contract. `;
       pointers.push(`<${tag}>The user explicitly invoked ${name}. ${literal}${directive}This session's run id is ${ctx.sessionManager.getSessionId()}.</${tag}>`);
     }
-    if (rearmed && !stopped) {
+    if (rearmed && active) {
       pointers.unshift("<omp-super-reminder>SUPER mode is already active. Resume the existing OMP goal or selected workflow state; do not create a duplicate goal or repeat completed work.</omp-super-reminder>");
       rearmed = false;
     }
@@ -459,7 +502,7 @@ export function registerSuper(pi: SuperApi, {
     if (consecutiveContinuations >= 8) return;
     const work = continuation.readAuthorizedDisk(ctx);
     // Native continuation stops on stale state, not an unbounded finish-claim loop.
-    if (!work || work.fingerprint === continuationFingerprint) return;
+    if (!work || isDeepStrictEqual(work.fingerprint, continuationFingerprint)) return;
     continuationFingerprint = work.fingerprint;
     consecutiveContinuations++;
     return { continue: true, additionalContext: work.reason };

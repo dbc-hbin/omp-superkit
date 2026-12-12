@@ -17,7 +17,7 @@
  *   catch-without-narrowing - catch block that uses error without instanceof narrowing
  *
  * Usage:
- *   bun run scripts/check-no-excuse-rules.ts <file-or-dir>...
+ *   bun run "$SKILL_DIR/scripts/typescript/check-no-excuse-rules.ts" <file-or-dir>...
  *
  * The `typescript` package is resolved from the caller project (process.cwd()),
  * not from this script's location, so the script works when executed from an

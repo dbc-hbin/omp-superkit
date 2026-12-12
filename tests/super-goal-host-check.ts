@@ -305,7 +305,7 @@ try {
             // Native view is read-only: this proves the old list persisted without replacing it.
             call = { name: "todo", args: { op: "view" } };
           } else if (number === jobRequest) {
-            call = { name: "bash", args: { command: `curl -fsS --max-time 16 '${new URL("/job", request.url)}'`, async: true, timeout: 20 } };
+            call = { name: "bash", args: { command: `curl -fsS --max-time 16 '${new URL("/job", request.url)}' &`, timeout: 20 } };
           } else if (wakeRejectedWait && number === waitRequest) {
             call = { name: "wait", args: {} };
           } else if (expectRecovery && number === partialRequest + 1) {

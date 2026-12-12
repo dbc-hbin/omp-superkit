@@ -14,10 +14,10 @@
  * ──────────────────
  *
  * Writes to <os tmpdir>/uv-scripts/<name>.py unless --output is given.
- * Exit codes: 0 written, 2 usage error.
+ * Exit codes: 0 written, 1 creation failed (including existing files), 2 usage error.
  */
 
-import { chmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { scaffoldArgs } from "../shared/scaffold-cli.ts";
@@ -78,8 +78,7 @@ function writeScript({ name, output, deps, py }: ScriptOptions): void {
   const filename = name.endsWith(".py") ? name : `${name}.py`;
   const dest = output ?? join(tmpdir(), "uv-scripts", filename);
   mkdirSync(dirname(dest), { recursive: true });
-  writeFileSync(dest, renderScript(py, deps, filename));
-  if (process.platform !== "win32") chmodSync(dest, statSync(dest).mode | 0o111);
+  writeFileSync(dest, renderScript(py, deps, filename), { flag: "wx", mode: 0o777 });
 
   console.log(`✓ Created: ${dest}`);
   console.log(`  Run: uv run ${dest}`);

@@ -46,7 +46,7 @@ export function collectFiles(targets: readonly string[]): { readonly paths: stri
 			return
 		}
 		const minified = /\.min\.[a-z]+$/i.test(path) || path.endsWith(".d.ts")
-		if (SCANNED.test(path) && !minified && stat.size <= MAX_BYTES) paths.push(path)
+		if ((explicit && /\.html?$/i.test(path)) || (SCANNED.test(path) && !minified && stat.size <= MAX_BYTES)) paths.push(path)
 	}
 	for (const target of targets) walk(target, true)
 	return { paths, missing }

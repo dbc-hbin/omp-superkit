@@ -177,6 +177,12 @@ test("model guidance owns behavioral sections while native capability and permis
   }
   expect(result).toContain(`# Delegation\n${gate}`);
   expect(projectHostGuidance(result, source, false)).toContain(`# Delegation\n${gate}`);
+  const updated = result.replace(gate, "UPDATED_CONSTRAINT");
+  for (const active of [true, false]) {
+    const refreshed = projectHostGuidance(updated, source, active);
+    expect(refreshed).toContain("# Delegation\nUPDATED_CONSTRAINT");
+    expect(refreshed).not.toContain(gate);
+  }
   // Pre-delivery permission text in Before Editing stays native; model guidance does not own it.
   expect(result.includes("# 1. Before Editing\nNATIVE_SCOPE")).toBe(true);
   expect(result.includes("# Tool I/O\n")).toBe(true);

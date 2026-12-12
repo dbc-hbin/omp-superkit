@@ -159,7 +159,7 @@ function scaffold({ name, path, lib }: ProjectOptions): void {
   if (lib && existsSync(srcDir)) appendFileSync(join(srcDir, "py.typed"), "");
 
   console.log(`✓ Created: ${projectDir}`);
-  console.log(`  cd ${name} && uv sync && uv run basedpyright . && uv run ruff check .`);
+  console.log(`  cd ${Bun.$.escape(projectDir)} && uv sync && uv run basedpyright . && uv run ruff check .`);
 }
 
 const { name, values } = scaffoldArgs(USAGE, "project", {

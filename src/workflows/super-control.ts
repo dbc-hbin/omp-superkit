@@ -21,7 +21,7 @@ function nativeHint(ctx: SuperContext, action: "pause" | "resume"): string {
     : `Use OMP's /goal ${action} control for that goal.`;
 }
 
-export function registerContinuationControls(pi: SuperApi, resetProgress: (fingerprint?: string) => void) {
+export function registerContinuationControls(pi: SuperApi, resetProgress: (fingerprint?: object) => void) {
   pi.registerFlag(disabledFlag, { description: "Disable Research continuation and background-wait recovery", type: "boolean", default: false });
   const assessGoalInterruption = createInterruptionGuard(pi);
   let sessionId: string | undefined;

@@ -7,6 +7,7 @@ import (
 	"github.com/caarlos0/env/v11"
 )
 
+// Config holds the server's network, shutdown and logging settings.
 type Config struct {
 	Host            string        `env:"HOST"             envDefault:"0.0.0.0"`
 	Port            int           `env:"PORT"             envDefault:"8080"`
@@ -15,6 +16,7 @@ type Config struct {
 	LogFormat       string        `env:"LOG_FORMAT"       envDefault:"json"`
 }
 
+// Load reads the environment and applies defaults for unset variables.
 func Load() (Config, error) {
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {

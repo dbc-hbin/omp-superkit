@@ -192,6 +192,9 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
   const catalog = readFileSync(join(skillRoot, "superstack/references/pstack-catalog.md"), "utf8");
   const names = new Set(Array.from(catalog.matchAll(/^- \[`([\w-]+)`\]\(\.\.\/\.\.\/\1\/SKILL\.md\)/gm), match => match[1]));
   const root = realPath(skillRoot);
+  // Saved native prompts keep their original paths across skill renames.
+  const retiredPrompts = new Set(["recall", "correct"].flatMap(name =>
+    [join(root, name, "SKILL.md"), join(skillRoot, name, "SKILL.md")]));
   const extensionRoot = dirname(root);
   const prefix = root + sep;
   const principles = join(root, "superstack", "references", "principles");
@@ -294,7 +297,7 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
     }
   });
   return {
-    owns,
+    ownsPrompt: (path: string) => retiredPrompts.has(path) || owns(path),
     ownName,
     sync(ctx: SuperContext) {
       gate?.admissions.set(ctx.sessionManager, () => active(ctx));

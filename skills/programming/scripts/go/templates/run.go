@@ -4,12 +4,10 @@ package cmd
 import (
 	"context"
 	"log/slog"
-	"os"
 )
 
 // Execute runs the root command. Wire cobra/subcommands here.
-func Execute(ctx context.Context) error {
-	slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	slog.InfoContext(ctx, "starting")
+func Execute(ctx context.Context, logger *slog.Logger) error {
+	logger.InfoContext(ctx, "starting")
 	return nil
 }

@@ -33,7 +33,7 @@ report() {
 
 is_test_path() {
     case "$1" in
-        */tests/*|*/benches/*|*/examples/*|*/build.rs|*_test.rs|tests/*|benches/*|examples/*) return 0 ;;
+        */tests/*|*/benches/*|*/examples/*|*/build.rs|*_test.rs) return 0 ;;
     esac
     return 1
 }
@@ -50,8 +50,20 @@ for file in "$@"; do
         *) continue ;;
     esac
 
+    # Normalize only the supplied path. A checkout can itself live under ~/src.
+    source_path=""
+    IFS=/ read -r -a components <<< "$file"
+    for component in "${components[@]}"; do
+        case "$component" in
+            ""|.) ;;
+            ..) source_path=${source_path%/*} ;;
+            *) source_path="$source_path/$component" ;;
+        esac
+    done
     in_test_file=0
-    is_test_path "$file" && in_test_file=1
+    is_test_path "$source_path" && in_test_file=1
+    # Classify against the innermost src, not an enclosing crate's src/bin.
+    relative=${source_path##*/src/}
 
     lines=()
     while IFS= read -r raw || [ -n "$raw" ]; do lines+=("$raw"); done < "$file"
@@ -111,7 +123,7 @@ for file in "$@"; do
                 report "$file" "$line_no" "box-dyn-error" "Box<dyn Error> in non-test code - use anyhow::Error (apps) or thiserror enum (libs)"
             fi
 
-            if [[ "$file" == */src/lib.rs || "$file" == */src/*/mod.rs || ( "$file" == */src/*.rs && "$file" != */src/main.rs && "$file" != */src/bin/* ) ]]; then
+            if [[ "$relative" != "$source_path" && "$relative" != main.rs && "$relative" != bin/* ]]; then
                 if [[ "$code_only" =~ panic!\( ]]; then
                     report "$file" "$line_no" "lib-panic" "panic!() in library code - return Result"
                 fi

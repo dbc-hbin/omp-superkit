@@ -1,7 +1,7 @@
 import { visibleSuperText } from "./super";
 import type { superRequest } from "./super";
+import { continuationIntent, requestLead as lead } from "./super-continuation";
 
-const lead = /^(?:(?:can|could|would|will) you\s+(?!mind\b)|I (?:want|need|would like)(?: you)? to\s+|I['’]d like you to\s+|let['’]s\s+)?(?:please\s+)?(?:help me\s+(?:to\s+)?)?(?:just\s+|only\s+)?/i;
 const edit = /^(?:implement|fix|build|create|make|add|remove|delete|update|refactor|improve|change|modify|edit|patch|rename|replace|apply|wire up|set up|clean up)\b|^code\s+(?:an?|the|this|that|some|it)\b/i;
 const write = /^write\s+(?:up\s+)?/i;
 const document = /\b(?:design(?: proposal| document| doc| spec)?|plan|strategy|proposal|outline|report|summary|recap|brief|spec(?:ification)?|mock-?up|diagram|release notes?|documentation|docs?|readme(?:\.md)?|examples?|guides?|explanations?)$/i;
@@ -11,8 +11,6 @@ const koreanEdit = /(?:구현|수정|개선|추가|변경|리팩터링|정리|�
 const method = /^(?:(?:explain|show(?: me| us)?|describe|outline|tell (?:me|us)|plan|design|discuss|review)\s+)?(?:how|what|which|whether|when|where|why)\b|어떻게|방법(?:만|도|을|은)?\s*(?:설명|알려|말해|정리|얘기)/i;
 const readOnly = /^(?:explain|investigate|research|review|plan|design|analy[sz]e)\b|(?:설명|분석|조사|연구|검토|리뷰|평가|설계)(?:만)?\s*해|(?:설계|계획)만|(?:원인|결과|이유)만\s*알려/i;
 const noEdits = /\b(?:without|no)\s+(?:any\s+)?(?:(?:code|source)\s+)?(?:edits?|changes?|implementation)\b(?!\s+(?:to|in|outside|beyond|except)\b)|^(?:do\s+not|don['’]t|never)\s+(?:(?:edit|modify|change|implement|fix)(?:\s+(?:(?:any|the)\s+)?(?:code|files?|source(?:\s+code)?|anything|it|changes?))?|(?:write|touch)\s+(?:any\s+|the\s+)?(?:code|source(?:\s+code)?))(?=\s*(?:[.!?;,\n]|$|yet\b|please\b|at all\b|for now\b|right now\b|at this\b|in this\b|until\b|before\b|while\b|during\b))|^(?:(?:(?:코드|파일)(?:는|은|을|를)?|아직|지금은|당장은|현재는|절대)\s*)*(?:(?:수정|변경|구현|편집)(?:은|는|을|를)?\s*(?:하지\s*(?:말|마|않)|없이|금지)|(?:건드리지|바꾸지|고치지)\s*(?:말|마|않))/i;
-const status = /^(?:status only\b|상태만\s*(?:알려|말)|(?:off|status|what(?:'s| is) (?:the )?(?:current )?status|상태(?:만)?(?:\s*알려줘)?|어디까지\s*(?:했어|됐어)|멈춰|(?:please\s+)?(?:pause|stop)(?:\s+(?:here|the (?:work|run|task)))?)[\s.!?]*$)/i;
-const resume = /^(?:(?:continue|resume)(?:\s+from\s+(?:the\s+)?(?:active|current)\s+(?:checklist|checkpoint))?|review\s+(?:the\s+)?(?:active|current)\s+(?:checklist|checkpoint)|(?:(?:남은|기존|하던)\s+(?:작업|일)(?:을|은)?\s*)?계속(?:\s*진행)?(?:\s*해(?:\s*(?:줘|주(?:세요|십시오|실래요)))?|\s*하(?:세요|십시오))?)(?:[,\s]+(?:and\s+)?(?:(?:keep|leave|preserve|keeping)\b|without\s+(?:chang|modif|alter)[a-z]+)[^.!?;]*)?[\s.!?]*$/i;
 const boundary = /(?<=[.!?;])\s+|\n+|,?\s+(?=(?:and|but)\s+(?:please\s+)?(?:do\s+not|don['’]t|never)\b)|,\s*(?=(?:but\s+)?(?:please\s+)?(?:verify|validate|prove|check|run|implement|build|fix|apply)\b)/i;
 const connector = /^(?:(?<next>(?:and\s+)?then|afterwards?)|and|but)\s+/i;
 const sequence = /(?:,?\s+(?:and\s+)?(?:then|afterwards?)\s+|(?<=(?:주|하|세우)고)\s+)(?=\S)/i;
@@ -33,9 +31,8 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
   const text = visibleSuperText(input.text.slice(input.invocationLength))
     .replaceAll("<code>chillax</code>", " ")
     .replace(/(?<!\w)'[^'\r\n]+'(?!\w)/g, "").replace(/\0+/g, " ").trim();
-  const words = text.replace(lead, "");
   if (input.literalTask) return "restricted";
-  if (status.test(text) || resume.test(words)) return;
+  if (continuationIntent(text)) return;
   let editing = false;
   let restricted = false;
   let sequencedEdit = false;

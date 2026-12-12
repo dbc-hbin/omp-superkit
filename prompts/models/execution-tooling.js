@@ -5,7 +5,7 @@ export const SHELL_STATE = "## OMP shell execution\n\nEach bash call starts in t
 
 export function buildAsyncRules(hasBash, hasTask) {
   return "Default to async for finite calls that support it. Continue independent work. If only a short required check remains, run it synchronously."
-    + (hasBash ? " For that check omit `async` and `notify`. Async bash still needs an appropriate deadline. Omit async and timeout for named ready services." : "")
+    + (hasBash ? " In bash, use `command &` with an appropriate timeout for a finite background job. For a foreground check omit `&` and `notify`. For a named ready service omit `&` and `timeout`." : "")
     + (hasTask ? " Use the execution mode advertised by `task`. Never delegate just to watch another operation." : "");
 }
 
