@@ -30,6 +30,8 @@ import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
 import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./src/request/host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
 import { registerEditPreset } from "./src/request/edit-preset";
+import type { McpSearchTool } from "./src/request/mcp-discovery";
+import { createMcpDiscovery } from "./src/request/mcp-projection";
 import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
 import type { CodexCompletion } from "./src/request/payload";
 import { renderPreset } from "./src/request/presets";
@@ -51,6 +53,7 @@ interface PromptContext extends SuperContext {
 }
 interface ModelPromptApi {
   setLabel(label: string): void;
+  registerTool?(definition: McpSearchTool): void;
   registerMessageRenderer?(customType: string, renderer: () => string): void;
   getAllTools(): ToolInfo[];
   on(event: "before_agent_start", handler: (event: { systemPrompt: string[] }, ctx: PromptContext) => { systemPrompt: string[] } | undefined): void;
@@ -100,6 +103,8 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     const active = new Set(pi.getActiveTools());
     return pi.getAllTools().filter(tool => active.has(tool.name));
   }
+  const discovery = pi.registerTool ? createMcpDiscovery(enabledTools) : undefined;
+  if (discovery) pi.registerTool?.(discovery.tool);
   function profileKey(model: PresetModel, toolNames: string[], guidance: string): string {
     return JSON.stringify([model.provider, model.id, model.name, model.identity, toolNames, guidance]);
   }
@@ -141,6 +146,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     originalBehavior = result.originalBehavior;
     if (preset && ctx.model && !acpGuidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
     if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(nativeFallbackBehavior(result.originalBehavior), ctx.agent.kind === "sub", ""));
+    discovery?.start(result.blocks);
     originalHost = { text: result.blocks[0], modelGuidance: preset !== undefined };
     result.blocks[0] = projectHostGuidance(originalHost.text, originalHost.text, originalHost.modelGuidance, originalBehavior, null);
     result.blocks.splice(1, 0, `# User-ordered TODOs
@@ -157,7 +163,9 @@ Selecting this playbook changes only how you do the authorized task. It does not
   });
 
   pi.on("context", (event, ctx) => {
-    if (originalHost === undefined || !ctx.model || !resolvePresetName(ctx.model)) return;
+    if (originalHost === undefined || !ctx.model) return;
+    discovery?.context(event.messages);
+    if (!resolvePresetName(ctx.model)) return;
     let changed = false;
     const messages = event.messages.map(message => {
       if (message.role !== "custom" || typeof message.customType !== "string" || typeof message.content !== "string") return message;
@@ -182,7 +190,8 @@ Selecting this playbook changes only how you do the authorized task. It does not
     const enabled = enabledTools();
     const api = ctx.model.api;
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
-    const available = requestToolView(chain?.toolView ?? payload, api, enabled);
+    const view = chain?.toolView ?? payload;
+    const available = requestToolView(view, api, enabled);
     // A concrete Gemini or Devin SWE backend can differ from its router's
     // display model. Use the wire assignment only to select the prompt.
     const id = requestModelId(payload, ctx.model.api);
@@ -227,16 +236,17 @@ Selecting this playbook changes only how you do the authorized task. It does not
       }
       return text;
     }, /^[\s\S]+$/);
-    // A revived worker can send its unmarked base even after replaying the start
-    // hook. Add usage guidance without taking ownership of that role or assignment.
-    if (ownedHost === undefined) return syncGuidance();
+    // Discovery is independent of role ownership. A Full Codex continuation
+    // can resend Eval's catalog without the original model or worker role.
+    const projectMcp = (body: unknown) => discovery ? discovery.project(body, { api, enabled, available, view }) : body;
+    if (ownedHost === undefined) return projectMcp(syncGuidance());
     // A retry can restore the marked role after a standalone fallback. The
     // role now owns the guidance, so retire any separate live copy.
     const current = syncCodeModeBlock(projected, api);
-    if (!modelGuidance) return current;
+    if (!modelGuidance) return projectMcp(current);
     const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
     const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
-    return rewriteToolGuidancePayload(current, ctx.model.api, prompt, { enabled, workerSelectionInSystem });
+    return projectMcp(rewriteToolGuidancePayload(current, ctx.model.api, prompt, { enabled, workerSelectionInSystem }));
   });
   registerPrewalk(pi);
 }

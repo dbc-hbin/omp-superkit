@@ -1,0 +1,178 @@
+import { rewritePresetPayload } from "./payload";
+import { payloadObject, requestLayout, requestToolView, rewriteArray, rewriteField, visitTools } from "./request-tools";
+import type { ToolInfo } from "./code-mode";
+import { mcpSearch, mountedTools, overview, type Presentation } from "./mcp-discovery";
+
+const row = /^- (?:"[^"\r\n]+" → )?`(mcp__[^`\r\n]+)` — [^\r\n]*(?:\r?\n|$)/gm;
+const appendixHeading = "## MCP Tool Commands\n\nRun each as a command with the bash tool.";
+
+// Capture generated regions before providers join the host, project files and worker assignments.
+function nativeRegions(blocks: readonly string[]) {
+  const host = blocks[0] ?? "";
+  const runtime = host.match(/\n[⁂§] Runtime\n([\s\S]*?)\n[⁂§] Tool Policy\n/)?.[1] ?? "";
+  const inventory = runtime.match(/^(?:# Tool Inventory|namespace functions \{|# Tool Commands)\r?\n[\s\S]*/m)?.[0] ?? "";
+  const project = blocks.find(block => block.startsWith("<project-context>\n") && block.includes(appendixHeading));
+  const end = project?.lastIndexOf("</project-context>") ?? -1;
+  const generated = end < 0 ? "" : project?.slice(end) ?? "";
+  const appendix = generated.includes("\n" + appendixHeading) ? generated.split("\n## MCP Server Instructions")[0] : "";
+  return { inventory, appendix };
+}
+
+function compactNames(text: string, names: ReadonlySet<string>) {
+  return text.replace(/^(\/\/ )?Session tool names: ([^\r\n]+)\.$/m, (line, comment: string | undefined, list: string) => {
+    const entries = list.split(", ");
+    const keep = entries.filter(name => !names.has(name));
+    if (entries.length === keep.length) return line;
+    const prefix = comment ?? "";
+    return `${prefix}Session tool names: ${keep.join(", ")}.\n${prefix}Use mcp_search to find MCP tools.`;
+  });
+}
+
+// Only exact, previously observed custom messages are eligible. Never search ordinary prose for rows.
+function projectNotices(payload: unknown, notices: ReadonlyMap<string, string>) {
+  const root = payloadObject(payload);
+  if (!root || !notices.size) return payload;
+  const replace = (value: unknown) => typeof value === "string" ? notices.get(value) ?? value : value;
+  const messages = (items: unknown) => rewriteArray(items, item => {
+    const message = payloadObject(item);
+    if (!message || (message.role !== "user" && message.role !== "developer" && message.role !== "system")) return item;
+    return rewriteField(message, "parts" in message ? "parts" : "content", value => {
+      if (typeof value === "string") return replace(value);
+      return rewriteArray(value, block => {
+        const part = payloadObject(block);
+        return part ? rewriteField(part, "text", replace) : block;
+      });
+    });
+  });
+  const rewrite = (body: Record<string, unknown>) => {
+    for (const key of ["messages", "input", "contents"]) {
+      if (Array.isArray(body[key])) return rewriteField(body, key, messages);
+    }
+    return body;
+  };
+  const nested = root.request ? "request" : root.commandInput ? "commandInput" : undefined;
+  return nested ? rewriteField(root, nested, body => {
+    const object = payloadObject(body);
+    return object ? rewrite(object) : body;
+  }) : rewrite(root);
+}
+
+interface Projection {
+  readonly api: string;
+  readonly enabled: readonly ToolInfo[];
+  readonly available: readonly ToolInfo[];
+  readonly view: unknown;
+}
+
+// A provider retry may reuse the previous projection instead of OMP's input.
+// Remember only generated fragments for this turn, never a conversation or a payload.
+function turnFragments() {
+  const inventory = new Map<string, string>();
+  const appendix = new Map<string, string>();
+  const notices = new Map<string, string>();
+  const descriptions = new Map<string, string>();
+  return { inventory, appendix, notices, descriptions };
+}
+
+function projectRegion(text: string, history: Map<string, string>, region: { readonly source: string; readonly target: string }) {
+  const { source, target } = region;
+  if (!source) return text;
+  const current = text.includes(source) ? source : [...history.keys()].find(fragment => text.includes(fragment));
+  if (!current || current === target) return text;
+  if (target !== source) history.set(target, source);
+  return text.replace(current, () => target);
+}
+
+export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
+  let regions = nativeRegions([]);
+  let history = turnFragments();
+  const notices = new Set<string>();
+  let presentation: Presentation = { mounted: new Set(), direct: new Set(), namespaces: [] };
+  const tool = mcpSearch(enabledTools, () => presentation);
+  return {
+    tool,
+    start(blocks: readonly string[]) {
+      regions = nativeRegions(blocks);
+      history = turnFragments();
+      notices.clear();
+    },
+    context(messages: readonly Record<string, unknown>[]) {
+      notices.clear();
+      for (const { role, customType, content } of messages) {
+        if (role === "custom" && customType === "tool-command-mount-notice" && typeof content === "string") notices.add(content);
+      }
+      // Providers can encode a notice and an authored message with the same role.
+      // Leave ambiguous copies alone rather than rewriting the user's words.
+      if (!notices.size && !history.notices.size) return;
+      const preserve = (text: string) => {
+        notices.delete(text);
+        history.notices.delete(text);
+      };
+      for (const { role, customType, content } of messages) {
+        if (role === "custom" && customType === "tool-command-mount-notice") continue;
+        if (typeof content === "string") preserve(content);
+        if (Array.isArray(content)) for (const part of content) {
+          const text = payloadObject(part)?.text;
+          if (typeof text === "string") preserve(text);
+        }
+      }
+    },
+    project(payload: unknown, { api, enabled, available, view }: Projection) {
+      const searchable = available.some(t => t.name === tool.name);
+      const tools = searchable ? mountedTools(enabled) : [];
+      const names = new Set(tools.map(t => t.name));
+      const direct = new Set(requestToolView(view, api, enabled.filter(t => t.name !== "eval")).map(t => t.name));
+      const mounted = new Set<string>();
+      const namespaces = new Set<string>();
+      const collect = (text: string) => {
+        // Only a declared prelude paired with its own help link is a candidate.
+        for (const match of text.matchAll(/^(?:\/\/ )?- `([a-z0-9_]+)`(?:: [^\r\n]*)? → help:\/\/eval\/\1\r?$/gm)) namespaces.add(match[1]);
+      };
+      const reduce = (text: string) => text.replace(row, (line, name: string) => {
+        if (!names.has(name) || direct.has(name)) return line;
+        mounted.add(name);
+        return "";
+      });
+      const { inventory, appendix } = regions;
+      const commands = inventory.search(/^# Tool Commands\r?$/m);
+      const inline = commands < 0 ? inventory : inventory.slice(0, commands);
+      collect(inline);
+      const original = commands < 0 ? "" : inventory.slice(commands);
+      const rest = reduce(original);
+      const reduced = reduce(appendix);
+      const changes = new Map<string, string>();
+      for (const notice of notices) {
+        const shorter = reduce(notice);
+        if (shorter === notice) continue;
+        const compact = shorter.replace("Tool command inventory changed.", `Tool command inventory changed. Use mcp_search for current MCP commands. [${changes.size + 1}]`);
+        changes.set(notice, compact);
+        history.notices.set(compact, notice);
+      }
+      for (const [compact, original] of history.notices) changes.set(compact, changes.get(original) ?? original);
+      const summary = `MCP: ${overview(tools)}. Use mcp_search to find tools.`;
+      const nextInventory = compactNames(inline, mounted) + rest + (rest !== original ? "\n" + summary + "\n" : "");
+      const nextAppendix = reduced === appendix ? appendix : reduced.replace(/^Additional mounted MCP tools omitted:.*$/m, "") + (nextInventory === inventory ? summary + "\n" : "");
+      const projected = rewritePresetPayload(payload, api, text => {
+        let result = text;
+        if (result.includes("<omp-model-preset>")) {
+          result = projectRegion(result, history.inventory, { source: inventory, target: nextInventory });
+        }
+        return projectRegion(result, history.appendix, { source: appendix, target: nextAppendix });
+      }, /^[\s\S]+$/);
+      const root = payloadObject(projectNotices(projected, changes));
+      const layout = root && requestLayout(root, api);
+      if (!root || !layout) return projected;
+      const body = visitTools(layout, definition => {
+        const text = definition.description;
+        if (typeof text !== "string" || !text.startsWith("One cell per call;") || !["eval", "_eval"].includes(definition.name)) return definition;
+        const originalText = history.descriptions.get(text) ?? text;
+        collect(originalText);
+        const description = compactNames(originalText, mounted);
+        if (description !== originalText) history.descriptions.set(description, originalText);
+        return text === description ? definition : { ...definition, description };
+      });
+      if (searchable) presentation = { mounted, direct, namespaces: [...namespaces] };
+      return layout.path ? rewriteField(root, layout.path, () => body) : body;
+    },
+  };
+}

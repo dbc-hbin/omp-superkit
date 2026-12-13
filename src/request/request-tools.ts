@@ -122,7 +122,7 @@ function isPatchAlias(entry: PayloadObject | undefined): entry is WireDefinition
 	return entry?.type === "custom" && entry.name === "apply_patch";
 }
 
-function visitTools(layout: RequestLayout, visit: ToolVisitor): PayloadObject {
+export function visitTools(layout: RequestLayout, visit: ToolVisitor): PayloadObject {
 	const { kind, body } = layout;
 	const definition = (value: unknown, namespace?: string): unknown => {
 		const entry = payloadObject(value);
