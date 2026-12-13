@@ -36,12 +36,15 @@ export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
 	const { python, js } = kernels;
 	return [
 		"<omp-code-mode>",
+		'Use eval for ordinary tool calls starting with the first call on the first turn, even for a single read or search. Use await tool["name"](args) with advertised names and schemas. Return only what you need.',
 		python && js
 			? 'Use language="js" by default for all bridge calls. Use language="py" only when the work needs a Python library, API, or existing Python kernel state.'
 			: `Use language="${js ? "js" : "py"}" for bridge calls.`,
-		'Prefer eval for ordinary bridge calls, even one call with a direct tool available. Use await tool["name"](args) with advertised names and schemas. Return only what you need.',
 		...(js ? [
-			"In JS eval, pass {signal} as the second argument to tool calls. Use AbortController, AbortSignal.timeout() or AbortSignal.any() to cancel unnecessary work as evidence, dependencies or deadlines change. Settle cancelled calls. Preserve required evidence and never race mutations.",
+			"In JS eval, create a fresh signal per operation and pass it in the second argument. Use AbortController or AbortSignal.any() to cancel unnecessary work. Settle cancelled calls, preserve required evidence and never race mutations.",
+			...(enabled.some(tool => tool.name === "read")
+				? ['JS read returns .text, not .content. Example: print((await tool["read"]({path: "README.md", i: "Reading project overview"}, {signal: AbortSignal.timeout(10000)})).text);']
+				: ['JS example: await tool["name"](args, {signal: AbortSignal.timeout(10000)})']),
 		] : []),
 		...(enabled.some(tool => tool.name === "bash")
 			? ['Read mounted command help with await tool.bash({"command": "<name> --help"}) inside eval.'] : []),

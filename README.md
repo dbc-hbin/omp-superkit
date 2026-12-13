@@ -57,7 +57,7 @@ bun /absolute/path/to/omp-superkit/skills/super-research/scripts/verify-state.mj
 
 `/superstack` enables routing for follow-ups on the current branch. After the read-only diagnosis above, you can say “Now fix it and verify a retry” to authorize the change. `/superstack off` turns routing off. For one request, put the keyword inside the task, as in “Review the retry change using superstack.”
 
-The default for new main sessions is off. To enable it, add the following to your OMP user configuration (`~/.omp/agent/config.yml`, or `config.yaml` if active). A saved branch choice takes precedence. Child workers do not inherit the setting.
+Superstack is off by default. To enable it, add the following to your OMP user configuration (`~/.omp/agent/config.yml`, or `config.yaml` if active). A saved branch choice takes precedence. Each child uses its parent's Superstack setting at dispatch, including a one-request activation. This does not start a SUPER goal or change the child's permissions.
 
 ```yaml
 superstack:

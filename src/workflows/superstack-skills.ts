@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { SuperApi, SuperContext } from "./super";
+import { createChildRouting } from "./superstack-children";
 
 type NativeSkill = { name: string; filePath: string };
 type Manager = SuperContext["sessionManager"];
@@ -26,6 +28,7 @@ type Runner = {
 };
 
 export type SkillGateHost = {
+  readonly AgentRegistry: typeof import("@oh-my-pi/pi-coding-agent/registry/agent-registry").AgentRegistry;
   AgentSession: { prototype: Session & {
     promptSkills: readonly NativeSkill[];
     skillRediscoveryHost(): Registry;
@@ -42,10 +45,6 @@ export type SkillGateHost = {
 const reason = "This Superkit skill requires Superstack. Run /superstack to enable it for this branch.";
 const aliases = new Set(["refactor", "unslop"]);
 const hostGateKey = Symbol.for("omp-superkit.superstack-skill-gate");
-const loadNativePaths = () => Promise.all([
-  import("@oh-my-pi/pi-coding-agent/tools/path-utils"),
-  import("@oh-my-pi/pi-coding-agent/internal-urls"),
-] as const);
 
 type SkillPolicy = {
   owns(path: string): boolean;
@@ -54,31 +53,33 @@ type SkillPolicy = {
 
 function installHostGate(host: SkillGateHost) {
   const policies = new Map<string, SkillPolicy>();
-  const admissions = new WeakMap<Manager, () => boolean>();
   const startup = new WeakMap<(...args: never[]) => unknown, (ctx: SuperContext) => boolean>();
-  const sessions = new WeakMap<Manager, Session>();
+  const sessions = new WeakMap<object, Session>();
   let mainManager: Manager | undefined;
-  let completion: Promise<void> | undefined;
+  const requestedSkill = new AsyncLocalStorage<readonly string[]>();
+  let protocol: Promise<void> | undefined;
   const sessionProto = host.AgentSession.prototype;
   const runnerProto = host.ExtensionRunner.prototype;
   const skillProperty = Object.getOwnPropertyDescriptor(sessionProto, "skills");
   const promptProperty = Object.getOwnPropertyDescriptor(sessionProto, "promptSkills");
-  const rawSkills = skillProperty?.get as ((this: Session) => readonly NativeSkill[]) | undefined;
+  const rawSkills = skillProperty?.get as (() => readonly NativeSkill[]) | undefined;
   const rawPromptSkills = promptProperty?.get;
   if (!rawSkills || !rawPromptSkills) throw new Error("Unsupported OMP session skill registry");
 
-  const closed = (manager?: Manager) => !(manager && admissions.get(manager)?.());
   const owned = (file: string) => [...policies.values()].some(policy => policy.owns(file));
-  const denied = (file: string, manager?: Manager) => closed(manager) && owned(file);
-  const visible = (skills: readonly NativeSkill[], open: boolean) =>
-    !open && skills.some(skill => owned(skill.filePath)) ? skills.filter(skill => !owned(skill.filePath)) : skills;
+  const routing = createChildRouting(host.AgentRegistry, rawSkills);
+  const closed = (manager: object) => !routing.active(manager);
+  const denied = (file: string, manager: Manager) => closed(manager) && owned(file);
+  const visible = (skills: readonly NativeSkill[], open: boolean, requested?: readonly string[]) =>
+    !open && skills.some(skill => owned(skill.filePath))
+      ? skills.filter(skill => requested?.includes(skill.name) || !owned(skill.filePath)) : skills;
   const commandVisible = (command: Command, open: boolean) =>
     open || ![...policies.values()].some(policy => policy.ownsCommand(command));
   // The TUI snapshots its picker before session_start. Use its own runner's
   // branch and settings without publishing an admission or writing state.
   const catalogOpen = (runner: Runner | undefined, manager: Manager) => {
-    const admission = admissions.get(manager);
-    if (admission) return admission();
+    const admission = routing.active(manager);
+    if (admission !== undefined) return admission;
     if (!runner) return false;
     for (const extension of runner.extensions) {
       for (const handler of extension.handlers.get("session_start") ?? []) {
@@ -89,16 +90,17 @@ function installHostGate(host: SkillGateHost) {
     return false;
   };
 
-  // OMP's hideSkill only affects prompt presentation. Filter the live
-  // session registry shared by the command catalog, dispatch, and skill://.
+  // Filter discovery and command dispatch, not explicit skill:// reads.
   Object.defineProperty(sessionProto, "skills", {
     ...skillProperty, get(this: Session) {
       if (this.sessionManager) sessions.set(this.sessionManager, this);
-      return visible(rawSkills.call(this), catalogOpen(this.extensionRunner, this.sessionManager));
+      return visible(rawSkills.call(this), catalogOpen(this.extensionRunner, this.sessionManager), requestedSkill.getStore());
     },
   });
   Object.defineProperty(sessionProto, "promptSkills", {
-    ...promptProperty, get(this: Session) { return visible(rawPromptSkills.call(this), !closed(this.sessionManager)); },
+    ...promptProperty, get(this: Session) {
+      return visible(rawPromptSkills.call(this), !closed(this.sessionManager));
+    },
   });
 
   const rediscovery = sessionProto.skillRediscoveryHost;
@@ -106,7 +108,7 @@ function installHostGate(host: SkillGateHost) {
     const registry = rediscovery.call(this);
     const refresh = registry.refreshSkills?.bind(registry);
     const unknown = registry.rediscoverForUnknownName?.bind(registry);
-    const filter = (skills: readonly NativeSkill[]) => visible(skills, !closed(this.sessionManager));
+    const filter = (skills: readonly NativeSkill[]) => visible(skills, !closed(this.sessionManager), requestedSkill.getStore());
     // A name missing from the filtered registry can trigger native rediscovery.
     return {
       ...registry,
@@ -150,26 +152,36 @@ function installHostGate(host: SkillGateHost) {
   }
   return {
     policies,
-    admissions,
+    routing,
     startup,
     publish,
-    installCompletion() {
-      // Native rediscovery republishes the process registry without going
-      // through the session getter. Filter at the completion consumer too.
-      completion ??= loadNativePaths().then(([, { SkillProtocolHandler }]) => {
+    installProtocol() {
+      protocol ??= import("@oh-my-pi/pi-coding-agent/internal-urls").then(({ SkillProtocolHandler }) => {
         const prototype = SkillProtocolHandler.prototype;
+        // OMP resolves explicit URIs through the same registry as the picker.
+        // Include the qualified candidate OMP tries before the bare skill.
+        for (const method of ["locate", "resolve"] as const) {
+          const lookup = prototype[method];
+          prototype[method] = function (url, context, ...args) {
+            const name = url.rawHost || url.hostname;
+            const member = url.pathname.split("/", 2)[1];
+            const candidates = member ? [name, `${name}/${decodeURIComponent(member)}`] : [name];
+            // The reader captures ToolSession.skills before resolving the URI.
+            // Keep unrelated hidden names out of unknown-skill diagnostics.
+            const manager = context?.session?.getAgentSession?.()?.sessionManager;
+            const scoped = manager && context?.skills && closed(manager)
+              ? { ...context, skills: visible(context.skills, false, candidates) } : context;
+            return requestedSkill.run(candidates, () => lookup.call(this, url, scoped, ...args));
+          };
+        }
         const complete = prototype.complete;
         prototype.complete = async function () {
           const candidates = await complete.call(this);
-          const admitted = new Set(visible(host.getActiveSkills(), !closed(mainManager)).map(skill => skill.name));
+          const admitted = new Set(visible(host.getActiveSkills(), !!mainManager && !closed(mainManager)).map(skill => skill.name));
           return candidates.filter(candidate => admitted.has(candidate.value));
         };
       });
-      return completion;
-    },
-    raw(ctx: SuperContext) {
-      const session = sessions.get(ctx.sessionManager);
-      return session ? rawSkills.call(session) : host.getActiveSkills();
+      return protocol;
     },
     async refresh(ctx: SuperContext) {
       const session = sessions.get(ctx.sessionManager);
@@ -184,9 +196,8 @@ function realPath(path: string): string {
   catch { return path; }
 }
 
-export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { active, admitted, initial }: {
+export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { active, initial }: {
   readonly active: (ctx: SuperContext) => boolean;
-  readonly admitted: (ctx: SuperContext) => boolean;
   readonly initial: (ctx: SuperContext) => boolean;
 }) {
   const catalog = readFileSync(join(skillRoot, "superstack/references/pstack-catalog.md"), "utf8");
@@ -200,11 +211,7 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
   const principles = join(root, "superstack", "references", "principles");
   const principle = (path: string) => path === principles || path.startsWith(principles + sep);
   const gated = (path: string) => principle(path) || (path.startsWith(prefix) && names.has(path.slice(prefix.length).split(sep, 1)[0]));
-  const matches = (test: (path: string) => boolean, path: string) => isAbsolute(path) && (test(path) || test(realPath(path)));
-  const owns = (path: string) => matches(gated, path);
-  const readReason = (ctx: SuperContext) => active(ctx) ? "The packaged Superstack skill is not admitted in this session." : reason;
-  const denied = (ctx: SuperContext) => !active(ctx) ? owns
-    : admitted(ctx) ? undefined : (path: string) => matches(principle, path);
+  const owns = (path: string) => isAbsolute(path) && (gated(path) || gated(realPath(path)));
 
   const host = pi.pi;
   let gate: ReturnType<typeof installHostGate> | undefined;
@@ -231,79 +238,22 @@ export function registerSuperstackSkillGate(pi: SuperApi, skillRoot: string, { a
     !ctx.skills?.some(skill => skill.name === name && !owns(skill.filePath));
   const installedGate = gate;
   if (installedGate) {
-    const initialize = () => installedGate.installCompletion();
+    const initialize = async (_event: unknown, ctx: SuperContext) => {
+      await installedGate.installProtocol();
+      await installedGate.routing.start(ctx);
+    };
     installedGate.startup.set(initialize, initial);
     pi.on("session_start", initialize);
   }
-  pi.on("tool_call", async (event, ctx) => {
-    if (!installedGate || event.toolName !== "read" || typeof event.input.path !== "string") return;
-    const blocked = denied(ctx);
-    if (!blocked) return;
-    const [paths, urls] = await loadNativePaths();
-    const router = urls.InternalUrlRouter.instance();
-    const routed = (part: string) => router.canResolve(part);
-    const urlLike = (part: string) => routed(part) || /^https?:\/\//i.test(part);
-    // Match native dispatch, including quoted entries and paths that contain a
-    // literal delimiter, rather than splitting selectors or arbitrary URLs.
-    const deniedTarget = async (input: string): Promise<boolean> => {
-      const path = input.startsWith("file://") ? paths.expandPath(input) : input;
-      const parts = await paths.splitMixedUrlPathList(path, ctx.cwd, urlLike) ??
-        await paths.splitDelimitedPathEntry(path, ctx.cwd, routed(path) ? { routedUrlPredicate: routed } : undefined);
-      if (parts) {
-        for (const part of parts) {
-          if (await deniedTarget(part)) return true;
-        }
-        return false;
-      }
-      const normalized = router.normalize(path);
-      if (/^skill:\/\//i.test(normalized)) {
-        const url = urls.parseInternalUrl(router.split(normalized).path);
-        const name = url.rawHost || url.hostname;
-        const [head, ...tail] = url.pathname.slice(1).split("/");
-        const skills = [...(ctx.skills ?? []), ...installedGate.raw(ctx)];
-        const qualified = head ? skills.find(skill => skill.name === `${name}/${decodeURIComponent(head)}`) : undefined;
-        const skill = qualified ?? skills.find(skill => skill.name === name);
-        if (!skill) return unavailable(name, ctx);
-        const member = (qualified ? tail : [head, ...tail]).map(part => decodeURIComponent(part)).join("/");
-        return blocked(skill.filePath) || (member !== "" && blocked(join(dirname(skill.filePath), member)));
-      }
-      // Other internal URLs belong to the native reader, not the local path resolver.
-      if (routed(normalized)) return false;
-      const local = (await paths.splitPathAndSelPreferringLiteral(path, ctx.cwd)).path;
-      return blocked(await paths.resolveReadPath(local, ctx.cwd));
-    };
-    if (await deniedTarget(event.input.path)) return { block: true, reason: readReason(ctx) };
-  });
-  pi.on("tool_result", (event, ctx) => {
-    // Suffix recovery and resource routing can discover a path after
-    // tool_call. Check the resolved file provenance before releasing bytes.
-    if (event.toolName !== "read" || !event.details || typeof event.details !== "object") return;
-    const blocked = denied(ctx);
-    if (!blocked) return;
-    const details = event.details;
-    const linked = "displayReadTargetLinks" in details && Array.isArray(details.displayReadTargetLinks)
-      ? details.displayReadTargetLinks : [];
-    const source = "meta" in details && details.meta && typeof details.meta === "object" &&
-      "source" in details.meta ? details.meta.source : undefined;
-    const targets: readonly unknown[] = [
-      ...linked,
-      "resolvedPath" in details ? details.resolvedPath : undefined,
-      "displayTarget" in details ? details.displayTarget : undefined,
-      source && typeof source === "object" && "type" in source && source.type === "path" && "value" in source
-        ? source.value : undefined,
-    ];
-    if (targets.some(target => typeof target === "string" && blocked(target))) {
-      return { content: [{ type: "text", text: readReason(ctx) }], details: {}, isError: true };
-    }
-  });
   return {
     ownsPrompt: (path: string) => retiredPrompts.has(path) || owns(path),
     ownName,
+    inherited: (ctx: SuperContext) => gate?.routing.active(ctx.sessionManager),
     sync(ctx: SuperContext) {
-      gate?.admissions.set(ctx.sessionManager, () => active(ctx));
+      gate?.routing.sync(ctx, active(ctx));
       // The native context getter binds the current SDK session before its
       // branch's skill URI completions are rebuilt.
-      if (gate && ctx.agent.kind === "main") void ctx.skills;
+      if (gate) void ctx.skills;
       gate?.publish(ctx);
     },
     refresh(ctx: SuperContext) { return gate?.refresh(ctx); },

@@ -57,7 +57,7 @@ bun /absolute/path/to/omp-superkit/skills/super-research/scripts/verify-state.mj
 
 `/superstack` 会为当前分支的后续请求选择工作方法。例如，在上面的只读调查结束后，可接着说“现在修复它，并验证重试结果”来授权修改。使用 `/superstack off` 关闭。需要仅在一次请求中启用时，把关键词写在任务描述中，例如“请用 superstack 审查本次重试逻辑的改动”。
 
-新的主会话默认关闭 Superstack。要默认启用，在 OMP 的用户配置（`~/.omp/agent/config.yml`，或正在使用的 `config.yaml`）中加入以下设置。分支上已保存的选择优先。子任务不会继承这一设置。
+Superstack 默认关闭。要默认启用，在 OMP 的用户配置（`~/.omp/agent/config.yml`，或正在使用的 `config.yaml`）中加入以下设置。分支上已保存的选择优先。子代理继承父代理分派任务时的 Superstack 状态，包括仅对本次请求生效的设置。这不会启动 SUPER 目标，也不会改变子代理的权限。
 
 ```yaml
 superstack:

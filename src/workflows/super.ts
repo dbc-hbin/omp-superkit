@@ -83,11 +83,6 @@ export interface SuperApi {
   appendEntry(customType: string, data: unknown): void;
   on(event: "input", handler: (event: InputEvent, ctx: SuperContext) => InputEventResult | void | Promise<InputEventResult | void>): void;
   on(event: "tool_call", handler: (event: { toolName: string; input: Record<string, unknown> }, ctx: SuperContext) => ToolCallBlock | undefined | Promise<ToolCallBlock | undefined>): void;
-  on(event: "tool_result", handler: (event: { readonly toolName: string; readonly details?: unknown }, ctx: SuperContext) => {
-    readonly content: { readonly type: "text"; readonly text: string }[];
-    readonly details: object;
-    readonly isError: true;
-  } | undefined): void;
   on(event: "goal_updated", handler: (event: SuperGoalEvent, ctx: SuperContext) => void): void;
   on(event: "agent_start", handler: (event: unknown, ctx: SuperContext) => void): void;
   on(event: "agent_end", handler: (event: { readonly messages: readonly Readonly<ContextMessage>[];

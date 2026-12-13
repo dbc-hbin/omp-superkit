@@ -57,7 +57,7 @@ bun /absolute/path/to/omp-superkit/skills/super-research/scripts/verify-state.mj
 
 `/superstack`을 켜면 현재 브랜치의 후속 요청에도 작업 절차를 선택합니다. 위의 읽기 전용 조사 후 “이제 수정하고 재시도 결과까지 확인해 줘”라고 요청하면 수정을 시작할 수 있습니다. `/superstack off`로 끕니다. 한 번만 적용하려면 “이번 재시도 변경을 superstack 모드로 검토해 줘”처럼 키워드를 문장 안에 독립된 단어로 씁니다.
 
-새 메인 세션에서는 기본으로 꺼져 있습니다. 기본값을 바꾸려면 OMP 사용자 설정(`~/.omp/agent/config.yml` 또는 사용 중인 `config.yaml`)에 다음을 추가합니다. 브랜치에 저장된 선택이 우선하며 하위 작업자는 이 설정을 상속하지 않습니다.
+Superstack은 기본으로 꺼져 있습니다. 기본값을 바꾸려면 OMP 사용자 설정(`~/.omp/agent/config.yml` 또는 사용 중인 `config.yaml`)에 다음을 추가합니다. 브랜치에 저장된 선택이 우선합니다. 하위 에이전트는 부모가 작업을 넘길 때의 Superstack 상태를 따릅니다. 한 요청에만 켠 경우도 포함합니다. 이 설정은 SUPER 목표를 시작하거나 하위 에이전트의 권한을 바꾸지 않습니다.
 
 ```yaml
 superstack:

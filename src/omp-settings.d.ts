@@ -27,8 +27,11 @@ declare module "@oh-my-pi/pi-coding-agent/registry/agent-registry" {
     onSuspensionChange(listener: () => void): () => void;
   }
   interface RegisteredSession {
+    readonly instanceKey: string;
+    readonly home?: string;
     settings: object;
     sessionManager: object;
+    getToolByName(name: string): { readonly session?: { getAgentSession?(): object | undefined } } | undefined;
     extensionRunner?: EditPresetRunner;
     obfuscator?: { obfuscate(text: string): string };
     // Remote session handles expose no agent loop gate.
@@ -37,7 +40,11 @@ declare module "@oh-my-pi/pi-coding-agent/registry/agent-registry" {
     addDisposer(dispose: () => void): void;
   }
   export const AgentRegistry: {
-    global(): { get(id: string): { session: RegisteredSession | null } | undefined };
+    global(): { get(id: string): {
+      readonly parentId?: string;
+      readonly parentSessionKey?: string;
+      session: RegisteredSession | null;
+    } | undefined };
   };
 }
 
@@ -53,29 +60,15 @@ declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {
   export function magicKeywordRanges(text: string, words: readonly string[]): readonly { readonly from: number; readonly to: number }[];
 }
 
-declare module "@oh-my-pi/pi-coding-agent/tools/path-utils" {
-  export function expandPath(path: string): string;
-  export function resolveReadPath(path: string, cwd: string): Promise<string>;
-  export function splitPathAndSelPreferringLiteral(path: string, cwd: string): Promise<{ readonly path: string }>;
-  export function splitMixedUrlPathList(path: string, cwd: string, isUrl: (part: string) => boolean): Promise<string[] | null>;
-  export function splitDelimitedPathEntry(path: string, cwd: string, options?: {
-    readonly routedUrlPredicate?: (part: string) => boolean;
-  }): Promise<string[] | null>;
-}
-
-declare module "@oh-my-pi/pi-coding-agent/tools/hashline-header-path" {
-  export function unwrapHashlineHeaderPath(targetPath: string): string;
-}
-
 declare module "@oh-my-pi/pi-coding-agent/internal-urls" {
-  export class InternalUrlRouter {
-    static instance(): InternalUrlRouter;
-    normalize(path: string): string;
-    canResolve(path: string): boolean;
-    split(path: string): { readonly path: string };
+  type SkillUrl = URL & { readonly rawHost: string };
+  interface SkillContext {
+    readonly skills?: readonly { name: string; filePath: string }[];
+    readonly session?: { getAgentSession?(): { sessionManager: object } | undefined };
   }
-  export function parseInternalUrl(path: string): URL & { readonly rawHost: string };
   export class SkillProtocolHandler {
+    locate(url: SkillUrl, context?: SkillContext, ...args: unknown[]): Promise<unknown>;
+    resolve(url: SkillUrl, context?: SkillContext, ...args: unknown[]): Promise<unknown>;
     complete(): Promise<readonly { readonly value: string; readonly description?: string }[]>;
   }
 }

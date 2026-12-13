@@ -58,10 +58,10 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   let initialCli = true;
   let keywordActive = false;
   let catalogChanged = false;
-  const active = (ctx: SuperContext) => ctx.agent.kind === "main" && !disabled() &&
+  const active = (ctx: SuperContext) => !disabled() &&
     ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordActive);
   const skills = registerSuperstackSkillGate(pi, dirname(directory), {
-    active, admitted: skill.admitted,
+    active,
     initial: ctx => ctx.agent.kind === "main" && !disabled() && (savedChoice(ctx) ?? defaultEnabled?.(ctx) ?? false),
   });
 
@@ -90,9 +90,8 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   const restore = (ctx: SuperContext, refresh = false) => {
     const previous = enabled();
     sessionId = ctx.sessionManager.getSessionId();
-    const main = ctx.agent.kind === "main";
-    branchChoice = main ? savedChoice(ctx) : undefined;
-    userDefault = main && branchChoice === undefined && (defaultEnabled?.(ctx) ?? false);
+    branchChoice = ctx.agent.kind === "main" ? savedChoice(ctx) : skills.inherited(ctx);
+    userDefault = branchChoice === undefined && (defaultEnabled?.(ctx) ?? false);
     pending = undefined;
     specialist = false;
     nativeTurn = undefined;
@@ -218,8 +217,12 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       controlTurn = false;
     },
     project(messages: Message[], ctx: SuperContext): Message[] | undefined {
-      if (ctx.agent.kind !== "main") return;
       sync(ctx);
+      // A worker receives the policy, not the ability to toggle it from its brief.
+      if (ctx.agent.kind === "sub") {
+        if (!active(ctx) || !messages.length) return;
+        return [instruction(ctx, false, messages[0]), ...messages];
+      }
       const routingDisabled = disabled();
       const latest = messages.findLastIndex(isUser);
       const user = messages[latest];
