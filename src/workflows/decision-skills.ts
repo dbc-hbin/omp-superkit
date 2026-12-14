@@ -43,8 +43,11 @@ Before making or delegating one of these decisions, read the matching procedure 
 ${routes.join("\n")}
 </${decisionSkillTag}>`;
     const messages = [...event.messages];
-    // Child briefs and compaction summaries can have no operator-attributed row. Keep their task last.
-    messages.splice(Math.max(scope, 0), 0, {
+    // Child briefs and branch summaries can have no operator-attributed row. Keep their task last.
+    // A compaction summary replays as Anthropic's native `compaction` block, which must open the
+    // conversation (400 compaction_block_misplaced otherwise), so the reminder goes after it.
+    const at = request?.role === "compactionSummary" ? scope + 1 : Math.max(scope, 0);
+    messages.splice(at, 0, {
       role: "developer", attribution: "agent", timestamp: request?.timestamp ?? 0, content: [{ type: "text", text }],
     });
     return { messages };
