@@ -28,7 +28,7 @@ type NativeModes = {
 export interface SuperContext {
   readonly skills?: readonly { name: string; filePath: string }[];
   cwd: string;
-  model?: { id: string };
+  model?: { id: string; provider?: string };
   mode?: string;
   isIdle?(): boolean;
   hasPendingMessages?(): boolean;
