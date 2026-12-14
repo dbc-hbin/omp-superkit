@@ -1,4 +1,5 @@
 import { dirname, join } from "node:path";
+import { insertWorkflowGuidance } from "./decision-skills";
 import { messageText, nativeSkillDetails, nativeSkillHeader, nativeSkillInvocation, nativeSkillPrompt, projectText, sameSkillPath } from "./native-skill";
 import type { SuperApi, SuperContext } from "./super";
 import { registerSuperstackSkillGate } from "./superstack-skills";
@@ -56,10 +57,10 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   let nativeTurn: NativeTurn | undefined;
   let controlTurn = false;
   let initialCli = true;
-  let keywordActive = false;
+  let keywordTurn: { timestamp: unknown } | undefined;
   let catalogChanged = false;
   const active = (ctx: SuperContext) => !disabled() &&
-    ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordActive);
+    ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordTurn !== undefined);
   const skills = registerSuperstackSkillGate(pi, dirname(directory), {
     active,
     initial: ctx => ctx.agent.kind === "main" && !disabled() && (savedChoice(ctx) ?? defaultEnabled?.(ctx) ?? false),
@@ -71,8 +72,8 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     await skills.refresh(ctx);
   };
   const clearKeyword = (ctx: SuperContext) => {
-    if (keywordActive) {
-      keywordActive = false;
+    if (keywordTurn) {
+      keywordTurn = undefined;
       skills.sync(ctx);
     }
   };
@@ -97,7 +98,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     nativeTurn = undefined;
     controlTurn = false;
     initialCli = true;
-    keywordActive = false;
+    keywordTurn = undefined;
     catalogChanged = false;
     skills.sync(ctx);
     if (refresh && previous !== enabled()) {
@@ -165,7 +166,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     return { args: envelope.args, explicit: details.prompt === undefined || nativeToken.test(skill.visible(details.prompt)) };
   }
 
-  const instruction = (ctx: SuperContext, modeControl: boolean, user: Message | undefined): Message => {
+  const instruction = (ctx: SuperContext, modeControl: boolean): string => {
     let text = "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
     if (!modeControl && specialist) {
       const catalog = join(directory, "references/pstack-catalog.md");
@@ -178,7 +179,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
         : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
       text = `<${policyTag}>\n${source}\n\n${route}\n</${policyTag}>`;
     }
-    return { role: "developer", attribution: "agent", timestamp: user?.timestamp ?? 0, content: [{ type: "text", text }] };
+    return text;
   };
 
   return {
@@ -221,7 +222,9 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       // A worker receives the policy, not the ability to toggle it from its brief.
       if (ctx.agent.kind === "sub") {
         if (!active(ctx) || !messages.length) return;
-        return [instruction(ctx, false, messages[0]), ...messages];
+        const projected = [...messages];
+        insertWorkflowGuidance(projected, ctx, instruction(ctx, false));
+        return projected;
       }
       const routingDisabled = disabled();
       const latest = messages.findLastIndex(isUser);
@@ -278,14 +281,25 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
         }
       }
 
+      // A shorter projection can predate the live turn. A new summary without
+      // the native prompt, however, needs the policy again after compaction.
+      // The summary itself can be newer than every row retained behind it.
+      const anchor = (user ?? messages.at(-1))?.timestamp;
+      const beforeTurn = (turn: { timestamp: unknown }) =>
+        typeof anchor === "number" && typeof turn.timestamp === "number" && anchor < turn.timestamp;
       const native = nativeTurn?.text === text && nativeTurn.timestamp === user?.timestamp ? nativeTurn : undefined;
-      const nativeOff = native?.args.trim() === "off" && !routingDisabled;
-      const oneTurn = Boolean(!routingDisabled && !specialist && !native && user && keyword?.(text, user.timestamp));
-      if (keywordActive !== oneTurn) {
-        keywordActive = oneTurn;
-        skills.sync(ctx);
+      const nativePolicy = native ?? (nativeTurn && beforeTurn(nativeTurn) ? nativeTurn : undefined);
+      const nativeOff = nativePolicy?.args.trim() === "off" && !routingDisabled;
+      if (!keywordTurn || (user && !beforeTurn(keywordTurn))) {
+        if (!routingDisabled && !specialist && !nativePolicy && user && keyword?.(text, user.timestamp)) {
+          const granted = keywordTurn !== undefined;
+          keywordTurn = { timestamp: user.timestamp };
+          if (!granted) skills.sync(ctx);
+        } else {
+          clearKeyword(ctx);
+        }
       }
-      const route = !routingDisabled && !native && (keywordActive || enabled()) && (!specialist || skill.admitted(ctx));
+      const route = !nativePolicy && active(ctx) && (!specialist || skill.admitted(ctx));
       const ownControl = controlTurn || nativeOff;
       const skillsClosed = !active(ctx);
       const closedSkill = (message: Message) => {
@@ -301,10 +315,6 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       const projected: Message[] = [];
       let changed = false;
       for (const [index, message] of messages.entries()) {
-        if (index === latest && (route || ownControl)) {
-          projected.push(instruction(ctx, ownControl, user));
-          changed = true;
-        }
         if (index === latest && native?.initial && !nativeOff) {
           projected.push(...projectText(message, nativeSkillPrompt(name, skill.body(), directory, native.args)));
           changed = true;
@@ -336,10 +346,8 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
         projected.push(...projectText(message, args));
         changed = true;
       }
-      if (route && latest === -1 && messages.length) {
-        // Compaction/retry can resume from a summary with no retained user row.
-        // Keep the mode available but never infer a new task from the summary.
-        projected.push(instruction(ctx, false, undefined));
+      if (messages.length && (route || (ownControl && user))) {
+        insertWorkflowGuidance(projected, ctx, instruction(ctx, ownControl));
         changed = true;
       }
       return changed ? projected : undefined;

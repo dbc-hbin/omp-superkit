@@ -13,13 +13,15 @@ function rolesAfterHook(messages: { role: string; timestamp?: number }[]): strin
 }
 
 describe("decision-skills placement", () => {
-  test("a compaction summary stays first so Anthropic accepts its native compaction block", () => {
-    expect(rolesAfterHook([{ role: "compactionSummary", timestamp: 1 }, { role: "assistant" }]))
-      .toEqual(["compactionSummary", "developer", "assistant"]);
+  const summary = { role: "compactionSummary", timestamp: 1, providerPayload: { type: "anthropicCompaction" } };
+
+  test("Anthropic's native compaction stays first and adjacent to its retained assistant turn", () => {
+    expect(rolesAfterHook([summary, { role: "assistant" }, { role: "toolResult" }, { role: "toolResult" }]))
+      .toEqual(["compactionSummary", "assistant", "toolResult", "toolResult", "developer"]);
   });
 
   test("an ordinary turn still gets the reminder right before the user message", () => {
-    expect(rolesAfterHook([{ role: "compactionSummary", timestamp: 1 }, { role: "assistant" }, { role: "user", timestamp: 2 }]))
+    expect(rolesAfterHook([summary, { role: "assistant" }, { role: "user", timestamp: 2 }]))
       .toEqual(["compactionSummary", "assistant", "developer", "user"]);
   });
 });
