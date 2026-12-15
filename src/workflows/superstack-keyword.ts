@@ -1,9 +1,11 @@
 import { superRequest, visibleSuperText } from "./super";
-import type { SuperApi } from "./super";
+import type { SuperApi, SuperContext } from "./super";
 import { quoteChillax } from "./native-keywords";
+import { messageText } from "./native-skill";
 import { superstackPrefix } from "./superstack";
 
 const word = "superstack";
+type Message = Readonly<Record<string, unknown>>;
 
 function keywordText(text: string): string {
   // Preserve UTF-16 offsets so the same exclusions apply to matching and highlighting.
@@ -15,7 +17,7 @@ function objective(text: string): string {
   return text.trim().replace(/^\/goal\s+/i, "").replace(/^\/(?=super(?:\s|$))/i, "");
 }
 
-export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestamp: unknown) => boolean {
+export function registerSuperstackKeyword(pi: SuperApi) {
   let matches: ((text: string) => boolean) | undefined;
   let identity = (text: string) => text;
   let removeDecoration: (() => void) | undefined;
@@ -86,7 +88,16 @@ export function registerSuperstackKeyword(pi: SuperApi): (text: string, timestam
     return undefined;
   });
 
-  return (text, timestamp) => {
+  return (user: Message, latest: Message | undefined, ctx: SuperContext) => {
+    // During streaming OMP can deliver the goal context one request before the
+    // operator's queued prompt. Only the prompt consumes the submitted keyword.
+    if (latest?.role === "custom" && latest.customType === "goal-mode-context" && latest.attribution === "agent") {
+      const goal = ctx.sessionModes?.getState().goal;
+      if (goal?.status === "active" && goal.objective && submitted.has(identity(objective(goal.objective))) &&
+        matches?.(goal.objective) && messageText(latest).includes(goal.objective)) return true;
+    }
+    const text = messageText(user);
+    const { timestamp } = user;
     const input = objective(text);
     if (submitted.delete(identity(input)) && matches?.(input)) active = { text, timestamp };
     return active?.text === text && active.timestamp === timestamp;

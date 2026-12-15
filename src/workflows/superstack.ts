@@ -41,7 +41,7 @@ function savedChoice(ctx: SuperContext): boolean | undefined {
 }
 
 export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultEnabled }: {
-  readonly keyword?: (text: string, timestamp: unknown) => boolean;
+  readonly keyword?: (user: Message, latest: Message | undefined, ctx: SuperContext) => boolean;
   readonly defaultEnabled?: (ctx: SuperContext) => boolean;
 } = {}) {
   const directory = dirname(skill.path);
@@ -232,7 +232,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       const current = pending;
       // before_agent_start sees text only. Match that preparation to the
       // delivered user messages, not a formatted envelope found in history.
-      const text = user && (current || nativeTurn || keyword) ? messageText(user) : "";
+      const text = user && (current || nativeTurn) ? messageText(user) : "";
       if (current && user) {
         let remaining = current.prompt;
         const delivered: { readonly message: Message; readonly text: string }[] = [];
@@ -291,7 +291,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       const nativePolicy = native ?? (nativeTurn && beforeTurn(nativeTurn) ? nativeTurn : undefined);
       const nativeOff = nativePolicy?.args.trim() === "off" && !routingDisabled;
       if (!keywordTurn || (user && !beforeTurn(keywordTurn))) {
-        if (!routingDisabled && !specialist && !nativePolicy && user && keyword?.(text, user.timestamp)) {
+        if (!routingDisabled && !specialist && !nativePolicy && user && keyword?.(user, messages.at(-1), ctx)) {
           const granted = keywordTurn !== undefined;
           keywordTurn = { timestamp: user.timestamp };
           if (!granted) skills.sync(ctx);
