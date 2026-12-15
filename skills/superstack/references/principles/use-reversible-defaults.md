@@ -1,7 +1,7 @@
 # Use reversible defaults
 
-For a routine, authorized and reversible implementation choice, use the project convention, proceed and explain the choice afterward when it affects the result. Product direction stays with the user.
+For routine, authorized, reversible choices like a requested local edit, follow project convention. Explain afterward if the choice affects the result.
 
-If another issue appears, record it in the existing handoff and handle it only where it belongs to the agreed scope. When product direction or a required approval remains unresolved, surface the decision and continue only independent, authorized work. A local edit the user requested is a routine choice. Force-pushing, deleting production data or sending an external message requires the applicable authority.
+Record other issues in the existing handoff. Act only within scope. The user decides product direction. If direction or approval remains open, raise it and continue only independent, authorized work. Force-pushing, deleting production data and sending external messages require applicable authority.
 
 [Source and license](../../ATTRIBUTION.md).

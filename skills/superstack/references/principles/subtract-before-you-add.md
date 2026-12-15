@@ -1,16 +1,16 @@
 # Subtract before you add
 
-Before editing code, tests or behavior-bearing configuration, trace the requirement through the affected callers to its owner. For a defect, locate the first wrong decision. If plausible causes would require different fixes, obtain the observation that distinguishes them before selecting a change.
+Before editing code, tests or behavior-bearing configuration, trace the requirement through affected callers to its owner. For defects, find the first wrong decision. If plausible causes need different fixes, get evidence that distinguishes them before choosing.
 
-Choose the first option that fully satisfies the required contract.
+Take the first option that meets the whole contract.
 
-1. **Remove.** Check the consumers of dead code, redundant state, duplicate handlers and obsolete paths. Remove what causes the problem or becomes unnecessary, before constructing the replacement where possible.
-2. **Reuse.** Search for the behavior already present, including under a different name.
-3. **Correct in place.** Change the existing owner so callers inherit the fix.
-4. **Add what is missing.** When a new guard, retry, fallback, flag, layer or dependency is necessary, identify which simpler choice fails and why. Keep any externally constrained mitigation observable.
+1. **Remove.** Check consumers first. Remove the cause and anything it makes obsolete before replacing it where possible. Look for dead code, redundant state, duplicate handlers and obsolete paths.
+2. **Reuse.** Look for existing behavior under other names too.
+3. **Correct in place.** Fix the owner for all affected callers.
+4. **Add only what's missing.** For a new guard, retry, fallback, flag, layer or dependency, explain why simpler choices fail. Keep externally constrained mitigations observable.
 
-For example, remove a duplicate registration at its owner if two handlers fire the same request. Keep validation for malformed input that can arrive at a real trust boundary. Exercise the original case and the nearest supported case. Revisit the choice when evidence invalidates the approach or the patch grows beyond it.
+Remove a duplicate registration that fires two requests. Keep validation for malformed input at real trust boundaries. Exercise the original and nearest supported cases. Reconsider if evidence contradicts the approach or the patch outgrows it.
 
-Use the same test for prompt changes. Cut redundant instructions and templates. Migrate consumers before deleting a reference that carries no unique guidance. Use [Audit agent guidance](skill://audit-agent-guidance) when the request calls for evidence about removing agent instructions.
+Apply the same order to prompts. Cut redundant instructions and templates. Migrate consumers before deleting references with no unique guidance. For requested evidence on removing instructions, use [Audit agent guidance](skill://audit-agent-guidance).
 
 [Source and license](../../ATTRIBUTION.md).

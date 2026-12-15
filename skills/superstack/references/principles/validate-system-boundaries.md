@@ -1,7 +1,7 @@
 # Validate system boundaries
 
-At a CLI, configuration, network, external API or framework boundary, parse raw input into domain types, narrow the types and handle errors there. Keep transport types out of the public domain surface. Carry the established guarantees into the application while keeping authorization and business invariants at their owners.
+At CLI, configuration, network, external API or framework boundaries, parse input into domain types, narrow types and handle errors. Keep transport types out of public domain APIs. Leave authorization and business rules with their owners.
 
-Ask whether the data is crossing a boundary here. If an earlier parser already established this guarantee, drop the redundant check. Then ask which logic can run as a pure function. Let a thin adapter perform effects and call that function with parsed values.
+Is this a boundary? Drop checks for guarantees an earlier parser already established. Identify pure logic. Keep effects in a thin adapter that passes parsed values to pure functions.
 
 [Source and license](../../ATTRIBUTION.md).

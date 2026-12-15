@@ -68,7 +68,7 @@ Superstack을 켜면 `/refactor`, `/skill:trace-forensics`, `/skill:skill-author
 
 24개 판단 원칙은 명령이 아니라 필요할 때 읽는 참조입니다. TypeScript 규칙과 벤치마크 검사는 Programming과 Debugging의 참조에 있습니다. 카탈로그에서 원래 이름과 현재 위치를 확인할 수 있습니다. [pstack 카탈로그](skills/superstack/references/pstack-catalog.md) · [Poteto 절차와 출처](skills/superstack/ATTRIBUTION.md)
 
-작업 답변의 마무리에는 본문을 읽고 실제로 적용한 원칙과 스킬, 그에 따라 바꾸거나 확정한 구체적인 결정, 검증 근거를 남깁니다. 요청한 보고 형식에 맞춰 짧게 쓰며, 읽기만 한 항목이나 이전 턴의 적용 내역을 그대로 나열하지 않습니다.
+진입부에 판단 기준이 있으므로 카탈로그를 먼저 열 필요가 없습니다. 필요한 절차만 읽고, 대화에 최신 전문이 남아 있으면 다시 읽지 않습니다. 답변에는 요청한 형식에 맞춰 실제 판단에 쓰인 원칙과 그에 따른 선택을 밝힙니다. 읽은 스킬 목록은 생략합니다.
 
 다음 스킬은 독립적으로 사용할 수 있습니다.
 

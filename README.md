@@ -68,7 +68,7 @@ Enable Superstack to use its 38 pstack-derived workflow skills, such as `/refact
 
 The 24 decision principles are on-demand references, not commands. TypeScript rules and benchmark checks live in Programming and Debugging references. The catalog maps every original name to its current owner. [pstack catalog](skills/superstack/references/pstack-catalog.md) · [Poteto procedures and attribution](skills/superstack/ATTRIBUTION.md)
 
-Task replies close with the principles and skills actually read in full and applied, the concrete choices they changed or confirmed, and the evidence. This account fits the requested report format and excludes unused reads or decisions copied from an earlier turn.
+Superstack lists decision triggers in the entry policy. Read only matching procedures and reuse complete, current copies across turns. In the requested format, name each principle that shaped a decision and the choice it informed. No skill inventory is required.
 
 Other specialists work independently.
 

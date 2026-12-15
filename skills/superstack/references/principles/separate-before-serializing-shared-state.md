@@ -1,11 +1,10 @@
 # Separate before serializing shared state
 
-Before adding a lock or queue, trace each reader and writer to the physical write unit. Identify which read, decision and write can overlap. Two workers replacing the same file still share a write target even if they change different fields.
+Before adding a lock or queue, trace readers and writers to the physical write unit. Which reads, decisions and writes can overlap? Workers replacing the same file share a target even when editing different fields.
 
-- For independent facts, publish to separately writable keys, files, branches or objects. Combine them at the reader and check that aggregation does not introduce another shared rewrite.
-- For a genuinely shared invariant, state the contested transition. Cover its read, decision and write with a mechanism every writer participates in, such as a transaction, compare-and-swap, a single writer or enforced non-overlapping phases. Instructions about ordering alone cannot enforce the invariant.
-- Exercise the contested interleaving by controlling the order at the write boundary. Inspect the final reader-visible state. Both independent facts must survive, or the shared invariant must hold and the losing caller must receive its contracted result. If the interleaving cannot be exercised, state the schedule, the storage guarantee and the unverified outcome.
+- For independent facts, use separately writable keys, files, branches or objects. Combine them on read without another shared rewrite. Distinct targets without a shared invariant need no coordination.
+- For a shared invariant, name the contested transition. Require every writer to protect the whole read, decision and write with a transaction, compare-and-swap, a single writer or enforced non-overlapping phases. Ordering instructions alone cannot enforce it.
 
-For example, give independent worker results separate keys and check that an overlapping publication leaves both visible. For two workers claiming the same last slot, protect that transition and show at most one claim succeeds. Distinct targets without a shared invariant need no coordination.
+Control the contested order at the write boundary. Inspect what the reader sees. Overlapping worker publications to separate keys must both survive. For a shared invariant, verify it holds and the loser gets its contracted result. For example, protect the last slot and show at most one claim succeeds. If you cannot exercise the overlap, report the schedule, storage guarantee and unverified outcome.
 
 [Source and license](../../ATTRIBUTION.md).

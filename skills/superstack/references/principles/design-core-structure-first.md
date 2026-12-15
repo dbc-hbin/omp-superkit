@@ -1,9 +1,9 @@
 # Design the core structure first
 
-Before writing feature logic, trace how each caller will read and update the data. Choose core types and structures for the dominant access patterns. Share the structure that owns a decision while keeping unrelated operations independent.
+Before feature logic, trace each caller's reads and updates. Design core types and structures for dominant access patterns. Share the structure that owns a decision. Keep unrelated operations independent.
 
-For state shared between actors, trace a concurrent update. If independent facts can overwrite one another, separate their owners. If the actors must maintain one invariant, establish who enforces it. See [Separate before serializing shared state](separate-before-serializing-shared-state.md).
+For shared state, trace a concurrent update. Separate owners if independent facts can overwrite each other. For a shared invariant, decide who enforces it. See [Separate before serializing shared state](separate-before-serializing-shared-state.md).
 
-Remove obsolete code, then build the prerequisites each later phase actually uses. For example, settle a common domain type and its caller contracts before implementing features that depend on it. Keep each unit single-purpose and introduce CI, tests or scaffolding only for an observed dependency.
+Remove obsolete code first. Build only needed prerequisites, such as a shared domain type and caller contracts before dependent features. Give each unit one purpose. Add CI, tests or scaffolding only for an observed dependency.
 
 [Source and license](../../ATTRIBUTION.md).

@@ -6,32 +6,38 @@ disable-model-invocation: true
 
 # Solve open-ended tasks
 
-Use for a substantial migration or multi-part change with genuine uncertainty about how to execute it. Use the narrower workflow when it already answers that uncertainty. Before changing product code, leave a reviewable playbook.
+Use for substantial migrations or multi-part changes only when no narrower workflow resolves execution uncertainty. Write a reviewable playbook before product edits.
 
 ## Start
 
-In the current task tracker, if available, put the applicable principle reads first, then track Frame, Design, Run, Log, and Verify. Start with [verification at the real consumer](skill://superstack/references/principles/verify-at-real-consumer.md) and [sequencing verifiable units](skill://superstack/references/principles/sequence-verifiable-units.md); read the design or ownership procedures below when their decisions arise. Do not start a new execution mode.
+Start with [verification at the real consumer](skill://superstack/references/principles/verify-at-real-consumer.md) and [sequencing verifiable units](skill://superstack/references/principles/sequence-verifiable-units.md). Read design and ownership procedures when needed. In the current tracker, if available, list applicable principle reads first, then Frame, Design, Run, Log and Verify. Don't start a new execution mode.
 
 ## Frame
 
-Ground the work in the real input, observable behavior, and affected consumers. State a falsifiable done condition, the approximate number of affected units, the work each needs, and the blockers. Err toward more rigorous gates and retained evidence when reversibility or blast radius is uncertain: a reversible internal change may need one comparison, while a change to an external contract needs explicit evidence and rollback criteria. Show the framing and material tradeoffs before committing to a long run. Set a checkpoint and a stop condition for long or unattended work. Continue independent authorized work while a material decision is pending; neither a checkpoint nor silence authorizes additional spend, deployment, or irreversible changes.
+State the real input, behavior, affected consumers, falsifiable done condition, approximate unit count, work per unit and blockers. Tighten gates and retain more evidence when impact or reversibility is uncertain. One comparison may suffice internally for a reversible change. External contracts need explicit evidence and rollback criteria.
+
+Show scope and tradeoffs before a long run. Set a checkpoint and stop condition for long or unattended work. Continue independent authorized work pending decisions. Neither checkpoints nor silence authorize more spend, deployment or irreversible changes.
 
 ## Design the playbook
 
-Break the work into independently verifiable, landable units, testing the riskiest unknown first. Put common prerequisites and verification ahead of feature work. Set up the check and capture a pre-change baseline before implementing a feature; use the same observation for old and new behavior. For a consequential, hard-to-reverse choice, use [Design code architecture](skill://design-code-architecture) with its required Arena step before treating the choice as settled. If that step cannot run, name the unresolved decision and continue only independent authorized work. Skip the design pass for a settled mechanical step. Parallelize only across independent seams, with separate owned outputs or approved isolated checkouts for writers. Use [separate before serializing shared state](skill://superstack/references/principles/separate-before-serializing-shared-state.md) if ownership is contested. Preserve user-ordered items and real dependencies.
+Plan units you can verify and land independently. Test the riskiest unknown first. Put shared prerequisites and checks before features. Capture a pre-change baseline and compare old and new with the same check.
 
-Write down each phase's input, hypothesis, bounded action, evidence gate, and rollback or next step for the reader to review. If the user asked only for a plan, stop here. Otherwise add the concrete units under Run in the tracker and log each decision as it happens, not in a reconstruction at the end.
+For consequential, hard-to-reverse choices, complete [Design code architecture](skill://design-code-architecture) including Arena before deciding. If blocked, name the open decision and continue only independent authorized work. Skip design for settled mechanical steps.
+
+Honor user order and dependencies. Parallelize only independent units with separate owned outputs or approved isolated checkouts for writers. For contested ownership apply [separate before serializing shared state](skill://superstack/references/principles/separate-before-serializing-shared-state.md).
+
+Record each phase's input, hypothesis, bounded action, evidence gate and rollback or next step. For plan-only requests, stop here. Otherwise list units under Run in the tracker.
 
 ## Run and record each experiment
 
-1. State what would confirm or refute the hypothesis. Make the smallest authorized change that could distinguish those outcomes.
-2. Observe the real artifact against the fixed baseline and gate. Inspect the output, not the worker's claim. Pair delegated work with an authorized independent reviewer when available; otherwise the lead inspects the evidence and reports that independence was unavailable. If a result passes too easily, check that the measurement really exercises the predicate. If the worker optimized around the gate, discard the result and clarify the contract before another attempt. Fix a flawed gate in its own change; do not weaken the pass condition to save a result.
-3. Mark the unit **VERIFIED**, **NOT VERIFIED**, or **INCONCLUSIVE**. Keep an advance only when it meets the unit's bar and preserves required behavior. Discard a failed experiment's own separable changes without overwriting unrelated work. Verify each unit before starting its dependents; a failed or inconclusive gate does not unblock them.
+1. Name confirming and refuting observations. Make the smallest authorized change that distinguishes them.
+2. Inspect the real artifact against the fixed baseline and gate, not the worker's claim. Pair delegated work with an authorized independent reviewer when available. Otherwise the lead checks evidence and reports the lack of independence. Question easy passes by checking what the measurement exercises. Discard results that circumvent the gate and clarify the contract before retrying. Fix flawed gates separately without relaxing the bar.
+3. Mark each unit **VERIFIED**, **NOT VERIFIED**, or **INCONCLUSIVE**. Keep only advances that meet the gate and preserve required behavior. Discard only the failed experiment's separable changes. Block dependents until verification passes.
 
 ## Keep the audit trail
 
-Log evidence, pivots, failed attempts, and verdicts as they happen through [Log work decisions](skill://log-work-decisions). Use its single trail, or the owning workflow's existing trail instead of creating a second one. Keep it local by default; for work a reviewer cannot assess from the diff alone, include it only when authorized.
+Use [Log work decisions](skill://log-work-decisions) to log decisions, evidence, pivots, failures and verdicts as they happen. Reuse the owning workflow's trail. Keep it local unless inclusion is authorized and the diff alone cannot support review.
 
 ## Hand back
 
-Check the integrated result on the real product against the original done condition; unit checks are not integration proof. Apply [Enforce recurring rules](skill://superstack/references/principles/enforce-recurring-rules.md) to recurring failures within scope, or name the missing enforcement. Return the playbook, rigor and why, decision-trail location, verified outcome, and open or inconclusive work.
+Verify the integrated product against the original done condition. Unit checks don't suffice. Apply [Enforce recurring rules](skill://superstack/references/principles/enforce-recurring-rules.md) to in-scope repeats or name the missing enforcement. Return the playbook, rigor and rationale, trail location, verified outcome and open or inconclusive work.

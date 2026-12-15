@@ -1,7 +1,7 @@
 # Exhaust the design space
 
-When a novel UI interaction or architectural choice has no local precedent, or a product decision depends on how it feels in use, build two or three genuinely competing prototypes. If an existing contract settles the question, use it directly.
+Follow an existing contract if it settles the choice. Otherwise, build two or three competing prototypes for a UI interaction or architecture without local precedent, or when product direction depends on feel.
 
-Fix the decision criteria and compare the prototypes side by side on the same inputs. For a UI, walk the same representative task in each and observe where the experience changes. Return the comparative evidence and a recommendation, tie or inconclusive result. Use [Compare approaches](skill://compare-approaches) for the full method.
+Fix criteria and compare side by side on identical inputs. For UI, walk the same representative task and note differences in use. Report comparative evidence and a recommendation, tie or inconclusive result. See [Compare approaches](skill://compare-approaches) for the full method.
 
 [Source and license](../../ATTRIBUTION.md).

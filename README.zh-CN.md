@@ -68,7 +68,7 @@ superstack:
 
 24 项决策原则是按需读取的参考文档，不是命令。TypeScript 规则和基准检查分别由 Programming 和 Debugging 的参考文档维护。目录将每个原始名称映射到当前位置。[pstack 技能目录](skills/superstack/references/pstack-catalog.md) · [Poteto 工作流程与来源](skills/superstack/ATTRIBUTION.md)
 
-任务回复在收尾时说明实际完整阅读并应用的原则和技能、它们改变或确认的具体决策，以及验证依据。说明遵守所要求的报告格式，不罗列只读未用的内容，也不照搬上一轮的应用记录。
+入口已列出决策条件，无需先读目录。只读适用的流程，复用对话中已有的最新全文。按用户要求的格式说明影响决策的原则及相应选择，不必列出读过的技能。
 
 以下专项技能可独立使用。
 

@@ -167,19 +167,18 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   }
 
   const instruction = (ctx: SuperContext, modeControl: boolean): string => {
-    let text = "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
-    if (!modeControl && specialist) {
+    if (modeControl) return "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
+    // Specialists keep their workflow and share only the native principle selector.
+    const heading = specialist ? "### Decision principles" : "## Route the request";
+    const section = new RegExp(`^${heading}\\r?\\n([\\s\\S]+?)(?=^## )`, "m").exec(skill.body())?.[1].trim();
+    if (!section) throw new Error(`${skill.path}: missing ${heading}`);
+    if (specialist) {
       const catalog = join(directory, "references/pstack-catalog.md");
-      text = `For substantive choices within the selected workflow, consult the decision-principle table in ${JSON.stringify(catalog)} and read matching references. Keep the selected workflow and its output format.`;
-    } else if (!modeControl) {
-      // The native skill and automatic routing share the same opening section.
-      const route = /^## Route the request\r?\n([\s\S]+?)(?=^## )/m.exec(skill.body())?.[1].trim();
-      if (!route) throw new Error(`${skill.path}: missing Superstack routing section`);
-      const source = skill.admitted(ctx) ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
-        : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
-      text = `<${policyTag}>\n${source}\n\n${route}\n</${policyTag}>`;
+      return `Keep the selected workflow and output format. Resolve paths from ${JSON.stringify(directory)}. Optional index: ${JSON.stringify(catalog)}\n\n${section}`;
     }
-    return text;
+    const source = skill.admitted(ctx) ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
+      : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
+    return `<${policyTag}>\n${source}\n\n${section}\n</${policyTag}>`;
   };
 
   return {

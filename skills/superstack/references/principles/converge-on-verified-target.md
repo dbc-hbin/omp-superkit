@@ -1,7 +1,7 @@
 # Converge on a verified target
 
-For a planned rewrite or migration, define the final contract and the phase boundaries where it must hold. State which private intermediate states may break, how far the break can reach and how to reverse it. Keep shared or delivered states usable where their contracts require it.
+For a rewrite or migration, define the final contract and when each phase must meet it. State which private steps may break, how far failures can spread and how to reverse the breakage. Keep shared and delivered states usable as required.
 
-Keep high-signal checks for the paths under migration. A private step in an internal API cutover can temporarily leave callers on the old signature when the plan permits it. Avoid creating a shim solely for that intermediate step. At completion, run the relevant static and runtime checks through the affected callers and show that the target contract holds.
+Keep focused checks on migrating paths. If the plan permits, private internal callers can temporarily use the old signature. Avoid a shim just for that step. Finish with relevant static and runtime checks through affected callers to show the final contract holds.
 
 [Source and license](../../ATTRIBUTION.md).

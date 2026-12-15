@@ -1,11 +1,11 @@
 # Make operations idempotent
 
-Apply this decision to a state-changing operation that may retry, replay or resume after interruption. Trace one logical request from its entry point to every effect. Identify the request identity that survives attempts, the owner of each commit and the point where the caller learns the outcome. A lost acknowledgement can follow a successful commit.
+For state changes subject to retry, replay or resume, trace one logical request from entry to every effect. Identify its stable identity, each commit owner and when the caller learns the outcome. A commit can succeed even if its acknowledgement is lost.
 
-1. Compare the authoritative current state with the intended state and apply only missing effects. Use an identity, an idempotent primitive or a durable receipt the effect owner can enforce. A receipt written separately from the effect can leave a crash gap. Avoid automatic replay where a missing result is indistinguishable from a completed effect.
-2. Enumerate each interruption that could leave a different state. For locks, temporary files, half-written records and job claims, identify what distinguishes abandoned state from live work and how the next attempt reconciles it. For a file replacement, write a temporary file on the same filesystem and atomically rename it where supported.
-3. Submit the same logical request twice and count effects at the real consumer. Interrupt at distinct commit boundaries where feasible, including a partially completed operation and a committed effect whose acknowledgement was lost. Retry with the same identity and verify committed effects occur once and missing effects complete. Submit two independent requests with equal payloads and distinct identities to check both take effect.
+1. Compare authoritative and intended state. Apply only missing effects using an identity, idempotent operation or durable receipt the owner enforces. Writing receipts separately risks a crash between writes. Avoid automatic replay if you cannot tell whether the effect committed.
+2. List interruptions that leave distinct states. For locks, temporary files, partial records and job claims, explain how retries distinguish abandoned work from live work and reconcile it. Replace files by atomic rename from a temporary file on the same filesystem where supported.
+3. Contain test effects and count them at the real consumer, such as accepted queue jobs. Submit one logical request twice. Where feasible, interrupt at distinct commit boundaries, including partial completion and lost acknowledgement after commit. Retry with the same identity. Verify committed effects occur once and missing effects complete. Submit equal payloads with two independent identities. Both must take effect.
 
-Use a test surface that contains the effects. For a queue submission, count accepted jobs for the replay and independent requests. If the consumer or an interruption cannot be observed, identify the unverified boundary.
+Name unverified boundaries when you cannot observe a consumer or interruption.
 
 [Source and license](../../ATTRIBUTION.md).

@@ -6,12 +6,10 @@ disable-model-invocation: true
 
 # Reframe the problem with domain terms
 
-Start with the user's own description and the available files, code, or artifacts it refers to. Look at the work itself, not only a recap. Find the vocabulary that would change what gets built or how someone would investigate it. This is a read-only reframing exercise, not implementation.
+Read the user's description and inspect the referenced work, not just a recap. Reframe only. Don't implement.
 
-1. If there are multiple plausible problems, give the two or three serious interpretations. For each, name the term for it and the observation that would distinguish it. Say which interpretation best fits what you saw and why.
-2. Rank 8 to 12 terms by how much they would change the work. For each term, give a one-sentence plain definition, the specific part of the user's description it names, a link to a real project, paper, or system using it in that sense, and a concrete thing the user can ask an agent to do with it. Don't pad the list if there aren't enough useful, supported terms.
-3. Pick two or three neighboring fields that solve the same kind of problem under different names. For each, explain what carries over, where the comparison breaks, and which terms are useful back here.
-4. Name the overlooked requirements, failure modes, or tradeoffs that the new framing exposes. Distinguish plausible concerns from problems you actually found.
-5. Finish with the rewritten description. Use the useful terms in context. Preserve the user's goal and constraints; do not insert an unmade choice as a requirement.
-
-Open every citation and check that it uses the term in the sense you claim. Remove any citation you cannot confirm.
+1. If several problems fit, give two or three serious interpretations. Name each term and the observation that distinguishes it. Explain which fits best and why.
+2. Rank 8 to 12 terms by how much they change the work or investigation. Don't pad the list. For each, give a plain one-sentence definition, the exact part of the description it names, and a concrete task the user can give an agent. Link a real project, paper, or system using that meaning. Open every citation and drop any you can't confirm.
+3. Compare two or three neighboring fields that solve the problem under other names. Explain what transfers, where each comparison fails, and which terms help here.
+4. Identify overlooked requirements, failure modes, and tradeoffs. Separate observed problems from plausible concerns.
+5. End with the description rewritten using the useful terms in context. Preserve the goal and constraints. Don't turn an undecided choice into a requirement.

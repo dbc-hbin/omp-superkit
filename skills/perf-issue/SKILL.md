@@ -6,12 +6,12 @@ disable-model-invocation: true
 
 # Perf issue
 
-Diagnose the reported problem by tracing the real workload. A diagnosis-only request ends with the mechanism and evidence. Use the [benchmark checklist](../debugging/references/methodology/benchmark-checklist.md) for measurement alone, [recorded trace forensics](../debugging/references/trace-forensics.md) for an artifact-only diagnosis, or [Hillclimb](../hillclimb/SKILL.md) for sustained improvement against one metric.
+Trace the reported workload. For measurement alone use the [benchmark checklist](../debugging/references/methodology/benchmark-checklist.md), for an artifact alone use [recorded trace forensics](../debugging/references/trace-forensics.md), and for sustained improvement on one metric use [Hillclimb](../hillclimb/SKILL.md). For diagnosis alone, do not implement a fix.
 
 ## Capture and explain the baseline
 
-1. Reproduce the problem on the real consumer with the smallest representative workload. Identify the actual launcher, build, runtime, inputs, and timed boundary. Use the matching control or instrumentation procedure from [Debugging](../debugging/SKILL.md) to capture the baseline. Preserve the raw artifact and enough run conditions to repeat it. Use the benchmark checklist to vet the baseline before planning from it and every number used to judge the fix. Profile separately from reported timings if tracing perturbs them.
-2. Follow the limiting interval or stack through the source to the code that owns the work. Use the trace to explain why the path is slow and what observation would confirm each hypothesis. Source inspection alone cannot establish a ceiling, a runtime cause, or a speedup. If the symptom cannot be reproduced or the trace is from the wrong surface, name the gap; don't tune a proxy.
+1. Reproduce on the real consumer with the smallest representative workload. Record the launcher, build, runtime, inputs, timed boundary and other conditions needed to repeat it. Use the matching [Debugging](../debugging/SKILL.md) control or instrumentation procedure. Save the raw artifact. Vet the baseline with the checklist before planning, and vet every number used to judge the fix. Profile separately if tracing distorts timings.
+2. Trace the limiting interval or stack to its source owner. Explain the slowdown and what would confirm each hypothesis. Source alone cannot prove a ceiling, runtime cause or speedup. If reproduction fails or the trace covers the wrong path, report the gap instead of tuning a proxy.
 
 ## Performance mantras
 
@@ -25,15 +25,15 @@ Consider the cheapest change first, in this order:
 6. **Do it concurrently.** Overlap independent work without changing its contract.
 7. **Do it cheaper.** Reduce the cost of the work that remains.
 
-For a one-off performance fix, stop at the first approach that meets the target with verified evidence.
+Stop at the first verified fix that meets the target.
 
 ## Verify each attempt and hand back
 
-Plan one scoped fix from the trace. If it changes a contract or state owner across a function boundary, use [Design code architecture](../design-code-architecture/SKILL.md) before implementation. Delegate a bounded implementation when useful; the lead owns the measurement, diff review, and verdict. Follow [Sequence verifiable units](../superstack/references/principles/sequence-verifiable-units.md): inspect the diff and verify each attempt before trying the next one.
+Plan one fix from the trace. Use [Design code architecture](../design-code-architecture/SKILL.md) before changing a contract or state owner across a function boundary. Delegate bounded implementation when useful. The lead owns measurement, diff review and verdict. Inspect the diff and verify each attempt under [Sequence verifiable units](../superstack/references/principles/sequence-verifiable-units.md) before the next attempt.
 
-Capture a post-fix trace on the same workload and surface. Compare the same intervals, stacks, or counters using the capture format's tools; link any reduced comparison back to the originals. Compare vetted timings and verify equivalent completed work and the applicable regression checks. Say whether the expected limiter moved. A wrong-surface, incomparable, or inconclusive result is not a pass; a faster number from less successful work is not a fix.
+Trace the same workload on the same consumer after the fix. Use the format's tools to compare matching intervals, stacks or counters. Link reduced comparisons to the originals. Compare vetted timings, check for equivalent successful work, run applicable regression checks and say whether the limiter moved. Less successful work, wrong paths, incomparable runs and inconclusive evidence cannot prove a fix.
 
-Report the baseline, post-fix number, and delta with units and workload, the observed limiter, artifact paths for both traces, and any failed or inconclusive proof. For diagnosis alone, report the baseline and supported mechanism. Put the primary measurement and links in the PR body when requested; use [PR verification](../verify-pull-requests/SKILL.md) for its checks.
+For diagnosis alone, stop with the baseline, supported mechanism and evidence. For a fix, report workload, baseline, post-fix value and delta with units, observed limiter, both trace paths and failed or inconclusive checks. For a requested PR, include the primary measurement and links in the body and apply [PR verification](../verify-pull-requests/SKILL.md).
 
 Use OMP's live tool, role, model and approval contracts. The request determines whether measurement, implementation or publication is authorized.
 

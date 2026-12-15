@@ -1,7 +1,7 @@
 # Model the domain
 
-When another branch or synchronized boolean repeats a domain assumption, list the legal states, transitions and access patterns. Choose a representation that encodes them once and rules out invalid combinations.
+When branches or synchronized booleans repeat a domain assumption, list legal states, transitions and access patterns. Encode them once and exclude invalid combinations.
 
-Use a state machine or discriminated union for phases, a type for values that travel together, a registry for dispatch, a reducer for shared transitions, or an index or queue when the access pattern warrants it. Check that callers lose branches or impossible states. Keep simple local code when a new type or layer would only add indirection.
+Consider a state machine or discriminated union for phases, one type for related values, a dispatch registry, a reducer for shared transitions or an index or queue for access. Check that callers lose branches or impossible states. Keep local code if a new type or layer only adds indirection.
 
 [Source and license](../../ATTRIBUTION.md).

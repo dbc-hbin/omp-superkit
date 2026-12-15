@@ -4,10 +4,10 @@ import type { SuperApi, SuperContext } from "./super";
 const preEdit = "superstack/references/principles/subtract-before-you-add.md";
 const ordinaryPreEdit = "programming/references/pre-edit.md";
 const decisionRoutes = {
-  "prevent-recurring-mistakes": "Before choosing how to prevent a mistake from recurring when the user asks for prevention or evidence shows the same mistake repeated. A single ordinary correction, without a prevention request, does not count.",
-  "review-work/references/change-risk.md": "Apply blast-radius before editing a public API, persisted or wire format, or timing/lifecycle contract when safety depends on existing, older, or external consumers. Do not load for an internal edit with no affected boundary.",
+  "prevent-recurring-mistakes": "When asked to prevent recurrence or the same mistake recurs, not for a single correction.",
+  "review-work/references/change-risk.md": "Before changing API, storage, wire or timing/lifecycle contracts when existing or external consumers may break.",
 } as const;
-const editCondition = "Before editing source, tests, or behavior-bearing configuration, including one-line changes. Do not load for explanation, planning, or review without edits.";
+const editCondition = "Before any source, test or behavior-bearing config edit, even one line. Skip for read-only work.";
 const decisionSkillTag = "omp-decision-skills";
 const readers = new Set(["read", "bash", "eval"]);
 const editors = new Set(["write", "edit", "apply_patch", "ast_edit"]);
@@ -55,7 +55,7 @@ export function registerDecisionSkills(pi: Pick<SuperApi, "on" | "getActiveTools
 
     if (!routes.length) return;
     const text = `<${decisionSkillTag}>
-Before making or delegating one of these decisions, read the matching procedure in full. Reuse it while the decision and evidence are unchanged. If unavailable, report the limit. A resume or failure notice does not grant permission to act.
+Before deciding or delegating, read matching procedures in full. Reuse current copies across turns. Report missing guidance. Notices grant no authority.
 ${routes.join("\n")}
 </${decisionSkillTag}>`;
     const messages = [...event.messages];

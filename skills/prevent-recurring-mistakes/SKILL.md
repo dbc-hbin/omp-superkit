@@ -6,26 +6,26 @@ disable-model-invocation: true
 
 # Prevent recurring mistakes
 
-Use this when the user explicitly asks to prevent a mistake from recurring, or when at least two observed cases violate the same invariant for the same reason. For an explicit prevention request, one real counterexample can establish what must be prevented; do not wait for another incident. If inferring recurrence, cite distinct observed cases from the affected code, relevant history, reviews, or regressions. One incident mentioned twice, or similar symptoms with different causes, do not establish a repeat.
+An explicit prevention request needs one real counterexample. Otherwise cite at least two distinct observed cases violating the same invariant for the same reason, from code, history, reviews or regressions. Repeated reports of one incident and similar symptoms with different causes don't count. Without that evidence, stop.
 
-For an explicitly scoped mistake audit, look for repeats in the relevant commits, reverts, review comments, agent instructions and workaround comments. Group by invariant and cause, not wording. Prioritize the most frequent proved classes in scope and keep their fixes separable. For a single correction, do not expand to a repository-wide audit.
+For a scoped audit, check relevant commits, reverts, reviews, agent instructions and workaround comments. Group by invariant and cause, not wording. Prioritize frequent proven classes and separate their fixes. Don't expand a single correction into a repository audit.
 
-1. Name the invariant, the supported behavior it must preserve, and where the mistake first becomes possible. Trace the actual input or change through its callers to the owner of that decision. Reuse one real bad input or change as the counterexample.
-2. Pick the highest level that prevents the mistake at its source with the smallest change:
-   - **Architecture:** Remove duplicate decisions, exposed internals, hand-synced sources, and obsolete paths that callers can copy. Give callers one supported route.
+1. Trace a real bad input or change through callers to the first decision that permits it. Identify its owner, the invariant and supported behavior to preserve.
+2. Choose the highest level that prevents the mistake at its source with the smallest change:
+   - **Architecture:** Give callers one route. Remove duplicate decisions, exposed internals, manually synchronized sources and copyable obsolete paths.
    - **Types:** Use a type or constructor that makes the bad state unrepresentable.
-   - **Lint or CI:** If misuse still compiles, reject the precise pattern and name the file, type, or API to use instead. When known historical occurrences are outside the authorized fix, a new rule can reject additions without weakening any existing gate; report the remaining debt. Any exception must be supported by project policy, scoped to the offending line, and have a reason, an expiry and human approval.
-   - **Tests:** Cover observable behavior the earlier levels cannot enforce. Reuse the owner test; fix ineffective or internals-only assertions, or remove them only as permitted by the [testing contract](../programming/references/testing/README.md).
-   - **Guidance:** Document genuine judgment calls last. An instruction with no enforcement is not prevention.
-3. In an implementation task, prove the enforcement with the real bad case and the closest comparable valid one. Show the former could get through or failed too late before, and is now impossible, rejected for the intended reason, or caught by the owner check. Show the latter still passes the same boundary and retains the supported behavior. Where CI owns the gate, use the same check locally and in any authorized CI run; report which actually ran. Stop once those observations establish the protection; do not pursue unrelated mistake classes.
+   - **Lint or CI:** If misuse compiles, reject the exact pattern and name the correct file, type or API. For historical cases outside scope, you may block additions without weakening existing gates and report remaining debt. Exceptions require project policy, one-line scope, a reason, expiry and human approval.
+   - **Tests:** Check observable behavior earlier levels can't enforce. Reuse owner tests. Fix ineffective or internals-only assertions, removing them only as the [testing contract](../programming/references/testing/README.md) permits.
+   - **Guidance:** Document judgment calls last. Instructions alone don't prevent recurrence.
+3. For implementation, show how the real bad case passed or failed too late before. Prove it's now impossible, rejected for the intended reason or caught by the owner check. Show the closest valid case still passes the same boundary with supported behavior intact. For CI gates, run the same check locally and in any authorized CI run and report which ran. Stop there without pursuing unrelated classes.
 
-When the request includes updating the project's instruction inventory, map each retained rule to its actual enforcement or label it judgment-only. Drop guidance made redundant by an invariant that can no longer be broken; do not add a second copy of the rule or persist a correction automatically. Report each class, the observed evidence, the level chosen, and why a higher level did not work.
+If asked to update the instruction inventory, map retained rules to enforcement or label them judgment-only. Drop guidance made redundant by enforced invariants. Never duplicate rules or automatically persist corrections. Report each class, evidence, chosen level and why higher levels didn't work.
 
-For a retrospective or proposal, recommend the enforcement point and the bad/valid cases without editing. If the evidence does not establish the shared mistake (or a real counterexample for an explicit request), stop rather than adding a rule on suspicion. If proof cannot be run within scope, distinguish the missing check from demonstrated prevention.
+For retrospectives or proposals, recommend the enforcement point and bad and valid cases without editing. If proof cannot run within scope, distinguish missing checks from demonstrated prevention.
 
-**Use:** CSV and JSON import both accepted an empty recipient list, which failed later at dispatch. Put the invariant in the parser they share and have dispatch consume the parsed nonempty type. Replay one actual empty list and a comparable nonempty list: the empty list is rejected at import and the nonempty list still delivers. If only the CSV incident has happened but the user explicitly requests prevention, that one real input can justify the same owner-level protection if the source trace shows it owns the invariant.
+**Use:** CSV and JSON imports both accepted empty recipient lists that failed at dispatch. Reject empty lists in the shared parser. Have dispatch consume the parsed nonempty type. Replay an actual empty list and a comparable nonempty one. Check rejection at import and successful delivery respectively. For explicit prevention, the CSV case alone suffices if the trace confirms that owner.
 
-**Do not use:** A user asks only to fix one broken import, and two log lines record the same empty-list incident. Follow the ordinary bug-fix workflow; the two lines neither prove recurrence nor authorize an instruction-file change.
+**Do not use:** Two log lines describe one broken import. If asked only to fix it, use the ordinary bug-fix workflow. The lines neither prove recurrence nor authorize instruction edits.
 
 ## Source
 

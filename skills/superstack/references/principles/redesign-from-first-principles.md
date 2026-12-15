@@ -1,7 +1,7 @@
 # Redesign from first principles
 
-When a new requirement challenges an existing design, read the affected callers and contracts. Ask what you would build if that requirement had been present from the beginning. Compare the answer with the existing design and keep the parts that already fit.
+When a requirement challenges the design, read affected callers and contracts. What would you build with that requirement from day one? Compare designs and keep what fits.
 
-Work out the complete change, then deliver it in bounded increments. Follow the requirement through affected types, callers, docs, examples and design rationale. Walk a real caller and its documented example to check that both express the new model and continue to serve supported uses.
+Plan the whole change across types, callers, docs, examples and design rationale. Deliver in bounded increments. Walk a real caller and its documented example. Both must express the new model and preserve supported uses.
 
 [Source and license](../../ATTRIBUTION.md).

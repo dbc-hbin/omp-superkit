@@ -1,12 +1,12 @@
 # Use the type system to enforce domain rules
 
-Make the compiler reject impossible states, interchangeable-looking values with different meanings, and unhandled variants.
+Make impossible states, swapped values and unhandled variants compile errors.
 
-- Give semantically different primitives distinct types, such as an order ID and a user ID. Validate once when creating them.
-- Parse external JSON, RPC payloads, CLI arguments, configuration, environment variables and database rows into domain types at their boundary. A cast or suppression cannot establish a runtime guarantee. See [Validate system boundaries](validate-system-boundaries.md).
-- Use explicit variants with an exhaustiveness check so a newly added case cannot pass silently.
-- Derive types from the schema that owns the shape.
+- Give distinct meanings distinct types, even for primitives like order and user IDs. Validate once at creation.
+- Parse external JSON, RPC payloads, CLI arguments, configuration, environment variables and database rows into domain types at the boundary. Casts and suppressions give no runtime guarantee. See [Validate system boundaries](validate-system-boundaries.md).
+- Check explicit variants exhaustively so new cases cannot pass silently.
+- Derive types from the owning schema.
 
-For a function accepting two semantically distinct primitives, verify that the compiler rejects swapped arguments and accepts correctly parsed values. See the [TypeScript language guide](skill://programming/references/typescript/README.md) for language-specific techniques.
+For two distinct primitive arguments, check that the compiler rejects a swap and accepts correctly parsed values. See the [TypeScript language guide](skill://programming/references/typescript/README.md).
 
 [Source and license](../../ATTRIBUTION.md).

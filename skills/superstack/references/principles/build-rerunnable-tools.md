@@ -1,11 +1,11 @@
 # Build a rerunnable tool
 
-For a nontrivial edit, migration, analysis or check, deliver the smallest reusable tool that performs or proves the work. Even a one-off can warrant a script, codemod or generator when a reviewer needs to reproduce the result. A couple of obvious edits can stay manual. Reuse an existing tool when it fits.
+For nontrivial edits, migrations, analyses or checks, deliver the smallest reusable tool that performs or proves the work. Prefer deterministic tools and reuse one if it fits. A few obvious edits can stay manual. Even a one-off may need a script, codemod or generator for reproducible review.
 
-1. Complete one representative unit by hand. From the same starting state, run the tool on that unit and compare its result with the manual result.
-2. Run the tool again on its own output. Check that it preserves the intended result and does not repeat effects.
-3. Deliver the file with its invocation and what it proves. Keep it with the project when a lasting project artifact is in scope. For inspection-only work, use an existing tool or identify the reusable artifact that remains outside scope.
+1. Complete a representative unit by hand. Run the tool from the same starting state and compare results.
+2. Rerun on its output. Verify the result holds without repeated effects.
+3. Deliver the file, invocation and what it proves. Keep it in the project when in scope. For inspection only, use an existing tool or name the reusable artifact outside scope.
 
-Prefer a deterministic tool for repeatable work. When independent judgment calls warrant delegation, put the shared recipe, scope and verification criteria in one project reference the workers read without editing.
+When delegating independent judgments, give workers one read-only project reference with the shared recipe, scope and verification criteria.
 
 [Source and license](../../ATTRIBUTION.md).

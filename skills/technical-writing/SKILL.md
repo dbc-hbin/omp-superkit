@@ -6,35 +6,35 @@ disable-model-invocation: true
 
 # Technical writing
 
-Write so a tired engineer understands on the first read. Use short everyday words and the real command, flag, file, or symbol rather than a synonym. Define named patterns when first used. Name specific effects: "a column rename fails the build," not "schema changes can cause issues." Cut words that do no work. Vary sentence length, but split a sentence that asks the reader to hold two ideas at once.
+Write for a tired engineer reading once. Use everyday words and exact commands, flags, files, and symbols. Define patterns on first use. Name specific effects: "a column rename fails the build," not "schema changes can cause issues."
 
 ## Structure: Diátaxis
 
-Choose one mode for the document. Split and link material that needs another mode.
+Choose one mode per document. Split and link other modes.
 
-| Mode | The reader needs | What to write |
+| Mode | Reader goal | What to write |
 |---|---|---|
-| Tutorial | To learn by doing | Say what they will build. Give steps with a visible result at each one. Keep rationale to a short explanation and a link. |
-| How-to | To complete a task | Name the task, assume competence, and give actions. State prerequisites and where commands run. Let the procedure branch when the reader's situation differs. |
-| Reference | To look something up | Mirror the thing's structure. List exact facts, inputs, defaults, outputs, and exceptions without advocacy. |
-| Explanation | To understand why | Bound the topic. Explain the constraints, history, alternatives, and decisions. Ground opinions in evidence. |
+| Tutorial | Learn by doing | Name what they'll build. Give a visible result per step. Keep rationale brief and link details. |
+| How-to | Complete a task | Name the task, prerequisites, and where commands run. Assume competence. Branch steps by situation. |
+| Reference | Look up facts | Mirror the subject's structure. Give exact facts, inputs, defaults, outputs, and exceptions without advocacy. |
+| Explanation | Understand why | Set scope. Explain constraints, history, alternatives, and decisions. Support opinions with evidence. |
 
 ## Sentences: developer style
 
-Address the reader as "you" and use present tense. Name the actor unless unknown or irrelevant. Start procedures with direct commands. Lead with the common case. Put the warning or condition before the step it governs. Don't pre-announce a point or start consecutive sentences with the same phrase. In a procedure, drop "please," "simply," "easy," and "quickly." Show what successful output and relevant failure look like.
+Use "you" and present tense. Name the actor unless unknown or irrelevant. Lead with the common case. Put warnings and conditions before affected steps. Show successful output and relevant failures. Vary sentence length and openings. Skip announcements, buzzwords, filler, and "etc." Omit "please," "simply," "easy," and "quickly" in procedures.
 
-Make sentence-case headings carry a point. Use one H1 and no skipped levels. Use numbered lists for sequences and bullets for other lists. Introduce lists with a complete sentence and keep items parallel. Use code font for literal symbols and commands, bold for UI labels, serial commas, and descriptive link text. Drop buzzwords, filler, and "etc."
+Use one H1, no skipped levels, and sentence-case headings that make a point. Introduce parallel lists with complete sentences. Number sequences and bullet other lists. Use code font for literal symbols and commands, bold for UI labels, serial commas, and descriptive links.
 
 ## Instructions: Simplified Technical English
 
-Give each sentence one instruction or thought. Aim for about 20 words per instruction and 25 elsewhere. Use imperative verbs in procedures, not passive narration. Keep articles, avoid unneeded `-ing` phrases, and use one term per action. Break a rule if following it makes a sentence harder to understand.
+Give one instruction or thought per sentence. Aim for 20 words per instruction and 25 elsewhere. Write procedures as direct commands. Keep articles, cut needless `-ing` phrases, and use one term per action. Favor clarity over rules.
 
 ## Syntax: Global English
 
-Put "only" and "not" next to what they modify. Break up noun stacks and give each pronoun one clear antecedent. Don't use "this" or "which" to refer to a whole clause. Keep verbs and linking words such as "that" when they remove ambiguity. Repeat articles if needed to show what "and" or "or" joins. Use one name for each thing throughout. Prefer periods to semicolons or dashes. Avoid slashes and optional plurals in prose. Make any parenthetical a complete grammatical unit. Skip idioms, metaphors, and Latin abbreviations.
+Place "only" and "not" beside what they modify. Break up noun stacks. Give each pronoun one clear referent. Don't use "this" or "which" for a whole clause. Keep verbs and links like "that" to resolve ambiguity. Repeat articles to clarify what "and" or "or" joins. Use one name per thing. Prefer periods to semicolons or dashes. Avoid slashes, optional plurals, idioms, metaphors, and Latin abbreviations in prose. Keep parentheticals grammatically complete.
 
 ## Deliver the writing
 
-Apply [Unslop](../unslop/SKILL.md) without changing facts, code, quoted language, or required format. Use real paths and the project's code indentation and terminology. Verify counts, file trees, and examples against the revision they describe. Give the command that regenerates any derived count or tree you cite.
+Apply [Unslop](../unslop/SKILL.md) without changing facts, code, quotes, or required format. Use real paths, project indentation, and project terms. Verify counts, file trees, and examples against the stated revision. Give the command to regenerate each derived count or tree.
 
-For a PR description or commit message, use the sentence and clarity rules without forcing a Diátaxis mode. Write a PR as a briefing a reviewer can read in under a minute. Link to logs, commit lists, and metrics rather than pasting them. Product UI copy follows the product's copy rules. Return the draft or scoped edit requested, not a generic style critique unless the user asked for review.
+Apply the clarity and sentence rules to PR descriptions and commit messages without forcing Diátaxis. Keep PRs readable in under a minute. Link logs, commit lists, and metrics instead of pasting them. Follow product rules for UI copy. Return the requested draft or scoped edit. Critique only on request.

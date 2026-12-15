@@ -6,13 +6,13 @@ disable-model-invocation: true
 
 # Improve a task prompt
 
-Make the task deeper, not bigger. Before the rewrite, answer four questions:
+Before rewriting, answer four questions:
 
-1. What would a top practitioner do here that the current prompt doesn't ask for?
-2. What raw material would they start with instead of a processed summary? Name the actual input, recording, dataset, source, or missing evidence.
-3. Which specific methods and tools would let them distinguish the serious alternatives? Explain what each necessary method would reveal.
-4. What evidence could an independent observer or the actual consumer use to tell whether the result is right? Name the observable result and, where useful, what would disprove it.
+1. What would a top practitioner do that the prompt omits?
+2. Which raw input, recording, dataset, or source would they use instead of a summary? Name missing evidence.
+3. Which methods and tools distinguish serious alternatives? What would each reveal?
+4. What observable result could an independent observer or actual consumer check? Where useful, say what would disprove it.
 
-Then give a standalone, paste-ready prompt asking for that work. Carry forward the original scope, permissions, deliverable, and constraints. Ask the future agent to prototype material choices a permitted reversible experiment can settle and to recommend an option from the results. Leave product and preference choices an experiment can't settle with the user. Do not run the rewritten prompt.
+Give a standalone, paste-ready prompt. Preserve scope, permissions, deliverable, and constraints. Ask the agent to prototype material choices that permitted reversible experiments can settle and recommend an option based on results. Leave unresolved product and preference choices to the user. Don't execute the prompt.
 
 For example, sharpen “Find out why the jobs run twice; don't fix it” to “Trace one duplicated job from enqueue through retry. Use the event log and owning code to distinguish two enqueues from redelivery of one event. Cite the evidence, state what it cannot settle, and don't change code.”
