@@ -66,6 +66,8 @@ superstack:
 
 Enable Superstack to use its 38 pstack-derived workflow skills, such as `/refactor`, `/skill:trace-forensics`, and `/skill:skill-authoring`. Performance diagnosis, iterative optimization, comparisons and PR verification have direct entries: `/skill:perf-issue`, `/skill:hillclimb`, `/skill:compare-approaches` and `/skill:verify-pull-requests`.
 
+When Superstack is off, OMP still lists these skills in slash command suggestions and `skill://` completions. You can read the skill files directly, but to run a skill by command or alias, first use `/superstack` on the current branch.
+
 The 24 decision principles are on-demand references, not commands. TypeScript rules and benchmark checks live in Programming and Debugging references. The catalog maps every original name to its current owner. [pstack catalog](skills/superstack/references/pstack-catalog.md) · [Poteto procedures and attribution](skills/superstack/ATTRIBUTION.md)
 
 Superstack lists decision triggers in the entry policy. Read only matching procedures and reuse complete, current copies across turns. In the requested format, name each principle that shaped a decision and the choice it informed. No skill inventory is required.

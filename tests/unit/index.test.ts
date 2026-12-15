@@ -6,6 +6,7 @@ import type { SuperContext } from "../../src/workflows/super";
 import { superDirective } from "../../src/workflows/super";
 
 type Handler = (event: never, ctx: never) => unknown;
+function unexpectedAbort(): never { throw new Error("Unexpected abort during prompt projection"); }
 
 function captureHooks(tools: Pick<Partial<Parameters<typeof ompSuper>[0]>, "getActiveTools" | "getAllTools"> = {}) {
   const handlers = new Map<string, Handler[]>();
@@ -166,7 +167,7 @@ test("provider fallback refreshes the profile even with identical model id and n
   const handlers = captureHooks();
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; name: string; provider: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "main" },
-    sessionManager: { getSessionId: () => "profile-test", getBranch: () => [] },
+    abort: unexpectedAbort, sessionManager: { getSessionId: () => "profile-test", getBranch: () => [] },
     ui: { notify: message => { throw new Error(message); } },
     model: { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash", provider: "deepseek", api: "openai-completions" },
   };
@@ -190,7 +191,7 @@ test("SUPER policy refreshes stale system blocks across model fallback without t
   const handlers = captureHooks();
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "main" },
-    sessionManager: { getSessionId: () => "model-fallback", getBranch: () => [] },
+    abort: unexpectedAbort, sessionManager: { getSessionId: () => "model-fallback", getBranch: () => [] },
     ui: { notify: () => {} }, model: { id: "gpt-6.1-sol", api: "openai-completions" },
   };
   let blocks = ["custom host and project rules"];
@@ -213,7 +214,7 @@ test("child profiles follow their model while preserving role, assignment, tools
   const handlers = captureHooks({ getActiveTools: () => activeTools, getAllTools: () => [{ name: "read" }, { name: "eval" }, { name: "ask" }] });
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; name: string; provider: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "sub" },
-    sessionManager: { getSessionId: () => "child-assignment", getBranch: () => [] },
+    abort: unexpectedAbort, sessionManager: { getSessionId: () => "child-assignment", getBranch: () => [] },
     ui: { notify: () => {} },
     model: { id: "gpt-6.1-terra", name: "GPT 6.1 Terra", provider: "openai", api: "openai-completions" },
   };
@@ -289,7 +290,7 @@ test("inactive tools mentioned by the host do not enable preset branches", async
   const handlers = captureHooks({ getActiveTools: () => ["read"], getAllTools: () => [{ name: "read" }, { name: "ask" }] });
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; name: string; provider: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "main" },
-    sessionManager: { getSessionId: () => "tool-availability", getBranch: () => [] },
+    abort: unexpectedAbort, sessionManager: { getSessionId: () => "tool-availability", getBranch: () => [] },
     ui: { notify: () => {} },
     model: { id: "gpt-6-astra", name: "GPT 6 Astra", provider: "openai", api: "openai-completions" },
   };
@@ -304,7 +305,7 @@ test("print and json surfaces use app routing without terminal-only preambles", 
     const handlers = captureHooks();
     const ctx: SuperContext & { mode: typeof mode; model: { id: string; name: string; provider: string; api: string } } = {
       cwd: ".", mode, agent: { kind: "main" },
-      sessionManager: { getSessionId: () => `surface-${mode}`, getBranch: () => [] },
+      abort: unexpectedAbort, sessionManager: { getSessionId: () => `surface-${mode}`, getBranch: () => [] },
       ui: { notify: () => {} },
       model: { id: "gpt-6-astra", name: "GPT 6 Astra", provider: "openai", api: "openai-completions" },
     };

@@ -25,6 +25,7 @@ class Host {
   constructor(cwd = ".", loadRecoveryHost?: NonNullable<Parameters<typeof registerSuper>[1]>["loadRecoveryHost"]) {
     this.context = {
       cwd, agent: { kind: "main" },
+      abort: () => { throw new Error("Unexpected turn abort"); },
       sessionManager: { getSessionId: () => this.sessionId, getBranch: () => this.branch ?? this.entries, getEntries: () => this.entries },
       ui: { notify: (message, level) => { (level === "warning" ? this.warnings : this.notices).push(message); } },
     };
@@ -923,6 +924,7 @@ describe("Native SUPER session behavior", () => {
       expect(host.commands.has("browser")).toBe(false);
       if (name === "unslop") {
         host.skillCommands = [{ source: "skill", name: `skill:${name}`, path: join(skillDirectory(name), "SKILL.md") }];
+        await host.emit("session_start");
         await host.command("superstack");
       }
       const command = name === "browser" ? "web-browser" : name;
@@ -1118,6 +1120,44 @@ describe("Superstack routing boundaries", () => {
     await host.command("superstack", "off");
     expect(host.submitted).toBeUndefined();
     expect(active(host, "Continue the probe.")).toBe(false);
+  });
+
+  test("branch changes affect only listable Superkit skills, not manual or foreign entries", async () => {
+    const host = new Host();
+    const hidden = new Set(["unslop", "refactor"]);
+    host.context = {
+      ...host.context,
+      skills: [
+        { name: "arena", filePath: join(skillDirectory("arena"), "SKILL.md") },
+        { name: "unslop", filePath: join(skillDirectory("unslop"), "SKILL.md"), hide: true },
+        { name: "refactor", filePath: "/other/skills/refactor/SKILL.md" },
+      ],
+      async hideSkill(name) { hidden.add(name); },
+      async unhideSkill(name) { hidden.delete(name); },
+    };
+    await host.emit("session_start");
+    expect(hidden).toEqual(new Set(["arena", "unslop", "refactor"]));
+    await host.command("superstack");
+    expect(hidden).toEqual(new Set(["unslop", "refactor"]));
+    host.branch = [];
+    await host.emit("session_tree");
+    expect(hidden).toEqual(new Set(["arena", "unslop", "refactor"]));
+    expect(host.emit("input", { text: "/skill:refactor review", source: "rpc" })).toBeUndefined();
+  });
+
+  test("missing visibility controls leave routing and command guards operational", async () => {
+    const host = new Host();
+    host.context = { ...host.context, skills: [{ name: "arena", filePath: join(skillDirectory("arena"), "SKILL.md") }] };
+    host.skillCommands = [{ source: "skill", name: "skill:arena", path: join(skillDirectory("arena"), "SKILL.md") }];
+    await host.emit("session_start");
+    const invoke = () => host.emit("input", { text: "/skill:arena inspect", source: "rpc" });
+    expect(invoke()).toEqual({ handled: true });
+    await host.command("superstack");
+    expect(invoke()).toBeUndefined();
+    expect(active(host, "Continue the probe.")).toBe(true);
+    await host.command("superstack", "off");
+    expect(invoke()).toEqual({ handled: true });
+    expect(host.warnings).toEqual([expect.stringContaining("skill visibility")]);
   });
 
   test("extension input cannot switch the operator's mode in either direction", () => {

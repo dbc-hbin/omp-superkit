@@ -74,9 +74,7 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
 
 export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   pi.setLabel("omp-superkit");
-  // OMP binds message renderers before the first frame. Register here so the
-  // skill gate also precedes the initial picker on cached starts. Directives
-  // stay hidden; if displayed, omit internal paths and session IDs.
+  // Directives stay hidden; if displayed, omit internal paths and session IDs.
   pi.registerMessageRenderer?.(superDirectiveType, () => "SUPER workflow directive");
   const { findScopedSettings } = "pi" in pi
     ? await import("@oh-my-pi/pi-coding-agent/config/settings") : {};

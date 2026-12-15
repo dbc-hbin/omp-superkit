@@ -23,10 +23,12 @@ async function requestParent(parent: string, request: Request): Promise<boolean>
   }
 }
 
-export function createChildRouting(registry: Registry, nativeSkills: () => NonNullable<SuperContext["skills"]>) {
-  const modes = new WeakMap<object, boolean>();
-  const pending = new WeakMap<object, Map<string, boolean>>();
+// OMP binds a fresh extension factory per agent. Same-thread children share
+// the parent's mode by manager identity, not through a patched host prototype.
+const modes = new WeakMap<object, boolean>();
+const pending = new WeakMap<object, Map<string, boolean>>();
 
+export function createChildRouting(registry: Registry) {
   function snapshot(manager: object, id: string): boolean {
     const jobs = pending.get(manager);
     const enabled = jobs?.get(id) ?? modes.get(manager) ?? false;
@@ -43,19 +45,6 @@ export function createChildRouting(registry: Registry, nativeSkills: () => NonNu
       const ref = agents.get(id);
       const self = ref?.session;
       if (!self || self.sessionManager !== ctx.sessionManager) return;
-      // Task and Eval share a ToolSession. OMP applies each child's allowlist
-      // to this live catalog before recording session_init, not to picker entries.
-      const tools = self.getToolByName("task")?.session ?? self.getToolByName("eval")?.session;
-      if (tools?.getAgentSession?.() === self) {
-        const original = Object.getOwnPropertyDescriptor(tools, "skills");
-        if (original?.get) {
-          const get = nativeSkills.bind(self);
-          Object.defineProperty(tools, "skills", { ...original, get });
-          self.addDisposer(() => {
-            if (Object.getOwnPropertyDescriptor(tools, "skills")?.get === get) Object.defineProperty(tools, "skills", original);
-          });
-        }
-      }
       if (ctx.agent.kind === "sub" && ref.parentId) {
         const parent = agents.get(ref.parentId)?.session;
         if (parent && parent.instanceKey === ref.parentSessionKey) {

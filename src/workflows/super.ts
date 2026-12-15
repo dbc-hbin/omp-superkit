@@ -9,7 +9,7 @@ import { messageText, nativeSkillDetails, nativeSkillInvocation, sameSkillPath, 
 import { registerContinuationControls } from "./super-control";
 import { continuationIntent } from "./super-continuation";
 import { createSuperstack, superstackPrefix } from "./superstack";
-import type { SkillGateHost } from "./superstack-skills";
+import { registerStackAliases, type Picker } from "./superstack-aliases";
 
 export type SuperSessionEntry = {
   readonly type: string; readonly customType?: string; readonly data?: unknown; readonly mode?: string; readonly message?: unknown;
@@ -26,7 +26,10 @@ type NativeModes = {
 };
 
 export interface SuperContext {
-  readonly skills?: readonly { name: string; filePath: string }[];
+  readonly skills?: readonly { name: string; filePath: string; hide?: boolean }[];
+  hideSkill?(name: string): Promise<void>;
+  unhideSkill?(name: string): Promise<void>;
+  abort(): void;
   cwd: string;
   model?: { id: string; provider?: string };
   mode?: string;
@@ -51,6 +54,7 @@ export interface SuperContext {
   };
   ui: {
     notify(message: string, level: "warning" | "info"): void;
+    addAutocompleteProvider?(factory: (current: Picker) => Picker): void;
     getEditorText?(): string;
     onTerminalInput?(handler: (data: string) => undefined): () => void;
     readonly composer?: {
@@ -71,7 +75,11 @@ export type SuperStopEvent = {
   readonly stop_hook_active: boolean;
 };
 export interface SuperApi {
-  readonly pi?: SkillGateHost;
+  readonly pi?: {
+    readonly AgentRegistry?: typeof import("@oh-my-pi/pi-coding-agent/registry/agent-registry").AgentRegistry;
+    readonly AgentSession?: { prototype: { sessionManager: SuperContext["sessionManager"] } };
+    parseSkillInvocation?(text: string, draft: readonly string[]): { name: string } | undefined;
+  };
   registerCommand(name: string, options: { description: string; handler: (args: string, ctx: SuperContext) => Promise<void> }): void;
   getCommands(): readonly { readonly name: string; readonly source: string; readonly path?: string }[];
   getActiveTools(): readonly string[];
@@ -90,7 +98,8 @@ export interface SuperApi {
   on(event: "message_start" | "message_end", handler: (event: { readonly message: Readonly<ContextMessage> }, ctx: SuperContext) => void): void;
   on(event: "session_start" | "session_switch" | "session_branch" | "session_tree" | "session_compact", handler: (event: unknown, ctx: SuperContext) => void | Promise<void>): void;
   on(event: "before_agent_start", handler: (event: { prompt: string; reason?: "prompt" | "revive"; systemPrompt: string[] }, ctx: SuperContext) => { systemPrompt: string[]; message?: SuperMessage } | undefined): void;
-  on(event: "context", handler: (event: { messages: ContextMessage[] }, ctx: SuperContext) => { messages: ContextMessage[] } | undefined): void;
+  on(event: "context", handler: (event: { messages: ContextMessage[] }, ctx: SuperContext) =>
+    { messages: ContextMessage[] } | undefined | Promise<{ messages: ContextMessage[] } | undefined>): void;
   on(event: "session_stop", handler: (event: SuperStopEvent, ctx: SuperContext) => { continue: true; additionalContext: string } | undefined): void;
 }
 
@@ -221,13 +230,15 @@ export function registerSuper(pi: SuperApi, {
 } = {}): void {
   pi.registerFlag("super-disabled", { description: "Disable automatic SUPER mode activation", type: "boolean", default: false });
   pi.registerFlag("super-workflows-disabled", { description: "Disable SUPER workflow pointers and Superstack routing", type: "boolean", default: false });
-  const admitted = (ctx: SuperContext, name: string) => admittedShippedSkill(pi, ctx, name);
   const stack = createSuperstack(pi, {
     path: join(skillRoot, "superstack", "SKILL.md"),
     body: () => shippedSkillBody("superstack"),
     visible: visibleSuperText,
-    admitted: ctx => admitted(ctx, "superstack"),
+    admitted: ctx => admittedShippedSkill(pi, ctx, "superstack"),
   }, stackOptions);
+  // ctx.skills also contains hidden skills. Discovery alone never authorizes
+  // advertising a gated procedure in Superkit's own context or directives.
+  const available = (ctx: SuperContext, name: string) => !stack.skills.ownName(name) || stack.active(ctx);
   let armed = false;
   let rearmed = false;
   let inputSource: InputEvent["source"] | undefined;
@@ -289,7 +300,7 @@ export function registerSuper(pi: SuperApi, {
 
   for (const event of ["session_start", "session_switch", "session_branch", "session_tree"] as const) pi.on(event, async (_payload, ctx) => {
     continuation.restore(ctx, event);
-    const restored = stack.restore(ctx, event !== "session_start");
+    stack.restore(ctx);
     armed = false;
     rearmed = false;
     inputSource = undefined;
@@ -300,7 +311,7 @@ export function registerSuper(pi: SuperApi, {
     for (const entry of ctx.sessionManager.getBranch()) {
       if (entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean") armed = entry.data;
     }
-    await restored;
+    await stack.skills.refresh(ctx);
   });
   pi.on("session_compact", () => { rearmed = armed; });
   const routeInput = (event: InputEvent, ctx: SuperContext) => {
@@ -341,15 +352,22 @@ export function registerSuper(pi: SuperApi, {
     return quoted.then(text => routeInput({ ...event, text }, ctx) ??
       (text !== event.text ? { text } : undefined));
   });
+  const aliases = new Map<string, Parameters<SuperApi["registerCommand"]>[1]>();
   for (const { name } of [{ name: superCommand }, ...workflows]) {
     // OMP owns /browser for headless/visible mode; keep that builtin intact.
     const primary = name === "browser" ? "web-browser" : name;
-    pi.registerCommand(primary, {
+    const command: Parameters<SuperApi["registerCommand"]>[1] = {
       description: name === superCommand ? "Enable SUPER mode" : `Run the ${primary} workflow`,
       handler: async (args, ctx) => {
-        if (stack.skills.ownName(name) && !admittedShippedSkill(pi, ctx, name)) {
-          ctx.ui.notify(`The native ${name} skill from Superkit is unavailable in this session.`, "info");
-          return;
+        if (stack.skills.ownName(name)) {
+          if (!stack.active(ctx)) {
+            stack.skills.block(ctx);
+            return;
+          }
+          if (!admittedShippedSkill(pi, ctx, name)) {
+            ctx.ui.notify(`The native ${name} skill from Superkit is unavailable in this session.`, "info");
+            return;
+          }
         }
         if (name === "super-plan" && !pi.getFlag("super-workflows-disabled")) {
           if (ctx.agent.kind !== "main") return;
@@ -380,14 +398,20 @@ export function registerSuper(pi: SuperApi, {
         const input = quoted ? await quoted : text;
         pi.sendUserMessage(routeWorkflowInput(input, ctx)?.text ?? input);
       },
-    });
+    };
+    if (stack.skills.ownName(name)) aliases.set(primary, command);
+    else pi.registerCommand(primary, command);
   }
+  registerStackAliases(pi, aliases);
 
   pi.on("context", (event, ctx) => {
     const messages = stack.project(event.messages, ctx);
-    return messages ? { messages } : undefined;
+    const result = messages ? { messages } : undefined;
+    const refresh = stack.skills.refresh(ctx);
+    return refresh ? refresh.then(() => result) : result;
   });
-  registerDecisionSkills(pi, skillRoot, stack.active, admitted);
+  registerDecisionSkills(pi, skillRoot, stack.active, (ctx, name) =>
+    available(ctx, name) && admittedShippedSkill(pi, ctx, name));
 
   // Queued inputs can arrive before the first skill is delivered. Only OMP's
   // user-attributed delivery proves that an expanded prompt was not pasted.
@@ -428,12 +452,11 @@ export function registerSuper(pi: SuperApi, {
     text = visibleSuperText(text);
     // Initial CLI prompts may bypass the input event; child briefs never arm workflows.
     const eligible = commandPending || inputSource !== "extension";
-    const available = (name: string) => !stack.skills.ownName(name) || stack.active(ctx);
     if (event.reason !== "revive") {
       stack.prepare({
         prompt: event.prompt,
         source: inputSource,
-        specialist: eligible && request.workflow !== undefined && request.workflow !== "superstack" && available(request.workflow),
+        specialist: eligible && request.workflow !== undefined && request.workflow !== "superstack" && available(ctx, request.workflow),
       }, ctx);
       // Only this operator's invocation may authorize disk work. A revived
       // prompt, a worker message, or an existing active file is not consent.
@@ -451,7 +474,7 @@ export function registerSuper(pi: SuperApi, {
     }
     inputSource = undefined;
     commandPending = false;
-    const workflow = eligible ? workflows.find(({ name, pattern }) => pattern.test(text) && available(name) &&
+    const workflow = eligible ? workflows.find(({ name, pattern }) => pattern.test(text) && available(ctx, name) &&
       (!stack.skills.ownName(name) || admittedShippedSkill(pi, ctx, name))) : undefined;
     const selected = workflow && !pi.getFlag("super-workflows-disabled") &&
       workflow.name !== native?.name ? workflow : undefined;

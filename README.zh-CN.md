@@ -66,6 +66,8 @@ superstack:
 
 开启 Superstack 后，可以使用源自 pstack 的 38 个工作流技能，例如 `/refactor`、`/skill:trace-forensics` 和 `/skill:skill-authoring`。性能问题调查、迭代优化、方案比较和 PR 验证分别可通过 `/skill:perf-issue`、`/skill:hillclimb`、`/skill:compare-approaches` 和 `/skill:verify-pull-requests` 直接调用。
 
+即使 Superstack 已关闭，这些技能仍会出现在 OMP 的斜杠命令建议和 `skill://` 补全候选项中。你仍可直接读取技能文件，但要通过命令或别名运行技能，请先用 `/superstack` 在当前分支上启用 Superstack。
+
 24 项决策原则是按需读取的参考文档，不是命令。TypeScript 规则和基准检查分别由 Programming 和 Debugging 的参考文档维护。目录将每个原始名称映射到当前位置。[pstack 技能目录](skills/superstack/references/pstack-catalog.md) · [Poteto 工作流程与来源](skills/superstack/ATTRIBUTION.md)
 
 入口已列出决策条件，无需先读目录。只读适用的流程，复用对话中已有的最新全文。按用户要求的格式说明影响决策的原则及相应选择，不必列出读过的技能。

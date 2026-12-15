@@ -66,6 +66,8 @@ superstack:
 
 Superstack을 켜면 `/refactor`, `/skill:trace-forensics`, `/skill:skill-authoring` 등 pstack에서 가져온 38개 워크플로 스킬을 사용할 수 있습니다. 성능 문제 조사, 반복 최적화, 비교, PR 검증은 각각 `/skill:perf-issue`, `/skill:hillclimb`, `/skill:compare-approaches`, `/skill:verify-pull-requests`로 직접 호출합니다.
 
+Superstack이 꺼져 있어도 이 스킬들은 OMP의 슬래시 명령 추천 목록과 `skill://` 자동 완성 후보에 표시됩니다. 스킬 파일은 직접 읽을 수 있지만, 명령이나 별칭으로 실행하려면 먼저 현재 브랜치에서 `/superstack`을 켜야 합니다.
+
 24개 판단 원칙은 명령이 아니라 필요할 때 읽는 참조입니다. TypeScript 규칙과 벤치마크 검사는 Programming과 Debugging의 참조에 있습니다. 카탈로그에서 원래 이름과 현재 위치를 확인할 수 있습니다. [pstack 카탈로그](skills/superstack/references/pstack-catalog.md) · [Poteto 절차와 출처](skills/superstack/ATTRIBUTION.md)
 
 진입부에 판단 기준이 있으므로 카탈로그를 먼저 열 필요가 없습니다. 필요한 절차만 읽고, 대화에 최신 전문이 남아 있으면 다시 읽지 않습니다. 답변에는 요청한 형식에 맞춰 실제 판단에 쓰인 원칙과 그에 따른 선택을 밝힙니다. 읽은 스킬 목록은 생략합니다.

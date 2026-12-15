@@ -6,6 +6,7 @@ import { registerSuperstackSkillGate } from "./superstack-skills";
 
 const name = "superstack";
 const stateType = "omp-superstack:state";
+const blockedType = "omp-superstack:blocked-skill";
 const policyTag = "omp-superstack-policy";
 const disabledFlag = "super-workflows-disabled";
 const nativePrefix = /^\s*\/skill:superstack(?=\s|$)\s*/;
@@ -58,19 +59,25 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   let controlTurn = false;
   let initialCli = true;
   let keywordTurn: { timestamp: unknown } | undefined;
-  let catalogChanged = false;
   const active = (ctx: SuperContext) => !disabled() &&
     ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordTurn !== undefined);
-  const skills = registerSuperstackSkillGate(pi, dirname(directory), {
-    active,
-    initial: ctx => ctx.agent.kind === "main" && !disabled() && (savedChoice(ctx) ?? defaultEnabled?.(ctx) ?? false),
+  const skills = registerSuperstackSkillGate(pi, dirname(directory), active);
+  const blocked = new Set<string>();
+
+  // ACP and positional CLI skills can arrive already expanded, without input.
+  // Only a newly delivered, user-attributed skill can cancel the current turn.
+  // OMP journals even interrupted messages, so exclude this delivery on replay.
+  pi.on("message_start", ({ message }, ctx) => {
+    if (active(ctx)) return;
+    const details = nativeSkillDetails(message);
+    if (!details || !skills.ownsPrompt(details.path)) return;
+    const key = `${message.timestamp}:${details.path}`;
+    blocked.add(key);
+    ctx.abort();
+    pi.appendEntry(blockedType, key);
+    skills.block(ctx);
   });
 
-  const refreshCatalog = async (ctx: SuperContext) => {
-    if (!catalogChanged) return;
-    catalogChanged = false;
-    await skills.refresh(ctx);
-  };
   const clearKeyword = (ctx: SuperContext) => {
     if (keywordTurn) {
       keywordTurn = undefined;
@@ -78,19 +85,22 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     }
   };
   // Aborted turns skip session_stop. Clear the temporary grant on either
-  // terminal event, before the frontend can query the next command catalog.
+  // terminal event, before the next request.
   pi.on("agent_end", async (_event, ctx) => {
     clearKeyword(ctx);
-    await refreshCatalog(ctx);
+    await skills.refresh(ctx);
   });
   pi.on("session_stop", (_event, ctx) => {
     clearKeyword(ctx);
     return undefined;
   });
 
-  const restore = (ctx: SuperContext, refresh = false) => {
-    const previous = enabled();
+  const restore = (ctx: SuperContext) => {
     sessionId = ctx.sessionManager.getSessionId();
+    blocked.clear();
+    for (const entry of ctx.sessionManager.getBranch()) {
+      if (entry.type === "custom" && entry.customType === blockedType && typeof entry.data === "string") blocked.add(entry.data);
+    }
     branchChoice = ctx.agent.kind === "main" ? savedChoice(ctx) : skills.inherited(ctx);
     userDefault = branchChoice === undefined && (defaultEnabled?.(ctx) ?? false);
     pending = undefined;
@@ -99,12 +109,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     controlTurn = false;
     initialCli = true;
     keywordTurn = undefined;
-    catalogChanged = false;
     skills.sync(ctx);
-    if (refresh && previous !== enabled()) {
-      catalogChanged = true;
-      return refreshCatalog(ctx);
-    }
   };
   const sync = (ctx: SuperContext) => {
     if (sessionId !== ctx.sessionManager.getSessionId()) restore(ctx);
@@ -114,10 +119,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     pi.appendEntry(stateType, next);
     const changed = next !== enabled();
     branchChoice = next;
-    if (changed) {
-      catalogChanged = true;
-      skills.sync(ctx);
-    }
+    if (changed) skills.sync(ctx);
     return true;
   };
   const control = async (args: string, ctx: SuperContext) => {
@@ -130,10 +132,8 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
         controlTurn = false;
         clearKeyword(ctx);
       }
-      if (setEnabled(next, ctx)) {
-        await ctx.sessionManager.ensureOnDisk?.();
-        await refreshCatalog(ctx);
-      }
+      if (setEnabled(next, ctx)) await ctx.sessionManager.ensureOnDisk?.();
+      await skills.refresh(ctx);
       ctx.ui.notify(next ? "Superstack enabled for this branch." : "Superstack disabled for this branch.", "info");
     }
     return { handled: true };
@@ -148,7 +148,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       if (!args || args === "off") {
         await control(args, ctx);
       } else {
-        if (!disabled() && setEnabled(true, ctx)) await refreshCatalog(ctx);
+        if (!disabled() && setEnabled(true, ctx)) await skills.refresh(ctx);
         await pi.sendUserMessage(`superstack ${args}`);
       }
     },
@@ -218,9 +218,18 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     },
     project(messages: Message[], ctx: SuperContext): Message[] | undefined {
       sync(ctx);
+      let filtered: Message[] | undefined;
+      if (blocked.size) {
+        filtered = messages.filter(message => {
+          const details = nativeSkillDetails(message);
+          return !details || !blocked.has(`${message.timestamp}:${details.path}`);
+        });
+        if (filtered.length === messages.length) filtered = undefined;
+        else messages = filtered;
+      }
       // A worker receives the policy, not the ability to toggle it from its brief.
       if (ctx.agent.kind === "sub") {
-        if (!active(ctx) || !messages.length) return;
+        if (!active(ctx) || !messages.length) return filtered;
         const projected = [...messages];
         insertWorkflowGuidance(projected, ctx, instruction(ctx, false));
         return projected;
@@ -309,7 +318,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       const closedDirective = (message: Message) => skillsClosed &&
         message.role === "custom" && message.display === false && messageText(message).search(gatedPointer) !== -1;
       if (!route && !ownControl && !native?.initial &&
-        !messages.some(message => nativeDetails(message) || closedSkill(message) || closedDirective(message))) return;
+        !messages.some(message => nativeDetails(message) || closedSkill(message) || closedDirective(message))) return filtered;
 
       const projected: Message[] = [];
       let changed = false;
@@ -349,7 +358,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
         insertWorkflowGuidance(projected, ctx, instruction(ctx, ownControl));
         changed = true;
       }
-      return changed ? projected : undefined;
+      return changed ? projected : filtered;
     },
   };
 }

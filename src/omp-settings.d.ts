@@ -31,7 +31,6 @@ declare module "@oh-my-pi/pi-coding-agent/registry/agent-registry" {
     readonly home?: string;
     settings: object;
     sessionManager: object;
-    getToolByName(name: string): { readonly session?: { getAgentSession?(): object | undefined } } | undefined;
     extensionRunner?: EditPresetRunner;
     obfuscator?: { obfuscate(text: string): string };
     // Remote session handles expose no agent loop gate.
@@ -58,19 +57,6 @@ declare module "@oh-my-pi/pi-coding-agent/modes/runtime-init" {
 declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {
   export function containsMagicKeyword(text: string, word: string): boolean;
   export function magicKeywordRanges(text: string, words: readonly string[]): readonly { readonly from: number; readonly to: number }[];
-}
-
-declare module "@oh-my-pi/pi-coding-agent/internal-urls" {
-  type SkillUrl = URL & { readonly rawHost: string };
-  interface SkillContext {
-    readonly skills?: readonly { name: string; filePath: string }[];
-    readonly session?: { getAgentSession?(): { sessionManager: object } | undefined };
-  }
-  export class SkillProtocolHandler {
-    locate(url: SkillUrl, context?: SkillContext, ...args: unknown[]): Promise<unknown>;
-    resolve(url: SkillUrl, context?: SkillContext, ...args: unknown[]): Promise<unknown>;
-    complete(): Promise<readonly { readonly value: string; readonly description?: string }[]>;
-  }
 }
 
 declare module "@oh-my-pi/pi-tui/driver/input/decoder" {

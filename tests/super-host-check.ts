@@ -6,6 +6,7 @@ import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { renderPreset } from "../src/request/presets";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
+import { checkSuperstackAcp } from "./fixtures/superstack-acp";
 
 const requests: unknown[] = [];
 const messageTypes: string[] = [];
@@ -308,9 +309,9 @@ type ToolReceipt = {
   readonly result: unknown;
 };
 type ControlProbe =
-  | { readonly type: "prompt"; readonly message: string; readonly requests?: number | null; readonly notice?: string; readonly local?: true; readonly abort?: true; readonly inspect?: (bodies: readonly unknown[], toolReceipts: readonly ToolReceipt[]) => void }
+  | { readonly type: "prompt"; readonly message: string; readonly requests?: number | null; readonly notice?: string | RegExp; readonly local?: true; readonly abort?: true; readonly inspect?: (bodies: readonly unknown[], toolReceipts: readonly ToolReceipt[]) => void }
   | { readonly type: "goal"; readonly op: "create" | "get" | "pause" | "resume"; readonly objective?: string; readonly status: "active" | "paused" | null; readonly inspect?: (goal: unknown) => void }
-  | { readonly type: "rpc"; readonly command: () => RpcControl; readonly pushArena?: boolean; readonly inspect?: (data: unknown, bodies: readonly unknown[]) => void };
+  | { readonly type: "rpc"; readonly command: () => RpcControl; readonly inspect?: (data: unknown, bodies: readonly unknown[]) => void };
 
 type RpcControl =
   | { readonly type: "get_available_commands" | "get_state" | "get_entries" | "new_session" }
@@ -361,17 +362,28 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
   ], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
     ...hostEnv, SUPERKIT_SUPER_PROBE_CONTINUATION: continuation ?? "", SUPERKIT_SUPER_PROBE_PROVIDER: provider ?? "", SUPERKIT_SUPER_PROBE_MODEL: model,
   } });
-  const stderr = new Response(child.stderr).text();
   let signal = Promise.withResolvers<void>();
   let expected = "ready";
   let expectedRequests: number | null = 0;
   let requestId = "";
   let controlProbe: ControlProbe | undefined;
   let controlData: unknown;
-  let commandUpdate: { readonly arena: boolean; readonly resolve: () => void } | undefined;
   const notices: string[] = [];
   const toolReceipts: ToolReceipt[] = [];
   let failure: unknown;
+  // A broken -e module can leave RPC running without its commands.
+  const stderr = (async () => {
+    const decoder = new TextDecoder();
+    let errors = "";
+    for await (const bytes of child.stderr) {
+      errors += decoder.decode(bytes, { stream: true });
+      if (!failure && /failed to load extension|error loading extension|extension (?:load )?errors?:/i.test(Bun.stripANSI(errors))) {
+        failure = new Error(errors);
+        signal.reject(failure);
+      }
+    }
+    return errors + decoder.decode();
+  })();
   const abort = AbortSignal.timeout(60000);
   abort.addEventListener("abort", () => {
     failure = new Error(`OMP host deadline: provider=${provider ?? "omp-super-probe"}, mode=${continuation ?? "ordinary"}, event=${expected}, requests=${scenarioRequests}/${expectedRequests ?? "unchecked"}; prompts=${JSON.stringify(prompts)}`);
@@ -403,12 +415,9 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
           });
         }
         if (event.type === "message_end" && "message" in event && typeof event.message === "object" && event.message !== null && "customType" in event.message && typeof event.message.customType === "string") messageTypes.push(event.message.customType);
-        if (event.type === "extension_error") {
+        if (event.type === "extension_error" || (expected === "ready" && event.type === "error")) {
           failure = event;
           signal.reject(new Error(JSON.stringify(event)));
-        }
-        if (event.type === "available_commands_update" && "commands" in event && Array.isArray(event.commands)) {
-          if (commandUpdate?.arena === event.commands.some(command => command.name === "skill:arena")) commandUpdate.resolve();
         }
         if (event.type === "message_end" && "message" in event && typeof event.message === "object" && event.message !== null && "stopReason" in event.message && event.message.stopReason === "error") {
           failure = event.message;
@@ -461,6 +470,7 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
   });
   try {
     await signal.promise;
+    if (failure) throw failure;
     for (const [index, prompt] of prompts.entries()) {
       signal = Promise.withResolvers<void>();
       requestId = `prompt-${index}`;
@@ -481,17 +491,9 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
       abortProbe = controlProbe?.type === "prompt" && controlProbe.abort
         ? () => child.stdin.write(JSON.stringify({ type: "abort", id: "abort-active-probe" }) + "\n")
         : undefined;
-      const pushed = Promise.withResolvers<void>();
-      const arena = controlProbe?.type === "rpc" ? controlProbe.pushArena : undefined;
-      commandUpdate = arena === undefined ? undefined : { arena, resolve: pushed.resolve };
       child.stdin.write(JSON.stringify({ ...input, id: requestId }) + "\n");
       await signal.promise;
-      if (commandUpdate) {
-        const metadataTimeout = setTimeout(() => pushed.reject(new Error(`No command update for ${JSON.stringify(input)} with arena=${arena}`)), 6000);
-        try { await pushed.promise; }
-        finally { clearTimeout(metadataTimeout); }
-      }
-      if (failure) throw new Error(JSON.stringify(failure));
+      if (failure) throw failure;
       const bodies = requests.slice(offset + previousRequests);
       if (expected === "local result") {
         // Compact is a side request that can summarize history, split-turn
@@ -502,7 +504,8 @@ async function runRpc(prompts: readonly (string | ControlProbe)[], options: RunO
       }
       if (controlProbe?.type === "prompt") controlProbe.inspect?.(bodies, toolReceipts.slice(toolOffset));
       const notice = controlProbe?.type === "prompt" ? controlProbe.notice : undefined;
-      if (notice) assert(notices.slice(noticeOffset).some(message => message.includes(notice)), JSON.stringify(notices));
+      if (notice) assert(notices.slice(noticeOffset).some(message =>
+        typeof notice === "string" ? message.includes(notice) : notice.test(message)), JSON.stringify(notices));
     }
     if (continuation === "run-blocked" || continuation === "run-mixed") {
       const plan = readFileSync(join(cwd, "doc/plans/probe.md"), "utf8");
@@ -865,9 +868,9 @@ async function checkSavedStack(): Promise<void> {
     { type: "rpc", command: () => ({ type: "get_entries" }), inspect: data => { afterOff = sessionLeaf(data); } },
     { type: "rpc", command: () => ({ type: "navigate_tree", entryId: beforeOn }) },
     stackTurn("SUPERSTACK-BRANCH-BEFORE-ON", false),
-    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: whileOn }), pushArena: true },
+    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: whileOn }) },
     stackTurn("SUPERSTACK-BRANCH-WHILE-ON", true),
-    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: afterOff }), pushArena: false },
+    { type: "rpc", command: () => ({ type: "navigate_tree", entryId: afterOff }) },
     stackTurn("SUPERSTACK-BRANCH-AFTER-OFF", false),
     { type: "rpc", command: () => ({ type: "navigate_tree", entryId: whileOn }) },
     stackTurn("SUPERSTACK-BEFORE-NEW-SESSION", true),
@@ -889,7 +892,7 @@ async function checkSavedStack(): Promise<void> {
   ], { saved, flags: [...flags, "--super-workflows-disabled"], loadSkills: true });
 }
 
-async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, flags: readonly string[]): Promise<void> {
+async function checkStackStartupPicker(saved: SavedProfile, flags: readonly string[], alias = false): Promise<void> {
   const { cwd, configPath, sessionPath } = saved;
   const observed = Promise.withResolvers<void>();
   const decoder = new TextDecoder();
@@ -902,9 +905,10 @@ async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, f
       const screen = Bun.stripANSI(output);
       if (!typed && screen.includes("╰─") && screen.includes(defaultProbeModel)) {
         typed = true;
-        term.write("/skill:");
+        term.write(alias ? "/refac" : "/skill:");
       }
-      if (typed && /\bskill:superstack\s/.test(screen)) observed.resolve();
+      if (typed && (alias ? /Run the refactor workflow/.test(screen) :
+        /\bskill:superstack\s/.test(screen) && /\bskill:arena\s/.test(screen))) observed.resolve();
     },
   });
   const offset = requests.length;
@@ -915,13 +919,11 @@ async function checkStackStartupPicker(expected: boolean, saved: SavedProfile, f
     ...(sessionPath ? ["--session", sessionPath] : ["--no-session"]), ...flags,
   ], { cwd, terminal, env: { ...hostEnv, TERM: "xterm-256color" } });
   const screen = () => Bun.stripANSI(output).slice(-2200);
-  const timer = setTimeout(() => observed.reject(new Error(`No startup skill picker:\n${screen()}`)), 6000);
+  const timer = setTimeout(() => observed.reject(new Error(`Missing startup ${alias ? "alias" : "skill"} completions:\n${screen()}`)), 6000);
   try {
     await Promise.race([observed.promise, child.exited.then(code => {
       throw new Error(`TUI exited (${code}) before showing its startup picker:\n${screen()}`);
     })]);
-    assert.equal(/\bskill:arena\s/.test(screen()), expected,
-      `Initial TUI picker must reflect Superstack ${expected ? "opt-in" : "opt-out"}:\n${screen()}`);
     assert.equal(requests.length, offset, "autocomplete must not submit a model request");
   } finally {
     clearTimeout(timer);
@@ -946,7 +948,8 @@ async function checkStackStartupDefault(): Promise<void> {
   const pickerConfig = "startup:\n  setupWizard: false\n  quiet: true\ncomposer:\n  predictions: false\n";
   writeFileSync(userConfig, pickerConfig);
   await runRpc([stackTurn("Project and overlay settings cannot enable routing.", false)], { saved, flags, loadSkills: true });
-  await checkStackStartupPicker(false, saved, flags);
+  await checkStackStartupPicker(saved, flags);
+  await checkStackStartupPicker(saved, flags, true);
 
   let stoppedPath = "";
   const savedChoice = (remember: (path: string) => void, expected: readonly boolean[]): ControlProbe => ({
@@ -973,16 +976,16 @@ async function checkStackStartupDefault(): Promise<void> {
   writeFileSync(userConfig, pickerConfig + on);
   let pathAfterOn = "";
   try {
-    await checkStackStartupPicker(true, saved, flags);
-    await checkStackStartupPicker(false, { ...saved, sessionPath: stoppedPath }, flags);
-    await checkStackStartupPicker(false, saved, [...flags, "--super-workflows-disabled"]);
+    await checkStackStartupPicker(saved, flags);
+    await checkStackStartupPicker({ ...saved, sessionPath: stoppedPath }, flags);
+    await checkStackStartupPicker(saved, [...flags, "--super-workflows-disabled"]);
     let pathAfterOff = "";
     await runRpc([
       { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
         assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
         assert(data.commands.some((entry: unknown) =>
           typeof entry === "object" && entry !== null && "name" in entry && entry.name === "skill:arena"),
-        "user opt-in must unlock the native catalog before the first prompt");
+        "the native catalog must list admitted skills before the first prompt");
       } },
       stackTurn("User default wins even when the project and overlay say false.", true,
         body => assert(!textByRole(body).join("\n").includes("<omp-super-policy>"), "startup must not arm SUPER")),
@@ -1022,7 +1025,7 @@ async function checkStackStartupDefault(): Promise<void> {
   }
   await runRpc([stackTurn("Saved opt-in beats the absent user default after reopening.", true)],
     { saved: { ...saved, sessionPath: pathAfterOn }, flags, loadSkills: true });
-  await checkStackStartupPicker(true, { ...saved, sessionPath: pathAfterOn }, flags);
+  await checkStackStartupPicker({ ...saved, sessionPath: pathAfterOn }, flags);
   rmSync(userConfig);
   const userYaml = join(agentDir, "config.yaml");
   writeFileSync(userYaml, on);
@@ -1078,7 +1081,53 @@ async function checkStackChild(useStartupDefault = false): Promise<void> {
   }
 }
 
+async function checkListableSkill(): Promise<void> {
+  // The shipped skills are all manual. Exercise the production gate against
+  // a listable skill, observing the real host's prompt and subsequent notice.
+  const cwd = mkdtempSync(join(root, "listable-"));
+  const skills = join(cwd, ".omp", "skills");
+  mkdirSync(join(skills, "arena"), { recursive: true });
+  mkdirSync(join(skills, "superstack", "references"), { recursive: true });
+  const marker = "LISTABLE-ARENA-DESCRIPTION";
+  writeFileSync(join(skills, "arena", "SKILL.md"), `---\nname: arena\ndescription: ${marker}\n---\nListable fixture`);
+  const catalog = "superstack/references/pstack-catalog.md";
+  symlinkSync(join(packageRoot, "skills", catalog), join(skills, catalog));
+  const extensionPath = join(cwd, "visibility.ts");
+  writeFileSync(extensionPath, `
+    import { registerSuperstackSkillGate } from ${JSON.stringify(join(packageRoot, "src/workflows/superstack-skills.ts"))};
+    export default pi => {
+      let open = false;
+      const gate = registerSuperstackSkillGate(pi, ${JSON.stringify(skills)}, () => open);
+      pi.on("session_start", (_, ctx) => { gate.sync(ctx); return gate.refresh(ctx); });
+      pi.registerCommand("list-arena", { handler: async (_, ctx) => {
+        open = true;
+        gate.sync(ctx);
+        await gate.refresh(ctx);
+      } });
+    }`);
+  const options = { extensionPath, flags: ["--offline", "--skills", "arena"], tools: ["read"], saved: { cwd, configPath: config } };
+  await runRpc([
+    stackTurn("Check the initial listing.", false, body => {
+      assert(!textByRole(body).join("\n").includes(marker), "hideSkill must remove the fixture before the first request");
+    }),
+    localTurn("/list-arena"),
+    stackTurn("Check the next skill notice.", false, body => {
+      assert(textByRole(body).join("\n").includes(marker), "unhideSkill must announce the newly visible fixture");
+    }),
+  ], options);
+}
+
+async function checkAcpGate(): Promise<void> {
+  servingModel = defaultProbeModel;
+  await checkSuperstackAcp({
+    cwd: mkdtempSync(join(root, "acp-")), packageRoot, providerExtension, config, hostEnv,
+    model: `omp-super-probe/${defaultProbeModel}`, requests,
+  });
+}
+
 async function checkSuperstackSkillGate(): Promise<void> {
+  await checkAcpGate();
+  await checkListableSkill();
   symlinkSync(join(packageRoot, "skills/arena/SKILL.md"), join(root, "arena-file-alias"));
   writeFileSync(join(root, "public-only.txt"), "INDEPENDENT-READ-SENTINEL");
   const retired = ["benchmark-checklist", "typescript-best-practices", "correct", "recall", "reflection",
@@ -1086,19 +1135,23 @@ async function checkSuperstackSkillGate(): Promise<void> {
       const slug = file.slice(0, -3);
       return [`principle-${slug}`, slug];
     })];
-  const catalog = (open: boolean): ControlProbe => ({
+  const blocked = (message: string): ControlProbe => ({
+    type: "prompt", message, local: true,
+    notice: /^This Superkit skill requires Superstack\. Run \/superstack to enable it for this branch\.$/,
+  });
+  const catalog: ControlProbe = {
     type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
       assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
-      const names = new Set(data.commands.map((command: { name: string }) => command.name));
+      const names = new Map<string, string>(data.commands.map((command: { name: string; source: string }) => [command.name, command.source]));
       for (const name of retired) assert(!names.has(`skill:${name}`), `retired skill: ${name}`);
-      for (const name of stackSkillNames) assert.equal(names.has(`skill:${name}`), open, `catalog: ${name}`);
-      for (const name of ["refactor", "unslop"]) assert.equal(names.has(name), open, `short command: ${name}`);
+      for (const name of stackSkillNames) assert.equal(names.get(`skill:${name}`), "skill", `catalog: ${name}`);
+      for (const name of ["refactor", "unslop"]) assert.equal(names.get(name), "extension", `short command: ${name}`);
       for (const name of ["superstack", "skill:superstack", "skill:moonshot", "skill:browser", "skill:reflect-on-mnemopi-memory"]) assert(names.has(name), name);
       for (const name of ["prevent-recurring-mistakes", "reconstruct-prior-work"]) {
-        assert.equal(names.has(`skill:${name}`), open, `renamed catalog skill: ${name}`);
+        assert.equal(names.get(`skill:${name}`), "skill", `renamed catalog skill: ${name}`);
       }
     },
-  });
+  };
   const read = (path: string, n: number, requests: number, body = "# Arena", keyword = false): ControlProbe => ({
     type: "prompt", message: `Probe the read${keyword ? " using superstack" : ""} without performing any skill actions. STACK-SKILL-${path}-${n}`,
     requests, inspect: (bodies, receipts) => {
@@ -1109,9 +1162,11 @@ async function checkSuperstackSkillGate(): Promise<void> {
     },
   });
   await runRpc([
-    catalog(false),
-    localTurn("/skill:arena Inspect only."),
-    localTurn("/refactor Inspect only."),
+    catalog,
+    blocked("/skill:arena Inspect only."),
+    blocked("Inspect with /skill:arena today."),
+    blocked("/refactor Inspect only."),
+    blocked("/unslop"),
     stackTurn("Refactor the parser without changing its behavior.", false, body => {
       assert(!textByRole(body).join("\n").includes("<omp-refactor-pointer>"), "ordinary language must not select a gated skill");
       const system = textByRole(body, "system", "developer").join("\n");
@@ -1122,22 +1177,30 @@ async function checkSuperstackSkillGate(): Promise<void> {
     read("FILE", 2, 5),
     read("LINK", 3, 7),
     localTurn("/superstack"),
-    catalog(true),
+    catalog,
     stackTurn("/skill:arena Review the isolated fixture.", false, body => {
       assert(textByRole(body, "user").some(text => text.includes("# Arena")), "the native skill works after enabling Superstack");
+      assert(!/^\s*- arena(?: \(|:)/m.test(textByRole(body, "system", "developer").join("\n")),
+        "enabling Superstack must not advertise a manual-only skill to the model");
     }),
     read("URI", 4, 10),
     localTurn("/superstack off"),
-    catalog(false),
-    localTurn("/skill:arena Inspect only."),
+    catalog,
+    blocked("/skill:arena Inspect only."),
+    blocked("/unslop Inspect only."),
     read("URI", 5, 12),
     read("URI", 6, 14, "# Arena", true),
-    catalog(false),
+    catalog,
+    blocked("/refactor Inspect only."),
     localTurn("/superstack"),
     { type: "rpc", command: () => ({ type: "new_session" }) },
-    catalog(false),
+    catalog,
+    blocked("/skill:arena Inspect only."),
     stackTurn("/skill:superstack Compare the evidence without edits.", false),
-    catalog(true),
+    catalog,
+    stackTurn("/unslop Polish the fixture.", false, body => {
+      assert(textByRole(body).join("\n").includes("<omp-unslop-pointer>"), "native Superstack activation unlocks the alias");
+    }),
   ], { flags: ["--offline"], loadSkills: true });
   const premise = readFileSync(join(packageRoot, "skills", attackPremise), "utf8").trim();
   await runRpc([
@@ -1160,7 +1223,8 @@ async function checkSuperstackSkillGate(): Promise<void> {
       type: "prompt", message: `Use superstack to evaluate this request. ${stackAbortProbe}`, abort: true,
       inspect: ([body]) => assertStackPolicy(body, true, "keyword grant admitted before abort"),
     },
-    catalog(false),
+    catalog,
+    blocked("/skill:arena Inspect only."),
     read("URI", 26, 15),
     read("HELP", 27, 17, "Spawns a background subagent"),
     read("BATCH-HELP", 28, 19),
@@ -1170,9 +1234,9 @@ async function checkSuperstackSkillGate(): Promise<void> {
   const unrelated = join(cwd, "unrelated.ts");
   writeFileSync(unrelated, `import { InternalUrlRouter } from "@oh-my-pi/pi-coding-agent/internal-urls";
     export default pi => {
-      pi.registerCommand("refactor", {
+      for (const name of ["refactor", "unslop"]) pi.registerCommand(name, {
         description: "Unrelated fixture command",
-        handler(_args, ctx) { ctx.ui.notify("UNRELATED-REFACTOR-HANDLED", "info"); }
+        handler(_args, ctx) { ctx.ui.notify("UNRELATED-" + name.toUpperCase() + "-HANDLED", "info"); }
       });
       pi.registerCommand("completion-probe", {
         description: "Inspect native skill URI completions",
@@ -1186,17 +1250,49 @@ async function checkSuperstackSkillGate(): Promise<void> {
   mkdirSync(join(browser, "arena"), { recursive: true });
   writeFileSync(join(browser, "SKILL.md"), "---\nname: browser\ndescription: Independent fixture\n---\nFixture");
   writeFileSync(join(browser, "arena", "visible.txt"), "INDEPENDENT-NESTED-MEMBER");
+  const shadow = join(cwd, ".omp", "skills", "assess-change-impact");
+  mkdirSync(shadow);
+  writeFileSync(join(shadow, "SKILL.md"), "---\nname: assess-change-impact\ndescription: Project fixture\n---\nPROJECT-OWNED-IMPACT");
+  const completions: ControlProbe = {
+    type: "prompt", message: "/completion-probe", local: true, notice: "COMPLETION-ARENA=true;BROWSER=true",
+  };
   await runRpc([
+    { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
+      assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
+      assert(data.commands.some(command => command.name === "completion-probe" && command.source === "extension"),
+        "the independent fixture extension must load before probing its commands");
+    } },
     { type: "prompt", message: "/refactor Inspect only.", local: true, notice: "UNRELATED-REFACTOR-HANDLED" },
+    blocked("/skill:refactor Inspect only."),
     read("NAMESPACE", 27, 2, "INDEPENDENT-NESTED-MEMBER"),
     {
       type: "prompt", message: "Read a genuinely missing skill. STACK-SKILL-UNKNOWN-28", requests: 4,
       inspect: (_bodies, receipts) => assert.deepEqual(receipts.map(r => [r.toolName, r.isError]), [["read", true]]),
     },
-    { type: "prompt", message: "/completion-probe", local: true, notice: "COMPLETION-ARENA=false;BROWSER=true" },
+    completions,
+    stackTurn("/skill:assess-change-impact Inspect only.", false, body => {
+      assert(textByRole(body, "user").some(text => text.includes("PROJECT-OWNED-IMPACT")),
+        "a project skill with a gated name must still run while Superstack is off");
+    }),
     localTurn("/superstack"),
-    { type: "prompt", message: "/completion-probe", local: true, notice: "COMPLETION-ARENA=true;BROWSER=true" },
+    completions,
+    { type: "prompt", message: "/refactor Inspect only.", local: true, notice: "UNRELATED-REFACTOR-HANDLED" },
   ], { flags: ["--offline", "-e", unrelated], loadSkills: true, saved: { cwd, configPath: config } });
+  const foreignAliases: ControlProbe[] = ["refactor", "unslop"].map(name => ({
+    type: "prompt", message: `/${name} Inspect only.`, local: true, notice: `UNRELATED-${name.toUpperCase()}-HANDLED`,
+  }));
+  await runRpc([
+    ...foreignAliases, blocked("/skill:unslop Inspect only."), localTurn("/superstack"), ...foreignAliases,
+  ], { extensionPath: unrelated, flags: ["--offline", "-e", packageRoot], loadSkills: true, saved: { cwd, configPath: config } });
+
+  const commandsOff = join(cwd, "commands-off.yml");
+  writeFileSync(commandsOff, readFileSync(config, "utf8") + "skills:\n  enableSkillCommands: false\n");
+  await runRpc([
+    read("URI", 37, 2),
+    ...["Discuss /skill:arena syntax.", "/skill:arena Treat this literally."].map(message =>
+      stackTurn(message, false, body => assert(textByRole(body, "user").includes(message),
+        "disabled native commands must stay literal, not be consumed by Superstack"))),
+  ], { flags: ["--offline"], loadSkills: true, saved: { cwd, configPath: commandsOff } });
   await runRpc([read("SUFFIX", 29, 2)], {
     flags: ["--offline"], loadSkills: true, saved: { cwd: packageRoot, configPath: config },
   });
@@ -2169,6 +2265,10 @@ try {
   } else if (process.argv.includes("--decision-skills-only")) {
     await checkPreEdit();
     await checkDecisionSkills();
+  } else if (process.argv.includes("--acp-only")) {
+    await checkAcpGate();
+  } else if (process.argv.includes("--listable-only")) {
+    await checkListableSkill();
   } else if (process.argv.includes("--skill-gate-only")) {
     await checkSuperstackSkillGate();
   } else if (process.argv.includes("--research-continuation-only")) {

@@ -19,7 +19,7 @@ const positionalKey = Symbol.for("omp-superkit.positional-chillax");
 
 export function registerPositionalChillax(pi: SuperApi, transform: (text: string, ctx: SuperContext) => ReturnType<PositionalTransform>) {
   const args = process.argv.slice(2).filter(text => text.includes("chillax"));
-  if (!args.length || !pi.pi) return;
+  if (!args.length || !pi.pi?.AgentSession) return;
   // OMP's initial positional prompt can reach AgentSession directly, before the input hook.
   const nativeProto = pi.pi.AgentSession.prototype;
   const proto = nativeProto as typeof nativeProto & {
