@@ -23,7 +23,7 @@ State what would disprove the intended behavior. Follow plausible boundary, fail
 If the question is whether a fix only hides the symptom or weakened the check, apply [fix integrity](../SKILL.md#fix-integrity) to the named path and reuse relevant proof. That does not activate the full review gate.
 
 Report separately:
-- **Confirmed counterexamples:** the violated contract, causal path, input or invocation, and observed result. Merge duplicates that share a cause.
+- **Confirmed counterexamples:** violated contract, causal path, input or invocation and observed result. Merge by cause. [Triage](triage-findings.md) only when deciding what merits a fix.
 - **Ruled-out suspicions:** what the check actually cleared and under which conditions.
 - **Unverified risks:** why the failure is plausible, its consequence, the missing observation and the cheapest useful check. A probe that couldn't reach the risky path, or no verified findings, is not evidence of overall safety.
 

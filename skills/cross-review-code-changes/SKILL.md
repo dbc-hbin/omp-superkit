@@ -13,6 +13,7 @@ Report only reproduced violations. Apply the [counterexample standard](../review
 
    Ask each reviewer to break the claim on real code. Require a title, exact command or steps, actual output and expected output derived from intent. For designs or plans, run a representative prototype or probe the current tree and label what it proves. Omit unproved issues, even if none remain.
 
-3. **Verify.** Rerun each reproduction on that baseline. Keep every verified violation, merging duplicate causes rather than choosing a reviewer. Drop style, speculation, nonreproducible claims and unrelated setup failures. An empty report does not prove safety.
+3. **Verify.** Rerun each reproduction on that baseline. Drop style, speculation, nonreproducible claims and unrelated setup failures. An empty report does not prove safety.
+4. **[Triage](../review-work/references/triage-findings.md)** every verified cause. Keep each in Findings with its disposition, even when no fix is warranted.
 
 Return **Intent**, **Findings** (title, entry point and baseline, exact repro, expected and observed behavior, why it violates intent, and which reviewers found it), and **Dropped** (per-reviewer counts and reasons). Say **no verified findings** when none survive. Name unavailable reviewers and any untested or blocked paths.
