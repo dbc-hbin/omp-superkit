@@ -15,7 +15,7 @@ declare module "@oh-my-pi/pi-coding-agent/config/settings" {
   export interface ScopedSettings {
     overlayParent(): ScopedSettings | undefined;
     getPersistedGlobalSettings?(): Readonly<Record<string, unknown>> | undefined;
-    overlayLayers(): { overrides: { edit?: { modelVariants?: unknown } } };
+    overlayLayers(): { overrides: { edit?: { modelVariants?: Record<string, string> } } };
   }
   export function findScopedSettings(cwd?: string, agentDir?: string): ScopedSettings | undefined;
 }
@@ -31,6 +31,8 @@ declare module "@oh-my-pi/pi-coding-agent/registry/agent-registry" {
     readonly home?: string;
     settings: object;
     sessionManager: object;
+    readonly model?: { id: string; provider?: string };
+    subscribe?(listener: (event: { type: string }) => void): () => void;
     extensionRunner?: EditPresetRunner;
     obfuscator?: { obfuscate(text: string): string };
     // Remote session handles expose no agent loop gate.

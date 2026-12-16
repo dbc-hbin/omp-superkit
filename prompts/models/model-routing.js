@@ -93,7 +93,13 @@ function resolveModelAlias(model, claudeCorroboration) {
   }
 }
 
+// Unlike an unrecognized model, this route also opts out of tool and Eval guidance.
+export function providerOwnsPrompt(model) {
+  return model.provider === "google-antigravity";
+}
+
 export function resolvePresetName(model) {
+  if (providerOwnsPrompt(model)) return;
   const { class: lineage, logicalId } = model.identity ?? {};
   if (hasGeminiModelId(model.id) || hasGeminiModelId(logicalId) || hasGeminiModelId(model.name)) {
     return GEMINI_ARGON_PRESET;

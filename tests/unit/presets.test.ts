@@ -287,13 +287,10 @@ describe("local model presets", () => {
     }
   });
 
-  test("the Antigravity provider alone does not determine the model preset", () => {
+  test("google-antigravity skips presets regardless of model", () => {
     const options = { surface: "terminal" as const, toolNames };
-    for (const [id, expected] of [
-      ["claude-opus-5.5", "claude-opus-5-5"], ["gpt-6.1-terra", "gpt-6-astra"],
-      ["gemma-4", undefined],
-    ] as const) {
-      expect(renderPreset({ id, provider: "google-antigravity" }, options)?.name).toBe(expected);
+    for (const id of ["claude-opus-5.5", "gpt-6.1-terra", "gemma-4"]) {
+      expect(renderPreset({ id, provider: "google-antigravity" }, options)).toBeUndefined();
     }
   });
 

@@ -36,6 +36,7 @@ import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewrit
 import type { CodexCompletion } from "./src/request/payload";
 import { renderPreset } from "./src/request/presets";
 import { GEMINI_ARGON_PRESET, resolvePresetName } from "./prompts/models/catalog.js";
+import { providerOwnsPrompt } from "./prompts/models/model-routing.js";
 import { resolveSWEPreset } from "./prompts/models/model-matchers.js";
 import { requestModelId } from "./src/request/request-tools";
 import type { PresetModel, PresetOptions } from "./src/request/presets";
@@ -56,6 +57,7 @@ interface ModelPromptApi {
   registerTool?(definition: McpSearchTool): void;
   registerMessageRenderer?(customType: string, renderer: () => string): void;
   getAllTools(): ToolInfo[];
+  setActiveTools?(names: string[]): Promise<void>;
   on(event: "before_agent_start", handler: (event: { systemPrompt: string[] }, ctx: PromptContext) => { systemPrompt: string[] } | undefined): void;
   on(event: "context", handler: (event: { messages: Record<string, unknown>[] }, ctx: PromptContext) => { messages: Record<string, unknown>[] } | undefined): void;
   on(event: "before_provider_request", handler: (event: { payload: unknown }, ctx: PromptContext) => unknown): void;
@@ -90,9 +92,9 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     },
   });
   registerUpdateCheck(pi);
-  registerEditPreset(pi);
-  let originalBehavior: string | undefined;
-  let originalHost: { text: string; modelGuidance: boolean } | undefined;
+  let originalHost: { text: string; behavior: string; modelGuidance: boolean; nativeEmitted: boolean } | undefined;
+  const originalDescriptions = new Map<string, string>();
+  let standaloneGuidance = false;
   let options: PresetOptions = { surface: "terminal", toolNames: [] };
   const profiles = new Map<string, { prompt: string; modelGuidance: boolean }>();
   const codexChain = createCodexCodeModeChain();
@@ -103,13 +105,15 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   }
   const discovery = pi.registerTool ? createMcpDiscovery(enabledTools) : undefined;
   if (discovery) pi.registerTool?.(discovery.tool);
+  registerEditPreset(pi, discovery?.tool.name);
   function profileKey(model: PresetModel, toolNames: string[], guidance: string): string {
     return JSON.stringify([model.provider, model.id, model.name, model.identity, toolNames, guidance]);
   }
 
   pi.on("before_agent_start", (event, ctx) => {
-    originalBehavior = undefined;
     originalHost = undefined;
+    originalDescriptions.clear();
+    standaloneGuidance = false;
     profiles.clear();
     options = {
       // print/json are non-interactive machine/app surfaces: terminal routing
@@ -122,6 +126,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
       // dependent instructions on the wire when the transport exposes it.
       toolNames: [],
     };
+    const providerOwned = !!ctx.model && providerOwnsPrompt(ctx.model);
     const preset = ctx.model ? renderPreset(ctx.model, options) : undefined;
     // Only the base role is replaced. OMP appends the child's specialist role,
     // assignment and completion contract in later blocks, which remain intact.
@@ -135,18 +140,20 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     const marked = markPreset(prompt, ctx.agent.kind === "sub", acpGuidance);
     const result = replaceHostBehavior(event.systemPrompt, marked);
     if (!result) {
-      if (!warned) {
+      if (!providerOwned && !warned) {
         ctx.ui.notify("OMP prompts: custom or unfamiliar system template preserved; model preset replacement not applied.", "warning");
         warned = true;
       }
       return;
     }
-    originalBehavior = result.originalBehavior;
+    const { originalBehavior } = result;
     if (preset && ctx.model && !acpGuidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
     if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(nativeFallbackBehavior(result.originalBehavior), ctx.agent.kind === "sub", ""));
     discovery?.start(result.blocks);
-    originalHost = { text: result.blocks[0], modelGuidance: preset !== undefined };
-    result.blocks[0] = projectHostGuidance(originalHost.text, originalHost.text, originalHost.modelGuidance, originalBehavior, null);
+    // Keep the marked template private in case a later request switches models.
+    originalHost = { text: result.blocks[0], behavior: originalBehavior, modelGuidance: preset !== undefined, nativeEmitted: providerOwned };
+    result.blocks[0] = providerOwned ? event.systemPrompt[0]
+      : projectHostGuidance(originalHost.text, originalHost.text, originalHost.modelGuidance, originalBehavior, null);
     result.blocks.splice(1, 0, `# User-ordered TODOs
 When the user specifies a TODO order, including expressly requiring a document's order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize within it, and do not start, delegate, or verify later items before it is complete. If that item is blocked, report what would unblock it without advancing.
 
@@ -182,38 +189,62 @@ Selecting this playbook changes only how you do the authorized task. It does not
 
   pi.on("before_provider_request", (event, ctx) => {
     if (!ctx.model) return;
-    const payload = ctx.agent.kind === "main" ? rewritePresetPayload(event.payload, ctx.model.api,
+    let payload = ctx.agent.kind === "main" ? rewritePresetPayload(event.payload, ctx.model.api,
       `<omp-super-policy>\n<super-mode>${superDirective}</super-mode>\n</omp-super-policy>`,
       /<omp-super-policy>[\s\S]*?<\/omp-super-policy>/g) : event.payload;
-    const enabled = enabledTools();
     const api = ctx.model.api;
-    const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
-    const view = chain?.toolView ?? payload;
-    const available = requestToolView(view, api, enabled);
+    const providerOwned = providerOwnsPrompt(ctx.model);
+    // A retry may carry both layers of a previous projection. Undo MCP compaction
+    // before looking up the native descriptions and removing the marked role.
+    if (providerOwned && originalHost) {
+      if (discovery) payload = discovery.project(payload, { api, enabled: [], available: [], view: payload });
+      if (originalDescriptions.size) payload = rewriteToolGuidancePayload(payload, api, undefined, { originalDescriptions });
+    }
     // A concrete Gemini or Devin SWE backend can differ from its router's
     // display model. Use the wire assignment only to select the prompt.
     const id = requestModelId(payload, ctx.model.api);
     const model = id && id !== ctx.model.id &&
       (resolvePresetName({ id }) === GEMINI_ARGON_PRESET || (api === "devin-agent" && resolveSWEPreset(id) !== undefined))
       ? { provider: ctx.model.provider, id } : ctx.model;
+    const enabled = providerOwned ? [] : enabledTools();
+    const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
+    const view = chain?.toolView ?? payload;
+    const available = requestToolView(view, api, enabled);
     const guidance = codeModeGuidance(available);
     chain?.observe(guidance);
-    const syncGuidance = () => syncCodeModeBlock(payload, api, guidance, chain?.previousGuidance);
-    if (originalBehavior === undefined || originalHost === undefined) return syncGuidance();
+    const syncGuidance = () => {
+      if (guidance) standaloneGuidance = true;
+      return providerOwned && !standaloneGuidance ? payload : syncCodeModeBlock(payload, api, guidance, chain?.previousGuidance);
+    };
+    if (!originalHost) return syncGuidance();
+    const source = originalHost;
+    const { text: host, modelGuidance: initialGuidance, behavior } = source;
     const requestOptions = { ...options, toolNames: available.map(tool => tool.name) };
     const key = profileKey(model, requestOptions.toolNames, guidance);
     let replacement = profiles.get(key);
     if (replacement === undefined) {
       const preset = renderPreset(model, requestOptions);
-      replacement = { prompt: markPreset(preset?.prompt ?? nativeFallbackBehavior(originalBehavior), ctx.agent.kind === "sub", guidance), modelGuidance: preset !== undefined };
+      replacement = { prompt: markPreset(preset?.prompt ?? nativeFallbackBehavior(behavior), ctx.agent.kind === "sub", guidance), modelGuidance: preset !== undefined };
       profiles.set(key, replacement);
     }
-    const { text: host, modelGuidance: initialGuidance } = originalHost;
     const opening = host.slice(0, host.indexOf("<omp-model-preset>"));
     const { prompt, modelGuidance } = replacement;
     let ownedHost: string | undefined;
     const projected = rewritePresetPayload(payload, ctx.model.api, text => {
       if (ownedHost !== undefined) return text;
+      // Only reclaim an unmarked role that we emitted, never a custom or revived
+      // prompt. The runtime/tool inventory may have changed since turn start.
+      if (!providerOwned && source.nativeEmitted) {
+        const nativeRole = opening + behavior;
+        const start = text.indexOf(nativeRole);
+        if (start === 0 || (start > 0 && /\r?\n\r?\n$/.test(text.slice(0, start)))) {
+          const after = text.slice(start + nativeRole.length);
+          if (/^\n[§⁂] Runtime\n/.test(after)) {
+            ownedHost = projectHostGuidance(opening + prompt + "\n" + after, host, modelGuidance, behavior, null);
+            return text.slice(0, start) + ownedHost;
+          }
+        }
+      }
       for (const role of text.matchAll(PRESET_REGION)) {
         const start = role.index - opening.length;
         if (start < 0 || !text.startsWith(opening, start)) continue;
@@ -228,12 +259,18 @@ Selecting this playbook changes only how you do the authorized task. It does not
         // incoming profile owned it, not if another hook deleted it.
         const previous = host.startsWith(role[0], opening.length) ? initialGuidance
           : [...profiles.values()].find(profile => profile.prompt === role[0])?.modelGuidance;
-        ownedHost = projectHostGuidance(opening + prompt + after, host, modelGuidance, originalBehavior,
+        ownedHost = projectHostGuidance(opening + prompt + after, host, modelGuidance, behavior,
           previous === undefined ? undefined : previous ? role[1] : null);
+        // Restore the native role when a request switches to a provider-owned prompt.
+        if (providerOwned) {
+          ownedHost = ownedHost.replace(prompt + "\n", () => behavior);
+          source.nativeEmitted = true;
+        }
         return prefix + ownedHost;
       }
       return text;
     }, /^[\s\S]+$/);
+    if (providerOwned) return standaloneGuidance ? syncCodeModeBlock(projected, api) : projected;
     // Discovery is independent of role ownership. A Full Codex continuation
     // can resend Eval's catalog without the original model or worker role.
     const projectMcp = (body: unknown) => discovery ? discovery.project(body, { api, enabled, available, view }) : body;
@@ -244,7 +281,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
     if (!modelGuidance) return projectMcp(current);
     const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
     const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
-    return projectMcp(rewriteToolGuidancePayload(current, ctx.model.api, prompt, { enabled, workerSelectionInSystem }));
+    return projectMcp(rewriteToolGuidancePayload(current, api, prompt, { enabled, workerSelectionInSystem, originalDescriptions }));
   });
   registerPrewalk(pi);
 }

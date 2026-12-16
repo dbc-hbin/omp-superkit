@@ -323,18 +323,30 @@ export function requestToolView(payload: unknown, api: string, enabled: readonly
 	});
 }
 
-/** Change known native guidance only; schemas, execution and custom tools stay intact. */
-export function rewriteToolGuidancePayload(payload: unknown, api: string, profile: string, options: { readonly enabled?: readonly ToolInfo[]; readonly workerSelectionInSystem?: boolean } = {}): unknown {
+/** An absent profile restores only descriptions projected by this turn, never schemas or custom text. */
+export function rewriteToolGuidancePayload(payload: unknown, api: string, profile: string | undefined, options: {
+	readonly enabled?: readonly ToolInfo[];
+	readonly workerSelectionInSystem?: boolean;
+	readonly originalDescriptions?: Map<string, string>;
+} = {}): unknown {
 	const root = payloadObject(payload);
 	const layout = root && requestLayout(root, api);
 	// Leave Devin's protobuf declarations and Kiro's native tool declarations intact.
 	if (!root || !layout || layout.kind === "devin" || layout.kind === "kiro") return payload;
-	const resolve = wireNames(layout, api, wireTools(layout), options.enabled ?? []);
+	const resolve = profile === undefined ? undefined : wireNames(layout, api, wireTools(layout), options.enabled ?? []);
+	const { originalDescriptions } = options;
 	const next = visitTools(layout, definition => {
-		const name = resolve(definition.name);
-		if (!guidanceNames.has(name) || typeof definition.description !== "string") return definition;
-		const description = name === "task" ? adaptResearchRouting(definition.description, options.workerSelectionInSystem)
-			: adaptToolGuidance(name, definition.description, profile);
+		if (typeof definition.description !== "string") return definition;
+		const name = resolve?.(definition.name);
+		if (name !== undefined && !guidanceNames.has(name)) return definition;
+		const prefix = definition.name + "\0";
+		const original = originalDescriptions?.get(prefix + definition.description) ?? definition.description;
+		let description = original;
+		if (profile !== undefined && name !== undefined) {
+			description = name === "task" ? adaptResearchRouting(original, options.workerSelectionInSystem)
+				: adaptToolGuidance(name, original, profile);
+			if (description !== original) originalDescriptions?.set(prefix + description, original);
+		}
 		return description === definition.description ? definition : { ...definition, description };
 	});
 	return layout.path ? rewriteField(root, layout.path, () => next) : next;
