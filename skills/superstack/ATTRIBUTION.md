@@ -33,7 +33,9 @@ The [catalog](references/pstack-catalog.md) maps 38 independently invocable work
 | `prevent-recurring-mistakes/SKILL.md`, `review-session-for-skill-improvements/SKILL.md` | `correct`, `principle-encode-lessons-in-structure` and `reflect`. Explicitly authorized skill edits proceed; review alone produces proposals. |
 | `reflect-on-mnemopi-memory/SKILL.md` | Durable-evidence and correction triage from `reflect`. This is the separate native Mnemopi workflow, with its own persistence boundary. |
 
-The upstream `poteto-mode`, `poteto-help` and `setup-pstack` are represented by Superstack, this catalog and OMP's native settings. They are not extra installed skills. `unslop` and its optional `agents/openai.yaml` are preserved from the pinned source; OMP uses the skill entrypoint and does not interpret that other host's agent metadata.
+The upstream `poteto-mode`, `poteto-help` and `setup-pstack` are represented by Superstack, this catalog and OMP's native settings. They are not extra installed skills. The numbered `unslop` rules and its optional `agents/openai.yaml` are preserved from the pinned source. OMP uses the skill entrypoint and does not interpret that other host's agent metadata.
+
+The Korean sections in `unslop` and `technical-writing` draw on the [Korean editing rules from epoko77-ai/im-not-ai](https://github.com/epoko77-ai/im-not-ai/blob/main/skills/humanize-korean/references/quick-rules.md).
 
 ## Authority and host differences
 

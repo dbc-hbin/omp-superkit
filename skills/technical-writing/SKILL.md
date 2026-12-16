@@ -33,6 +33,13 @@ Give one instruction or thought per sentence. Aim for 20 words per instruction a
 
 Place "only" and "not" beside what they modify. Break up noun stacks. Give each pronoun one clear referent. Don't use "this" or "which" for a whole clause. Keep verbs and links like "that" to resolve ambiguity. Repeat articles to clarify what "and" or "or" joins. Use one name per thing. Prefer periods to semicolons or dashes. Avoid slashes, optional plurals, idioms, metaphors, and Latin abbreviations in prose. Keep parentheticals grammatically complete.
 
+## Korean technical terms
+
+Apply only when writing or editing Korean.
+
+- 영문 병기가 필요하면 용어가 처음 나올 때만 한글 옆에 원어를 적는다.
+- 개발자들이 흔히 쓰는 API, SDK 같은 영어 전문용어는 억지로 번역하지 않는다.
+
 ## Deliver the writing
 
 Apply [Unslop](../unslop/SKILL.md) without changing facts, code, quotes, or required format. Use real paths, project indentation, and project terms. Verify counts, file trees, and examples against the stated revision. Give the command to regenerate each derived count or tree.
