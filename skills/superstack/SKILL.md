@@ -11,7 +11,7 @@ This is the full `skill://superstack` policy. Its required read is satisfied; do
 ## Route the request
 
 1. Respect scope and order. Explanation, diagnosis, comparison, review and plans allow disposable probes, not product edits. Mode changes and status checks never resume work.
-2. Read the narrowest matching skill or playbook in full. Reuse unchanged procedures across turns. For existing review findings alone, use [triage](../review-work/references/triage-findings.md).
+2. Read the narrowest matching skill or playbook in full. Reuse unchanged procedures across turns. Before reporting or acting on reviewer findings, apply [triage](../review-work/references/triage-findings.md).
 3. Use native `read`. Resolve links from their file, omit fragments and report unavailable guidance. Never replay commands from references.
 4. Match decisions, not keywords. Use the principles below. [Index](references/pstack-catalog.md#decision-principles) for lookup only.
 5. Give independent workers their goal, scope, proof and any procedures they cannot access. Respect host permissions and verify results.
