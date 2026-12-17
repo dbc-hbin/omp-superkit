@@ -1,9 +1,10 @@
 // Compare the native blocking task contract through direct and eval calls.
 import { strict as assert } from "node:assert";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 import { childModel, parentModel, provider } from "./fixtures/task-bridge-provider";
 
@@ -103,7 +104,7 @@ async function run(invocation: "direct" | "py" | "js"): Promise<Stats> {
       "--no-skills", "--no-rules", "--no-title", "--no-session", "--no-lsp", "--no-prewalk",
     ], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
       PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
-      HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"),
+      HOME: home, USERPROFILE: home, PI_CODING_AGENT_DIR: join(home, "agent"),
       OMP_TASK_BRIDGE_BASE: `http://127.0.0.1:${server.port}`,
     } });
     const send = (command: object) => child!.stdin.write(`${JSON.stringify(command)}\n`);
@@ -156,7 +157,7 @@ async function run(invocation: "direct" | "py" | "js"): Promise<Stats> {
     const errors = await stderr;
     if (errors) console.error(errors);
     await server.stop(true);
-    rmSync(root, { recursive: true, force: true });
+    await removeHostRoot(root);
   }
 }
 

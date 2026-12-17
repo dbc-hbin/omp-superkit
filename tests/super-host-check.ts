@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { renderPreset } from "../src/request/presets";
+import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 import { checkSuperstackAcp } from "./fixtures/superstack-acp";
 
@@ -290,13 +291,16 @@ const server = Bun.serve({
 });
 const root = mkdtempSync(join(tmpdir(), "omp-super-host-"));
 const packageRoot = resolve(process.env.SUPERKIT_SUPER_PROBE_PACKAGE ?? ".");
+// Request bodies are JSON, where Windows path separators appear escaped.
+const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 const providerExtension = resolve("tests/fixtures/super-provider.ts");
 const home = join(root, "home");
 const configDirName = ".omp";
 const agentDir = join(home, configDirName, "agent");
 const config = join(root, "config.yml");
 mkdirSync(agentDir, { recursive: true });
-writeFileSync(config, "goal:\n  enabled: true\n  continuationModes: [interactive]\ncompaction:\n  enabled: false\nmemory:\n  backend: off\n");
+// Prediction engines keep the per-home daemon alive for minutes, which blocks cleanup on Windows.
+writeFileSync(config, "goal:\n  enabled: true\n  continuationModes: [interactive]\ncomposer:\n  predictions: false\nspelling:\n  autocomplete: off\ncompaction:\n  enabled: false\nmemory:\n  backend: off\n");
 const hostEnv = {
   PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
   HOME: home, USERPROFILE: home, PI_CONFIG_DIR: configDirName, PI_CODING_AGENT_DIR: agentDir,
@@ -1567,7 +1571,8 @@ async function checkMoonshot(): Promise<void> {
 async function checkDecisionSkills(): Promise<void> {
   const catalogPath = join(packageRoot, "skills/superstack/references/pstack-catalog.md");
   const specialistTurn = (on: boolean) => stackTurn("/eval-integrity Assess this score.", false, body => {
-    assertBodyCopies(textByRole(body), catalogPath, on ? 1 : 0, "only an active Superstack specialist turn gets the decision table");
+    // The policy quotes the path as JSON, which escapes Windows separators.
+    assertBodyCopies(textByRole(body), JSON.stringify(catalogPath), on ? 1 : 0, "only an active Superstack specialist turn gets the decision table");
     assert(textByRole(body).some(text => text.includes("<omp-eval-integrity-pointer>")), "the specialist retains its workflow");
     assertPrincipleBodies(body, "the specialist gets no automatic principle bodies");
   });
@@ -1911,7 +1916,7 @@ async function checkExistingSuper(): Promise<void> {
       : await run([invocation]);
     const body = JSON.stringify(requests.at(-1));
     assert(body.includes(`<omp-${name}-pointer>`), `real command must resolve its skill pointer: ${name}`);
-    assert(body.includes(join(packageRoot, "skills", name, "SKILL.md")));
+    assert(body.includes(inJson(join(packageRoot, "skills", name, "SKILL.md"))));
     assert(!prompt.includes("<omp-super-policy>"));
   }
   {
@@ -1996,7 +2001,7 @@ async function checkExistingSuper(): Promise<void> {
     assert.equal(specialised[0].includes("<omp-super-policy>"), command !== "super-graph");
     const request = JSON.stringify(requests.at(-1));
     assert(request.includes(`<omp-${command}-pointer>`), `${command} must use its canonical workflow marker`);
-    assert(request.includes(join(packageRoot, "skills", command, "SKILL.md")), `${command} must route to the canonical workflow`);
+    assert(request.includes(inJson(join(packageRoot, "skills", command, "SKILL.md"))), `${command} must route to the canonical workflow`);
     assert.deepEqual(messageTypes.slice(noticeOffset).filter(type => nativeNotices.includes(type)), [notice], `${command} must activate its native execution mode exactly once`);
   }
   for (const [input, expected] of [
@@ -2286,6 +2291,6 @@ try {
   }
 } finally {
   await server.stop(true);
-  rmSync(root, { recursive: true, force: true });
+  await removeHostRoot(root);
 }
 console.log(JSON.stringify({ status: "PASS", requests: requests.length, ...(stackPolicyBytes ? { stackPolicyBytes } : {}) }));

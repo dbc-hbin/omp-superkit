@@ -108,7 +108,7 @@ bun run check
 bun run test:host
 ```
 
-`check` 检查测试代码的规范、执行 TypeScript 类型检查并运行 Bun 测试。`test:host` 下载适用于 macOS 或 Linux（arm64 或 x64）的 OMP 最新稳定版，验证 SHA-256 后运行集成测试。交互终端也可以提示 Superkit 的新版本。如需关闭版本检查，请使用 `--offline` 或将 `startup.checkUpdate` 设为 `false`。
+`check` 检查测试代码的规范、执行 TypeScript 类型检查并运行 Bun 测试。`test:host` 下载适用于 macOS、Linux 或 Windows（arm64 或 x64）的 OMP 最新稳定版，验证 SHA-256 后运行集成测试。在 Windows 上，Go 规则测试使用 Git for Windows 的 Bash 运行检查脚本。交互终端也可以提示 Superkit 的新版本。如需关闭版本检查，请使用 `--offline` 或将 `startup.checkUpdate` 设为 `false`。
 
 ## 许可证
 

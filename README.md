@@ -108,7 +108,7 @@ bun run check
 bun run test:host
 ```
 
-`check` runs the test linter, TypeScript, and Bun tests. `test:host` downloads the latest stable OMP release for macOS or Linux (arm64 or x64) and verifies its SHA-256 before running integration checks. The interactive TUI can also notify you of a newer Superkit release. Use `--offline` or set `startup.checkUpdate` to `false` to suppress that check.
+`check` runs the test linter, TypeScript, and Bun tests. `test:host` downloads the latest stable OMP release for macOS, Linux or Windows (arm64 or x64) and verifies its SHA-256 before running integration checks. On Windows, the Go rule tests run the checker with Git for Windows' Bash. The interactive TUI can also notify you of a newer Superkit release. Use `--offline` or set `startup.checkUpdate` to `false` to suppress that check.
 
 ## License
 

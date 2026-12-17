@@ -1,11 +1,12 @@
 // Run with: bun tests/child-preset-host-check.ts (requires the installed omp binary).
 import { strict as assert } from "node:assert";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderPreset } from "../src/request/presets";
 import { assertParentRouting, childModels, parentModel, provider, systemText, type Observation, type Payload } from "./fixtures/child-preset-provider";
+import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
 type Role = keyof typeof childModels;
@@ -143,7 +144,7 @@ try {
     "--no-skills", "--no-rules", "--no-title", "--no-session", "--no-lsp", "--no-prewalk",
   ], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
     PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
-    HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"),
+    HOME: home, USERPROFILE: home, PI_CODING_AGENT_DIR: join(home, "agent"),
     SUPERKIT_CHILD_PRESET_BASE_URL: `http://127.0.0.1:${server.port}`,
   } });
   assert(child.stdin && typeof child.stdin !== "number");
@@ -253,5 +254,5 @@ try {
   const errors = await stderr;
   if (failure && errors) console.error(errors);
   await server.stop(true);
-  rmSync(root, { recursive: true, force: true });
+  await removeHostRoot(root);
 }

@@ -1,7 +1,7 @@
 // Run with: bun tests/code-mode-host-check.ts [--gemini-only | --js-only | --py-only | --edit-disabled] (requires installed omp).
 import { strict as assert } from "node:assert";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import { renderPreset } from "../src/request/presets";
 import { superDirective } from "../src/workflows/super";
 import { checkGoogleReadResult, googleStream, readGoogleRequest, type GooglePayload } from "./fixtures/code-mode-google";
 import { bridgeProbe, directProbeNames, geminiAlias, geminiModel, googleProvider, models, mountedProbe, provider, type Observation, type WireTool } from "./fixtures/code-mode-provider";
+import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
 interface Message { role: string; content?: unknown; tool_call_id?: string }
@@ -287,7 +288,7 @@ try {
     "--no-skills", "--no-rules", "--no-title", "--no-session", "--no-lsp", "--no-prewalk",
   ], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
     PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
-    HOME: home, PI_CODING_AGENT_DIR: agentDir,
+    HOME: home, USERPROFILE: home, PI_CODING_AGENT_DIR: agentDir,
     PI_EDIT_VARIANT: editDisabled ? "none" : "hashline",
     OMP_CODE_MODE_PROBE_BASE: `http://127.0.0.1:${server.port}`,
   } });
@@ -499,5 +500,5 @@ try {
   const errors = await stderr;
   if (failure && errors) console.error(errors);
   await server.stop(true);
-  rmSync(root, { recursive: true, force: true });
+  await removeHostRoot(root);
 }

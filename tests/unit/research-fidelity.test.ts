@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +7,9 @@ import { fileURLToPath } from "node:url";
 
 const cliPath = fileURLToPath(new URL("../../skills/super-research/scripts/report-tools.mjs", import.meta.url));
 const checkpointPath = fileURLToPath(new URL("../../skills/super-research/scripts/verify-state.mjs", import.meta.url));
+// Cases run the CLI in a fresh Node process per step; on Windows a long case exceeds Bun's 5s default.
+setDefaultTimeout(30_000);
+
 const roots: string[] = [];
 const origin = "https://example.org/annual-review";
 const count = "The venue welcomed 12.5 million visitors.";
