@@ -13,15 +13,16 @@ export function nativeFallbackBehavior(originalBehavior: string): string {
     : originalBehavior;
 }
 
-export const taskWorkerSelection = "When the host permits delegation, use its native `task` contract. For each independent item you have decided to delegate, prefer `sonic` (`agent: \"sonic\"`) for mechanical edits or fixed collection when the inputs, scope, steps and acceptance check are settled. Omit `agent` for work that still needs investigation, diagnosis, design or contract judgment when no specialist fits. If `sonic` is unavailable, keep the work inline or use the default worker if delegation still helps. Choose by the decisions left, not by file count."
-  + " When the live schema exposes `tasks[]`, put compatible independent items in one batch even when their roles differ. Otherwise use the advertised single-item schema. Do not split work just to use `sonic`, and keep the host's permissions and scheduling rules.";
+export const taskWorkerSelection = "When delegating through `task`, default to `agent: \"scout\"` for read-only research across code, docs or the web. Ask for cited evidence, even when the final answer needs judgment. Compare findings, assess trade-offs and make recommendations yourself."
+  + " Prefer `agent: \"sonic\"` for fixed extraction or mechanical edits with settled inputs, steps and acceptance criteria. Omit `agent` only when no specialist fits and the assignment itself requires reasoning or implementation, or as a fallback if the needed role is unavailable."
+  + " Follow host permissions and scheduling. Batch compatible independent items across roles in `tasks[]` when available; otherwise use the advertised single-item schema.";
 
 /** Adapt known upstream routing rules, not task permissions or model assignments. */
 export function adaptResearchRouting(text: string, workerSelectionInSystem = false): string {
   // Role selection supplements native task inputs and advertised agent contracts.
   const routing = "Keep focused or tightly coupled work inline; delegate independent tracks when benefits exceed briefing, coordination and verification costs. Never bypass advertised role, output, tool or model contracts."
     + (workerSelectionInSystem ? "" : "\n\n" + taskWorkerSelection)
-    + "\n- `scout`: bounded read-only code/source discovery with cited evidence, not causal diagnosis or design conclusions. For external research, specify the library/version, prefer official sources, and require source links. Known-file lookups stay inline; fixed extraction belongs to sonic."
+    + "\n- Brief for `scout`: Bound each search by project or question. For external research, specify the relevant version and request links to primary sources. Keep simple known-file lookups inline."
     + "\n- Brief for `sonic`: Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria. Return ambiguous or out-of-rule cases with evidence, not guesses. No autonomous diagnosis/design or assumed helper spawning."
     + "\n- Keep investigation with its dependent edits in the same assignment. Use an explicit no-edit scope for advisory reasoning or plan analysis."
     + "\n- `reviewer`: independent, evidence-backed bugs introduced by a diff; preserve native findings/verdict. Supply the diff, affected contracts and existing QA evidence. Not design consultation, implementation or runtime QA."
