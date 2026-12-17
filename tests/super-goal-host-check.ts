@@ -1,14 +1,15 @@
 // Run: bun tests/super-goal-host-check.ts [--plan-only | --async-wake | --async-wake-baseline |
 //   --async-wake-stopped | --async-wake-delayed-stop | --async-wake-stale-dispatch | --async-wake-late-stop |
 //   --async-wake-benign-command | --async-wake-native-disabled | --async-wake-existing-todo | --async-wake-rejected-wait]
-// Requires Bun with POSIX Terminal support and omp (or set SUPERKIT_SUPER_GOAL_OMP to its path).
+// Requires Bun with Terminal support and omp (or set SUPERKIT_SUPER_GOAL_OMP to its path).
 // Exercises the editor, not RPC prompt text or a programmatic sendUserMessage.
 import { strict as assert } from "node:assert";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeHostRoot } from "./fixtures/remove-host-root";
 
 type RecordValue = Record<string, any>;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -258,7 +259,7 @@ try {
   for (const path of [cwd, sessions, agentDir]) mkdirSync(path, { recursive: true });
   const config = join(root, "probe.yml");
   // The scripted provider handles goal turns, not the editor's side-channel predictions.
-  writeFileSync(config, `goal:\n  enabled: true\n  continuationModes: ${wakeProbe && !wakeNativeDisabled ? "[interactive]" : "[]"}\ncomposer:\n  predictions: false\ncompaction:\n  enabled: false\nmemory:\n  backend: off\nstartup:\n  setupWizard: false\n  quiet: true\n${wakeProbe ? "features:\n  unexpectedStopDetection: none\n" : ""}${wakeExistingTodo ? "todo:\n  reminders: false\n" : ""}`);
+  writeFileSync(config, `goal:\n  enabled: true\n  continuationModes: ${wakeProbe && !wakeNativeDisabled ? "[interactive]" : "[]"}\ncomposer:\n  predictions: false\nspelling:\n  autocomplete: off\ncompaction:\n  enabled: false\nmemory:\n  backend: off\nstartup:\n  setupWizard: false\n  quiet: true\n${wakeProbe ? "features:\n  unexpectedStopDetection: none\n" : ""}${wakeExistingTodo ? "todo:\n  reminders: false\n" : ""}`);
   watcher = watch(sessions, { recursive: true }, () => {
     try { events.emit("journal", { rows: journal() }); } catch (error) { fail(error); }
   });
@@ -445,7 +446,7 @@ try {
       terminal?.close();
     } finally {
       try { await server?.stop(true); } finally {
-        rmSync(root, { recursive: true, force: true });
+        await removeHostRoot(root);
         assert(!existsSync(root), "owned probe directory must be removed");
       }
     }

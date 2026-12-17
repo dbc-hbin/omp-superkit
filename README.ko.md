@@ -108,7 +108,7 @@ bun run check
 bun run test:host
 ```
 
-`check`는 테스트 코드 린트, TypeScript 타입 검사, Bun 테스트를 실행합니다. `test:host`는 macOS 또는 Linux용(arm64, x64) OMP 최신 안정 릴리스를 내려받아 SHA-256을 확인한 뒤 통합 검사를 실행합니다. 대화형 터미널은 Superkit 새 릴리스도 알려 줍니다. 이 확인을 끄려면 `--offline`으로 실행하거나 `startup.checkUpdate`를 `false`로 설정합니다.
+`check`는 테스트 코드 린트, TypeScript 타입 검사, Bun 테스트를 실행합니다. `test:host`는 macOS, Linux 또는 Windows용(arm64, x64) OMP 최신 안정 릴리스를 내려받아 SHA-256을 확인한 뒤 통합 검사를 실행합니다. Windows에서 Go 규칙 테스트는 Git for Windows의 Bash로 검사기를 실행합니다. 대화형 터미널은 Superkit 새 릴리스도 알려 줍니다. 이 확인을 끄려면 `--offline`으로 실행하거나 `startup.checkUpdate`를 `false`로 설정합니다.
 
 ## 라이선스
 

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeHostRoot } from "./remove-host-root";
 
 const releases = "https://github.com/can1357/oh-my-pi/releases";
 
@@ -11,11 +12,16 @@ async function download(url: string, timeout: number): Promise<Response> {
   return response;
 }
 
-export async function withLatestStockOmp(run: (binary: string, version: string) => Promise<void>): Promise<void> {
-  const { platform, arch } = process;
-  if ((platform !== "darwin" && platform !== "linux") || (arch !== "arm64" && arch !== "x64")) {
+// OMP publishes Windows builds as omp-windows-<arch>.exe.
+export function stockOmpAsset({ platform, arch }: { platform: string; arch: string } = process): string {
+  if ((platform !== "darwin" && platform !== "linux" && platform !== "win32") || (arch !== "arm64" && arch !== "x64")) {
     throw new Error(`No supported stock OMP test binary for ${platform}/${arch}`);
   }
+  return platform === "win32" ? `omp-windows-${arch}.exe` : `omp-${platform}-${arch}`;
+}
+
+export async function withLatestStockOmp(run: (binary: string, version: string) => Promise<void>): Promise<void> {
+  const asset = stockOmpAsset();
 
   // Resolve one release without using the unauthenticated REST API quota.
   const latest = `${releases}/latest`;
@@ -29,7 +35,6 @@ export async function withLatestStockOmp(run: (binary: string, version: string) 
     throw new Error("The latest OMP release did not redirect to an official stable tag");
   }
   const base = `${releases}/download/${tag}`;
-  const asset = `omp-${platform}-${arch}`;
   const checksums = await (await download(`${base}/SHA256SUMS.txt`, 15_000)).text();
   const hashes = checksums.split(/\r?\n/).flatMap(line => {
     const match = /^([a-f\d]{64})[ \t]+\*?(\S+)$/i.exec(line.trim());
@@ -38,7 +43,8 @@ export async function withLatestStockOmp(run: (binary: string, version: string) 
   if (hashes.length !== 1) throw new Error(`Expected one published SHA-256 for ${asset} at ${tag}`);
 
   const directory = mkdtempSync(join(tmpdir(), "omp-stock-host-"));
-  const binary = join(directory, "omp");
+  // Windows resolves `omp` on PATH only with its executable extension.
+  const binary = join(directory, process.platform === "win32" ? "omp.exe" : "omp");
   try {
     const response = await download(`${base}/${asset}`, 180_000);
     if (!response.body) throw new Error(`Missing download body for ${asset} at ${tag}`);
@@ -55,6 +61,7 @@ export async function withLatestStockOmp(run: (binary: string, version: string) 
     console.log(`Using verified stock OMP ${tag}`);
     await run(binary, tag.slice(1));
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    // A running daemon keeps the binary itself open on Windows.
+    await removeHostRoot(directory);
   }
 }

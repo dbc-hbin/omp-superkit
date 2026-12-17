@@ -1,13 +1,13 @@
 import { expect, mock, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { withLatestStockOmp } from "../fixtures/latest-stock-omp";
+import { stockOmpAsset, withLatestStockOmp } from "../fixtures/latest-stock-omp";
 
 const version = "19.4.8";
 const releases = "https://github.com/can1357/oh-my-pi/releases";
 const release = `${releases}/download/v${version}`;
 const stableTag = `${releases}/tag/v${version}`;
-const asset = `omp-${process.platform}-${process.arch}`;
+const asset = stockOmpAsset();
 const chunks = [Uint8Array.of(0, 255, 1), Uint8Array.of(128, 2, 3)] as const;
 const binaryBytes = Buffer.concat(chunks);
 const checksum = createHash("sha256").update(binaryBytes).digest("hex");
@@ -40,6 +40,19 @@ function binaryResponse(finalError?: Error): Response {
     },
   }));
 }
+
+test.each([
+  ["darwin", "arm64", "omp-darwin-arm64"],
+  ["linux", "x64", "omp-linux-x64"],
+  ["win32", "x64", "omp-windows-x64.exe"],
+  ["win32", "arm64", "omp-windows-arm64.exe"],
+] as const)("names the published %s/%s asset", (platform, arch, expected) => {
+  expect(stockOmpAsset({ platform, arch })).toBe(expected);
+});
+
+test.each([["freebsd", "x64"], ["linux", "ia32"]] as const)("rejects an unpublished %s/%s asset", (platform, arch) => {
+  expect(() => stockOmpAsset({ platform, arch })).toThrow(`No supported stock OMP test binary for ${platform}/${arch}`);
+});
 
 test("passes the latest stable version and checksum-verified binary to the caller without REST access", async () => {
   const fetch = serveRelease(binaryResponse(), checksum);

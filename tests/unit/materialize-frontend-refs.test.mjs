@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +6,9 @@ import { dirname, join } from "node:path";
 import { designOriginals, repositoryRoot, thirdPartyMaterializeMap, upstreamNames } from "../../upstream/frontend-refs-manifest.mjs";
 import { FrontendMaterializationError, materializeFrontendRefs } from "../../upstream/materialize-frontend-refs.mjs";
 import { lockPath, lockedSources, readSourceLocks } from "../../upstream/frontend-source-pins.mjs";
+
+// Each case runs about 30 real Git processes; Windows process startup alone exceeds Bun's 5s default.
+setDefaultTimeout(30_000);
 
 const roots = [];
 afterEach(() => {

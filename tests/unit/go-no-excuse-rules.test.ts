@@ -4,12 +4,17 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const checker = resolve(import.meta.dir, "../../skills/programming/scripts/go/check-no-excuse-rules.sh");
+// On Windows, `bash` on PATH can be the WSL launcher, which cannot see the Windows Go toolchain.
+// Git for Windows ships Bash at <install>/bin/bash.exe, three levels above its exec path.
+const bash = process.platform === "win32"
+  ? resolve(Bun.spawnSync(["git", "--exec-path"]).stdout.toString().trim(), "../../../bin/bash.exe")
+  : "bash";
 
 function audit(files: Readonly<Record<string, string>>) {
   const cwd = mkdtempSync(join(tmpdir(), "go-no-excuse-"));
   try {
     for (const [file, text] of Object.entries(files)) writeFileSync(join(cwd, file), text);
-    const result = Bun.spawnSync(["bash", checker, ...Object.keys(files)], { cwd });
+    const result = Bun.spawnSync([bash, checker, ...Object.keys(files)], { cwd });
     const diagnostics = Array.from(
       result.stderr.toString().matchAll(/^::(error|warning) file=([^,]+),line=(\d+)::\[([\w-]+)\](?: (\d+) pure LOC)?/gm),
       (match) => {
@@ -92,6 +97,25 @@ test("generated suffix and header exclusions skip otherwise failing Go files", (
   };
 
   expect(audit(files)).toEqual({ status: 0, diagnostics: [] });
+});
+
+test("TODO markers need an issue or owner attribution", () => {
+  const source = [
+    "package worker",
+    "// TODO fix the retry",
+    "// TODO(#12) fix the retry",
+    "// FIXME: @owner tighten the bound",
+    "// XXX: revisit",
+    "// TODOS and TODO. are not markers",
+    "// FIXME [see the design note]",
+  ].join("\n");
+
+  expect(audit({ "worker.go": source })).toEqual({
+    status: 1,
+    diagnostics: [2, 5].map((line) => ({
+      severity: "error", file: "worker.go", line, rule: "todo-no-owner", loc: undefined,
+    })),
+  });
 });
 
 test("only a real line directive with a reason exempts its physical line", () => {

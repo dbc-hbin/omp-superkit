@@ -1,9 +1,10 @@
 // Run with: bun tests/prewalk-host-check.ts (requires the installed omp binary).
 import { strict as assert } from "node:assert";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderPreset } from "../src/request/presets";
+import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 import { provider, sourceModel, targetModel } from "./fixtures/prewalk-provider";
 import type { Observation } from "./fixtures/prewalk-provider";
@@ -67,7 +68,7 @@ async function run(inputs: Array<{ prompt: string; artifact?: string }>, options
     "--no-rules", "--no-title", "--no-session", "--no-lsp",
   ], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
     PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
-    HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"),
+    HOME: home, USERPROFILE: home, PI_CODING_AGENT_DIR: join(home, "agent"),
     OMP_PREWALK_PROBE_BASE: `http://127.0.0.1:${server.port}`, OMP_PREWALK_PROBE_SEED: options.seed ?? "",
   } });
   const stderr = new Response(child.stderr).text();
@@ -222,5 +223,5 @@ try {
   console.log(`PASS: ${turns.length} real OMP prewalk turns; scoped suppression, plan writes, native skill, handoff, preset/SUPER state, auto judge, override ownership and persisted settings`);
 } finally {
   server.stop(true);
-  rmSync(root, { recursive: true, force: true });
+  await removeHostRoot(root);
 }

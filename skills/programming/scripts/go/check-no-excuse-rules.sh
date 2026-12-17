@@ -11,6 +11,9 @@ if [ $# -eq 0 ]; then
 fi
 
 violations=0
+# Bracket expressions stay in variables so [[ =~ ]] reads them as ERE, not shell syntax.
+todo_marker='(TODO|FIXME|XXX)([[:space:]]|:)'
+todo_owner='(TODO|FIXME|XXX).*[(@[]'
 report() {
     local file="$1"
     local line="$2"
@@ -164,8 +167,9 @@ for file in "${files[@]}"; do
 
         # ── Rule: no TODO / FIXME without an issue link or owner ─────────
         # Check the full line — TODOs live in comments, which $code_only has stripped.
-        if echo "$line" | grep -qE '(TODO|FIXME|XXX)([[:space:]]|:)'; then
-            if ! echo "$line" | grep -qE '(TODO|FIXME|XXX).*[(@[]'; then
+        # Bash regexes avoid two processes per line, which dominate runtime on Windows.
+        if [[ "$line" =~ $todo_marker ]]; then
+            if ! [[ "$line" =~ $todo_owner ]]; then
                 report "$file" "$line_no" "todo-no-owner" "TODO/FIXME requires (#issue) or @owner attribution"
             fi
         fi
