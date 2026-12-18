@@ -20,7 +20,7 @@ Keep the always-on root concise. Put task-specific judgment in an on-demand skil
 
 ## 3. Ablate surviving judgment when warranted and authorized
 
-Use [blinded evaluation](../compare-approaches/SKILL.md#blinded-evaluation) for the comparison. Select one or two representative tasks with objective rubrics and automated probes. Pre-register the prune rule, then run three fresh isolated replicates per condition: current guidance, domain-only guidance, and minimal root guidance without skills. Grade blinded diffs and built artifacts with the probes and an independent judge from a different vendor. Counterbalance presentation order. Check each run for actual file reads and leaks across Git history, sibling branches and other runs. If the request ends at cleanup, point to this comparison only for surviving judgment claims. If an arm or independent judgment is unavailable, report the missing evidence.
+Use [blinded evaluation](../compare-approaches/SKILL.md#blinded-evaluation) for the comparison. Select one or two representative tasks with objective rubrics and automated probes. Prefer requests the agent mishandled in past sessions. Pre-register the prune rule, then run three fresh isolated replicates per condition: current guidance, domain-only guidance, and minimal root guidance without skills. Grade blinded diffs and built artifacts with the probes and an independent judge from a different vendor. Counterbalance presentation order. Check each run for actual file reads and leaks across Git history, sibling branches and other runs. If the request ends at cleanup, point to this comparison only for surviving judgment claims. If an arm or independent judgment is unavailable, report the missing evidence.
 
 ## 4. Deliver and prune by the rule
 
