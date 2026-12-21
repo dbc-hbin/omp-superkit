@@ -3,19 +3,20 @@ import type { ScopedSettings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { providerOwnsPrompt } from "../../prompts/models/model-routing.js";
 import type { PrewalkApi } from "../workflows/prewalk";
 
-const leaseKey = Symbol.for("omp-superkit.edit-preset-leases");
+const leaseKey = Symbol.for("omp-superkit.session-preset-leases");
 // OMP can load multiple extension factories against the same SDK settings.
-type EditorSelection = { name: string; excluded: boolean };
-type Lease = { users: Map<symbol, EditorSelection>; enforce(): void; stop(): void };
+type SessionSelection = { readonly name: string; readonly excluded: boolean; readonly ratchet: Setting | undefined };
+type Lease = { users: Map<symbol, SessionSelection>; enforce(): void; stop(): void };
 const host = globalThis as typeof globalThis & { [leaseKey]?: WeakMap<ScopedSettings, Lease> };
 const leases = host[leaseKey] ??= new WeakMap();
 
-function selectEditor(scope: ScopedSettings, variants: Setting, user: symbol, selection?: EditorSelection) {
+function updatePresets(scope: ScopedSettings, variants: Setting, user: symbol, selection?: SessionSelection) {
   let lease = leases.get(scope);
   const current = lease?.users.get(user);
-  if (current?.name === selection?.name && current?.excluded === selection?.excluded) return;
+  if (current?.name === selection?.name && current?.excluded === selection?.excluded && current?.ratchet === selection?.ratchet) return;
   if (!lease) {
-    const users = new Map<symbol, EditorSelection>();
+    const users = new Map<symbol, SessionSelection>();
+    let enabledByUs: Setting | undefined;
     let previous: Record<string, string> | undefined;
     let written: Record<string, string> | undefined;
     const enforce = () => {
@@ -23,9 +24,19 @@ function selectEditor(scope: ScopedSettings, variants: Setting, user: symbol, se
       if (!written || !Bun.deepEquals(runtime, written)) previous = runtime;
       const selectors = new Set<string>();
       const native: string[] = [];
-      for (const { name, excluded } of users.values()) {
+      let ratchet: Setting | undefined;
+      for (const { name, excluded, ratchet: setting } of users.values()) {
+        ratchet ??= setting;
         if (excluded) native.push(name.toLowerCase());
         else selectors.add(name);
+      }
+      // Never shadow an explicit opt-out, or clear another session's override.
+      if (ratchet?.provenance(scope) === "default" && ratchet.get(scope) === false) {
+        ratchet.override(scope, true);
+        enabledByUs = ratchet;
+      } else if (!ratchet && enabledByUs) {
+        if (enabledByUs.provenance(scope) === "runtime" && enabledByUs.get(scope) === true) enabledByUs.clearOverride(scope);
+        enabledByUs = undefined;
       }
       // OMP treats even a full selector as a case-insensitive substring. Never
       // install a shared override that would also select a native session.
@@ -70,7 +81,7 @@ type PresetApi = PrewalkApi & {
   setActiveTools?(names: string[]): Promise<void>;
 };
 
-export function registerEditPreset(pi: PresetApi, discoveryTool: string | undefined): void {
+export function registerSessionPresets(pi: PresetApi, discoveryTool: string | undefined): void {
   let dispose: (() => void) | undefined;
   let syncModel: ((ctx: ModelContext) => Promise<void>) | undefined;
   const start = async (_event: unknown, ctx: StartContext) => {
@@ -106,7 +117,9 @@ export function registerEditPreset(pi: PresetApi, discoveryTool: string | undefi
     const sync = ({ model }: ModelContext): Promise<void> => {
       const excluded = !!model && providerOwnsPrompt(model);
       const name = model ? model.provider + "/" + model.id : "";
-      selectEditor(scope, variants, user, active() ? { name, excluded } : undefined);
+      updatePresets(scope, variants, user, active() ? {
+        name, excluded, ratchet: pi.getActiveTools().includes("eval") ? lookup("ratchet.enabled") : undefined,
+      } : undefined);
       // model_changed is synchronous. Serialize tool selections and let the next
       // before_agent_start await them before OMP commits its prompt and tools.
       const update = pending ? pending.then(() => syncModel === sync ? syncTools(excluded) : undefined) : syncTools(excluded);
@@ -126,7 +139,7 @@ export function registerEditPreset(pi: PresetApi, discoveryTool: string | undefi
       unsubscribe?.();
       unsubscribeModel?.();
       if (syncModel === sync) syncModel = undefined;
-      selectEditor(scope, variants, user);
+      updatePresets(scope, variants, user);
     };
     dispose = cleanup;
     syncModel = sync;

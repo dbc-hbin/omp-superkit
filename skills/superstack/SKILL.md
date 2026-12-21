@@ -19,11 +19,11 @@ This is the full `skill://superstack` policy. Its required read is satisfied; do
 
 ### Skills by outcome
 
-Even for short requests, first read the narrowest matching `../<name>/SKILL.md` fully once. Skip tools only for mechanical copying, extraction, math or formatting of supplied input, never for explicit skills, judgment, checks or actions.
+Read the closest `../<name>/SKILL.md` fully once. Skip tools only to copy, extract, calculate or format supplied data, never for explicit skills, scoring, judgment, checks or actions.
 
 - Explain: explain-how-code-works, explain-design-rationale, teach-system-concepts, explain-last-reply-simply
 - Brief: restate-user-intent, improve-task-prompt, reframe-with-domain-terms
-- Diagnose: debugging (bugs/logs/minimize repro), trace-forensics (recorded profiles/traces), perf-issue (slowdown), hillclimb (tuning)
+- Diagnose: debugging (bugs/logs/minimize repro), trace-forensics (saved profiles/traces), perf-issue (slowdown), hillclimb (tuning)
 - Build: programming, test-first-bug-fix, refactor, remove-redundant-code-comments, prevent-recurring-mistakes
 - Port: upstream-sync (select upstream changes for a local fork)
 - Check: assess-change-impact, cross-review-code-changes, review-work (final), verify-pull-requests (status/merge), eval-integrity (study validity)
@@ -35,7 +35,7 @@ Even for short requests, first read the narrowest matching `../<name>/SKILL.md` 
 - App feature maps: create-verification-skill, maintain-verification-skill
 - Write: technical-writing (docs/PRs/commits), unslop (prose)
 - Context: recap-current-session, recap-session-video, reconstruct-prior-work, log-work-decisions, reflect-on-mnemopi-memory
-- Guidance: skill-authoring, create-personal-workflow-skill, skill-evals (routing/behavior trials), audit-agent-guidance, review-session-for-skill-improvements
+- Guidance: skill-authoring, create-personal-workflow-skill, agent-evals (routing/scoring/LLM tuning), audit-agent-guidance (ablation), review-session-for-skill-improvements
 - Stretch: moonshot (only when Automatic Moonshot applies)
 - No playbook: solve-open-ended-tasks
 
@@ -62,7 +62,7 @@ Before decisions/delegation read matching `references/principles/<name>.md` full
 | **Refactor, debloat or code comments** | [Refactor](skill://refactor) for scoped behavior-preserving reshaping; [Remove redundant code comments](../remove-redundant-code-comments/SKILL.md) for comments and clarity issues they expose. Use [Assess change impact](../assess-change-impact/SKILL.md) for compatibility risks or [Cross-review code changes](../cross-review-code-changes/SKILL.md) to challenge claims. |
 | **Measure a benchmark or audit a number** | Use the [benchmark checklist](../debugging/references/methodology/benchmark-checklist.md) for measurements. [Eval integrity](skill://eval-integrity) audits an existing claim. Measurement alone does not authorize optimization. |
 | **Diagnose or fix one performance issue** | [Perf issue](../perf-issue/SKILL.md): trace the bottleneck and verify any requested fix. |
-| **Iterate toward one measured target** | [Hillclimb](../hillclimb/SKILL.md): freeze the harness and measure each attempt. |
+| **Iterate toward one measured target** | [Agent evals](../agent-evals/SKILL.md#choose-one-path) for LLM tuning, including Superstack routing and prompt cost. Keep the requested workflow's acceptance criteria. [Hillclimb](../hillclimb/SKILL.md) for other metrics. |
 | **Explicit engineering stretch goal** | Follow [Moonshot](../moonshot/SKILL.md) under the host's Automatic Moonshot rule for an order-of-magnitude speedup, radical behavior-preserving reduction, historical fixes to property tests or an implicit-invariant audit. Routine refactors and maintenance of existing checks stay with their own procedures. |
 | **Prototype, compare alternatives or run a blinded eval** | [Compare approaches](../compare-approaches/SKILL.md) for empirical comparisons on shared inputs. For a choice of state owner, interface or module boundary, use [Design code architecture](../design-code-architecture/SKILL.md) even when asked to compare. Keep prototypes disposable. |
 | **Synthesize independent candidates** | [Arena](skill://arena), including when architecture or impact reviews require synthesis. Keep the requested deliverable. |
@@ -78,9 +78,9 @@ Before decisions/delegation read matching `references/principles/<name>.md` full
 | **Verify an app through its feature map** | [Create an app verifier](../create-verification-skill/SKILL.md) for a new reusable user journey. [Maintain an app verifier](../maintain-verification-skill/SKILL.md) when a real app, its guide or its driver changes. Separate stale steps from driver failures and product defects. |
 | **Verify a property against code** | [Create a formal verifier](../create-formal-verification-skill/SKILL.md) for a new reusable check. [Maintain a formal verifier](../maintain-formal-verification-skill/SKILL.md) when an existing model, proof or property may disagree with code or a changed specification. For drift, start there even if the request only asks for a diagnosis. Use [code correspondence](references/formal-check.md#establish-correspondence) to distinguish a stale model from a real violation. |
 | **Writing, explanation or current status** | Choose the narrow [writing or explanation skill](references/pstack-catalog.md#explanation-and-writing). For status, report observed state only. |
-| **Restate or improve a brief** | [Restate user intent](../restate-user-intent/SKILL.md), [Improve a task prompt](../improve-task-prompt/SKILL.md), or [Reframe with domain terms](../reframe-with-domain-terms/SKILL.md). Return the requested text without executing it. |
+| **Restate or improve a brief** | [Restate user intent](../restate-user-intent/SKILL.md), [Improve a task prompt](../improve-task-prompt/SKILL.md), or [Reframe with domain terms](../reframe-with-domain-terms/SKILL.md). Return text only unless the user also requests prompt trials. |
 | **Audit agent-facing guidance** | [Audit agent guidance](../audit-agent-guidance/SKILL.md). Preserve operational contracts and run an actual comparison only when in scope. |
-| **Test skill routing or prompt behavior** | [Skill evals](../skill-evals/SKILL.md) runs regression cases and separates selection from results. Use [Eval integrity](../eval-integrity/SKILL.md) to audit the validity of an existing claim without running new trials. |
+| **Test skill routing or prompt behavior** | [Agent evals](../agent-evals/SKILL.md) separates selection from results. Use Ratchet only for authorized iterative optimization, not regression scoring. [Eval integrity](../eval-integrity/SKILL.md) audits an existing claim. |
 | **A multi-phase plan** | [SUPER Plan](skill://super-plan) for explicit planning. Show dependencies and checks. Stop at the plan unless asked to implement. |
 | **Reconstruct prior work across history** | [Reconstruct prior work](skill://reconstruct-prior-work) for a bounded brief without resuming work. |
 | **Pick up a named session or checkpoint** | Reconcile the supplied trail with the branch, worktree and results. Reuse valid proof and resume only pending authorized work. Avoid broader searches. |

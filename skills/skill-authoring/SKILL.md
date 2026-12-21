@@ -20,6 +20,8 @@ Read the named skill or closest existing owner, its callers, applicable project 
 2. Match the requested destination. Return editable source for a draft. Apply a requested revision to its editable source. For a requested project installation, use the project's supported discovery path (OMP defaults to `.omp/skills/<name>/SKILL.md`). If the destination is managed, locate its editable source or return the draft with the specific missing access.
 3. Parse frontmatter and resolve every reference from its containing file or through OMP's skill routes. For a structural change, exercise the trigger and adjacent non-trigger and check the changed output or effect on a representative input. For a subjective style skill, use concrete examples and the user's feedback. Distinguish a walkthrough from an observed run.
 
+Drafting and validation alone don't start a tuning loop. For requested iterative improvement use [Agent evals](../agent-evals/SKILL.md#choose-one-path). Tune the actual selector (description or routing table) separately from the body. Track first-choice misses, false triggers on neighboring tasks and output quality. A direct invocation tests the body, not discovery.
+
 Return the source or edited path, key design decisions, and the validation result. Include a PR or installation only when requested.
 
 [Source and MIT notice](../superstack/ATTRIBUTION.md).

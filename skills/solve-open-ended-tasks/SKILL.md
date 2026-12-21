@@ -26,6 +26,8 @@ For consequential, hard-to-reverse choices, complete [Design code architecture](
 
 Honor user order and dependencies. Parallelize only independent units with separate owned outputs or approved isolated checkouts for writers. For contested ownership apply [separate before serializing shared state](skill://superstack/references/principles/separate-before-serializing-shared-state.md).
 
+For an authorized, repeatable LLM subtask with fixed inputs, a grader and a measurable target, use [Agent evals](../agent-evals/SKILL.md#choose-one-path) for that unit's tuning loop only. Keep deployment, external writes and other units outside the loop. A Ratchet keep selects a candidate, not a verified phase. Check it at the real integration boundary before unblocking dependents.
+
 Record each phase's input, hypothesis, bounded action, evidence gate and rollback or next step. For plan-only requests, stop here. Otherwise list units under Run in the tracker.
 
 ## Run and record each experiment
@@ -36,7 +38,7 @@ Record each phase's input, hypothesis, bounded action, evidence gate and rollbac
 
 ## Keep the audit trail
 
-Use [Log work decisions](skill://log-work-decisions) to log decisions, evidence, pivots, failures and verdicts as they happen. Reuse the owning workflow's trail. Keep it local unless inclusion is authorized and the diff alone cannot support review.
+Use [Log work decisions](skill://log-work-decisions) for phase decisions, evidence and verdicts. Link the Ratchet history instead of copying rounds. Keep the trail local unless inclusion is authorized and the diff alone cannot support review.
 
 ## Hand back
 

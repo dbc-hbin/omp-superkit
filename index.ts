@@ -29,7 +29,7 @@
 import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
 import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./src/request/host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
-import { registerEditPreset } from "./src/request/edit-preset";
+import { registerSessionPresets } from "./src/request/session-presets";
 import type { McpSearchTool } from "./src/request/mcp-discovery";
 import { createMcpDiscovery } from "./src/request/mcp-projection";
 import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
@@ -105,7 +105,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   }
   const discovery = pi.registerTool ? createMcpDiscovery(enabledTools) : undefined;
   if (discovery) pi.registerTool?.(discovery.tool);
-  registerEditPreset(pi, discovery?.tool.name);
+  registerSessionPresets(pi, discovery?.tool.name);
   function profileKey(model: PresetModel, toolNames: string[], guidance: string): string {
     return JSON.stringify([model.provider, model.id, model.name, model.identity, toolNames, guidance]);
   }
