@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: "Diagnose runtime failures, test hypotheses, and verify scoped fixes."
+description: "Diagnose runtime failures, minimize a reproducer without changing the failure, test hypotheses, and verify scoped fixes."
 disable-model-invocation: true
 ---
 
@@ -11,6 +11,7 @@ Start with the reported failure, existing code and logs, and the smallest safe r
 ## Working loop
 
 1. Identify the actual launcher, runtime, inputs and expected behavior. Inspect existing tests and logs before adding instrumentation.
+   For a requested reduction or an unwieldy failing case, use [Minimize a reproducer](references/methodology/01-minimize.md). Stop after confirming the reduced case and a passing control if only reduction was requested.
 2. Trace the trigger through the first violated invariant to the symptom, and identify the decision that owns it. A source trace can establish a deterministic mechanism; a disputed runtime cause needs relevant runtime evidence.
 3. When the mechanism is still uncertain, run the smallest relevant experiment. Batch independent reads; serialize debuggee mutations. Re-observe process identity and stopped/running state before debugger actions.
 4. When authorized to fix, use [root cause confirmation and a reproduction-locked fix](references/methodology/06-fix.md) for focused before/after proof where feasible. If local before/after evidence is not feasible, report the limit and verify what can be observed.

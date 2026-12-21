@@ -39,6 +39,7 @@ function validateUpstreams(repoRoot) {
       }),
   );
   const locks = readSourceLocks(repoRoot);
+  const pins = new Map();
   for (const name of upstreamNames) {
     const relative = `upstream/skills/${name}`;
     const root = join(repoRoot, relative);
@@ -52,13 +53,15 @@ function validateUpstreams(repoRoot) {
     if (git(root, ["status", "--porcelain", "--untracked-files=all"])) {
       throw new FrontendMaterializationError("dirty-source", [relative], `upstream has local changes: ${relative}; preserve them before materializing`);
     }
+    pins.set(name, pin);
   }
+  return pins;
 }
 
-/** @param {string} target @param {string} source @param {Buffer} bytes */
-function materializedContent(target, source, bytes) {
+/** @param {string} target @param {{source: string, revision: string}} origin @param {Buffer} bytes */
+function materializedContent(target, { source, revision }, bytes) {
   const original = bytes.toString("utf8");
-  const adapted = adapter(target, original);
+  const adapted = adapter(target, original, revision);
   if (adapted !== original) bytes = Buffer.from(adapted);
   if (target.startsWith("references/designpowers/vendor/skills/") && source.endsWith("/SKILL.md")) {
     const content = bytes.toString("utf8");
@@ -83,7 +86,7 @@ function materializedContent(target, source, bytes) {
 }
 
 export function materializeFrontendRefs({ repoRoot = repositoryRoot, targetRoot = join(repoRoot, "skills", "frontend") } = {}) {
-  validateUpstreams(repoRoot);
+  const pins = validateUpstreams(repoRoot);
   const checkedDirectories = new Set();
   // Validate every input and destination before replacing any generated file.
   const outputs = Object.entries(thirdPartyMaterializeMap()).map(([target, { upstream, source }]) => {
@@ -103,7 +106,8 @@ export function materializeFrontendRefs({ repoRoot = repositoryRoot, targetRoot 
       }
       if (isDirectory) checkedDirectories.add(path);
     }
-    return { target, bytes: materializedContent(target, source, readFileSync(sourcePath)) };
+    const origin = { source, revision: pins.get(upstream) };
+    return { target, bytes: materializedContent(target, origin, readFileSync(sourcePath)) };
   });
   for (const { target, bytes } of outputs) {
     const output = join(targetRoot, target);

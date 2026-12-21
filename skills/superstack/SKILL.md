@@ -23,8 +23,9 @@ Even for short requests, first read the narrowest matching `../<name>/SKILL.md` 
 
 - Explain: explain-how-code-works, explain-design-rationale, teach-system-concepts, explain-last-reply-simply
 - Brief: restate-user-intent, improve-task-prompt, reframe-with-domain-terms
-- Diagnose: debugging (bugs/logs), trace-forensics (recorded profiles/traces), perf-issue (slowdown), hillclimb (tuning)
+- Diagnose: debugging (bugs/logs/minimize repro), trace-forensics (recorded profiles/traces), perf-issue (slowdown), hillclimb (tuning)
 - Build: programming, test-first-bug-fix, refactor, remove-redundant-code-comments, prevent-recurring-mistakes
+- Port: upstream-sync (select upstream changes for a local fork)
 - Check: assess-change-impact, cross-review-code-changes, review-work (final), verify-pull-requests (status/merge), eval-integrity (study validity)
 - Choose: design-code-architecture (compare ownership), compare-approaches, arena (combine), run-parallel-work-batch
 - Web: browser (page visibility/evidence), visual-qa (layout), frontend, build-bot-webhook-ui
@@ -34,7 +35,7 @@ Even for short requests, first read the narrowest matching `../<name>/SKILL.md` 
 - App feature maps: create-verification-skill, maintain-verification-skill
 - Write: technical-writing (docs/PRs/commits), unslop (prose)
 - Context: recap-current-session, recap-session-video, reconstruct-prior-work, log-work-decisions, reflect-on-mnemopi-memory
-- Guidance: skill-authoring, create-personal-workflow-skill, audit-agent-guidance, review-session-for-skill-improvements
+- Guidance: skill-authoring, create-personal-workflow-skill, skill-evals (routing/behavior trials), audit-agent-guidance, review-session-for-skill-improvements
 - Stretch: moonshot (only when Automatic Moonshot applies)
 - No playbook: solve-open-ended-tasks
 
@@ -55,7 +56,7 @@ Before decisions/delegation read matching `references/principles/<name>.md` full
 | Requested result | Procedure |
 |---|---|
 | **Explain behavior, rationale or a concept** | [How code works](../explain-how-code-works/SKILL.md), [Design rationale](../explain-design-rationale/SKILL.md), or [Teach system concepts](../teach-system-concepts/SKILL.md). Cite the real path. Ordinary research is not SUPER Research. |
-| **Live diagnosis or an existing trace** | [Debugging](skill://debugging) for runtime behavior or a bug inferred from application logs. Use [Trace forensics](skill://trace-forensics) to interpret a captured profile, trace or dump. A log excerpt alone does not turn a causal diagnosis into profile analysis. |
+| **Live diagnosis, smaller reproducer or an existing trace** | [Debugging](skill://debugging) for runtime behavior, a bug inferred from logs or shrinking a failing input while preserving the failure. Use [Trace forensics](skill://trace-forensics) to interpret a captured profile, trace or dump. A log excerpt alone does not turn a causal diagnosis into profile analysis. |
 | **Bug fix** | [Debugging](skill://debugging) for causal evidence and [Test-first bug fix](../test-first-bug-fix/SKILL.md) for a cheap regression check. Verify the failure and nearest valid case. Use [Programming](skill://programming) for the language and test contract. |
 | **Feature, architecture or recurring mistake** | [Programming](skill://programming) owns implementation. Use [Design code architecture](../design-code-architecture/SKILL.md) for competing boundaries, types or state owners, and [Prevent recurring mistakes](skill://prevent-recurring-mistakes) for recurrence prevention. For design alone, stop at a recommendation. |
 | **Refactor, debloat or code comments** | [Refactor](skill://refactor) for scoped behavior-preserving reshaping; [Remove redundant code comments](../remove-redundant-code-comments/SKILL.md) for comments and clarity issues they expose. Use [Assess change impact](../assess-change-impact/SKILL.md) for compatibility risks or [Cross-review code changes](../cross-review-code-changes/SKILL.md) to challenge claims. |
@@ -66,6 +67,7 @@ Before decisions/delegation read matching `references/principles/<name>.md` full
 | **Prototype, compare alternatives or run a blinded eval** | [Compare approaches](../compare-approaches/SKILL.md) for empirical comparisons on shared inputs. For a choice of state owner, interface or module boundary, use [Design code architecture](../design-code-architecture/SKILL.md) even when asked to compare. Keep prototypes disposable. |
 | **Synthesize independent candidates** | [Arena](skill://arena), including when architecture or impact reviews require synthesis. Keep the requested deliverable. |
 | **One report from a parallel batch** | [Parallel work batch](../run-parallel-work-batch/SKILL.md) for partitions, races and combined evidence. |
+| **Update a fork or adapted workflow** | [Upstream sync](../upstream-sync/SKILL.md) compares the pinned original, target and local port. Preserve host differences. Apply changes only when requested. |
 | **Page evidence** | [Browser](skill://browser) determines what DOM, page state or rendered evidence can establish about an element, including visibility. If access is prohibited, describe the missing evidence without opening the page. |
 | **Rendered UI or visual parity** | [Frontend](skill://frontend) and [Visual QA](skill://visual-qa) for design and layout checks on the real surface. Compare matching states, inputs, widths and interactions. Use native Eval `computer` for desktop apps. Terminal interfaces use their terminal control route. |
 | **A page that calls a bot routine** | [Build a bot webhook UI](../build-bot-webhook-ui/SKILL.md) owns the payload, delivery and consent boundary. |
@@ -78,6 +80,7 @@ Before decisions/delegation read matching `references/principles/<name>.md` full
 | **Writing, explanation or current status** | Choose the narrow [writing or explanation skill](references/pstack-catalog.md#explanation-and-writing). For status, report observed state only. |
 | **Restate or improve a brief** | [Restate user intent](../restate-user-intent/SKILL.md), [Improve a task prompt](../improve-task-prompt/SKILL.md), or [Reframe with domain terms](../reframe-with-domain-terms/SKILL.md). Return the requested text without executing it. |
 | **Audit agent-facing guidance** | [Audit agent guidance](../audit-agent-guidance/SKILL.md). Preserve operational contracts and run an actual comparison only when in scope. |
+| **Test skill routing or prompt behavior** | [Skill evals](../skill-evals/SKILL.md) runs regression cases and separates selection from results. Use [Eval integrity](../eval-integrity/SKILL.md) to audit the validity of an existing claim without running new trials. |
 | **A multi-phase plan** | [SUPER Plan](skill://super-plan) for explicit planning. Show dependencies and checks. Stop at the plan unless asked to implement. |
 | **Reconstruct prior work across history** | [Reconstruct prior work](skill://reconstruct-prior-work) for a bounded brief without resuming work. |
 | **Pick up a named session or checkpoint** | Reconcile the supplied trail with the branch, worktree and results. Reuse valid proof and resume only pending authorized work. Avoid broader searches. |

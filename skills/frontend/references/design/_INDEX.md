@@ -3,7 +3,7 @@
 All reference files live flat in this directory. Three layers:
 - **Layer 0 — design system architecture** (1 file): the conditional design-system gate. Defines `DESIGN.md` structure, creation workflow, validation rules. Load when the scoped Phase 0 gate applies and no design system exists, or when extracting a design system.
 - **Layer A — taste skills:** 10 skill references for style, image workflows, and Stitch export, plus the worked Stitch example.
-- **Layer B — design systems:** 69 Open Design brand references and OMP's local Aside reference.
+- **Layer B — design systems:** 69 Open Design brand references.
 
 **Resolve Phase 0 scope first.** Greenfield, explicit design-system/high-craft, and concrete-reference work follow the gate in the sibling `README.md`; ordinary existing-UI changes follow current rendered UI and component patterns without creating `DESIGN.md` or selecting a new brand direction. When a new direction is required, most non-trivial tasks load **one Layer A + one Layer B** together. Specialized phases (interaction and motion, app-shell layout, URL clones, real-product screen research) load the matching operating reference routed by `README.md`. [Anti-slop review](anti-slop.md) is an OMP-owned procedure for new directions and redesigns, not another Layer A style or Layer B brand. Rendered visual QA and accessibility/behavior checks remain required.
 
@@ -68,9 +68,9 @@ These project-original references cover specialized phases. They stack with the 
 
 ---
 
-## Layer B — Design Systems (70)
+## Layer B — Design Systems (69)
 
-The manifest materializes 69 brand references from [Open Design](https://github.com/nexu-io/open-design/tree/main/design-systems). `aside.md` is OMP's own reference, not an upstream file. See [Attribution](../../ATTRIBUTION.md) for provenance.
+The manifest materializes 69 brand references from [Open Design](https://github.com/nexu-io/open-design/tree/main/design-systems). See [Attribution](../../ATTRIBUTION.md) for provenance.
 
 ### How to use
 
@@ -95,11 +95,10 @@ Each file ships with: visual theme, hex color palette + semantic roles, full typ
 | `voltagent.md` | AI agent framework. Void-black canvas, emerald accent, terminal-native. |
 | `x.ai.md` | Elon Musk's AI lab. Stark monochrome, futuristic minimalism. |
 
-### Developer Tools & IDEs (8)
+### Developer Tools & IDEs (7)
 
 | File | Aesthetic |
 |---|---|
-| `aside.md` | AI browser agent. Bright product-app marketing, custom display type, soft squircle controls, browser-product framing. |
 | `cursor.md` | AI-first code editor. Sleek dark interface, gradient accents. |
 | `expo.md` | React Native platform. Dark theme, tight letter-spacing, code-centric. |
 | `lovable.md` | AI full-stack builder. Playful gradients, friendly dev aesthetic. |
@@ -200,7 +199,7 @@ Each file ships with: visual theme, hex color palette + semantic roles, full typ
 - **"Brutal / Swiss / industrial"** → `nike.md`, `bugatti.md`, `vodafone.md`
 - **"Dark cinematic"** → `runwayml.md`, `elevenlabs.md`, `superhuman.md`, `shopify.md`
 - **"Terminal / developer-native"** → `vercel.md`, `warp.md`, `voltagent.md`, `ollama.md`
-- **"AI browser / agentic browser / product-app launch"** → `aside.md`, `raycast.md`, `superhuman.md`
+- **"AI browser / agentic browser / product-app launch"** → `raycast.md`, `superhuman.md`
 - **"Warm / approachable / soft"** → `airbnb.md`, `notion.md`, `intercom.md`, `mastercard.md`
 - **"Data-dense / dashboard"** → `sentry.md`, `kraken.md`, `posthog.md`, `clickhouse.md`
 - **"Bold / sporty / monochrome punch"** → `nike.md`, `uber.md`, `tesla.md`, `binance.md`

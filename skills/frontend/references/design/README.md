@@ -16,7 +16,7 @@ Choose a reference for the surface's purpose and the requested visual direction.
 The library lives flat in this directory (`references/design/`, max depth 1) and has two conceptual layers, and **most non-trivial tasks load one from each layer**:
 
 - **Layer A — taste skills:** 10 skill references for style, image workflows, and Stitch export, plus the worked Stitch example.
-- **Layer B — design systems:** 69 Open Design brand references plus OMP's local Aside reference. Each gives concrete color, type, and component tokens for a named aesthetic.
+- **Layer B — design systems:** 69 Open Design brand references. Each gives concrete color, type, and component tokens for a named aesthetic.
 
 Read [_INDEX.md](_INDEX.md) before choosing references unless the route is obvious. It lists the design layers, mood shortcuts, and operating references.
 
@@ -110,7 +110,7 @@ For ordinary existing-UI changes with no requested new visual direction, keep th
 
 ### Step 1 — Did the user name a specific brand or site?
 
-Phrasings: "make it look like Linear", "Stripe-style buttons", "Notion-feel sidebar", "Aside-style browser agent", "like {brand}'s landing page", or pasting a screenshot of a known brand site.
+Phrasings: "make it look like Linear", "Stripe-style buttons", "Notion-feel sidebar", "like {brand}'s landing page", or pasting a screenshot of a known brand site.
 
 **Action:** Open `_INDEX.md`, find the brand under "Layer B — Design Systems", then load `<brand>.md`. Use it as the project's design system source of truth (color hex values, type scale, component specs, do/don'ts).
 
@@ -241,7 +241,6 @@ Once references are loaded, before writing any UI code:
 | User asks for... | Load these |
 |---|---|
 | "Build me a company landing page" (no other info) | `taste-skill.md` if its approach fits. Consult `_INDEX.md` when you need a specific visual reference. |
-| "Build me an Aside-style AI browser / agent launch page" | `aside.md` + `taste-skill.md` |
 | "Build me a Linear-style landing page" | `linear.app.md` + `taste-skill.md` |
 | "Make it Notion-like and minimal" | `notion.md` + `minimalist-skill.md` |
 | "Premium SaaS hero, like Stripe" | `stripe.md` + `soft-skill.md` |

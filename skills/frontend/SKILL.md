@@ -126,7 +126,7 @@ The reference library has an architecture guide, taste skills (Layer A), and bra
 
 ### Layer B — brand design systems (orthogonal to Layer A; stack freely)
 
-When the user names a brand or site — "Linear-style", "like Stripe's landing", "Aside-style browser agent" — load `references/design/<brand>.md` as the token source of truth (palette, type scale, components, do/don'ts). [The design index](references/design/_INDEX.md) lists 69 Open Design brand references and OMP's own Aside reference, with mood shortcuts. Extract the tokens and apply them to the project's own content — never copy logos or trademarked imagery. If the named brand is missing, fall back to a Layer A mood match or the external design research through the exposed browser tools.
+When the user names a brand or site, such as "Linear-style" or "like Stripe's landing", load `references/design/<brand>.md` for its palette, type scale, components and usage rules. [The design index](references/design/_INDEX.md) lists 69 Open Design brand references with mood shortcuts. Extract the tokens and apply them to the project's own content — never copy logos or trademarked imagery. If the named brand is missing, fall back to a Layer A mood match or the external design research through the exposed browser tools.
 
 ### React dev tooling
 
@@ -169,7 +169,6 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 | Request | Load |
 |---|---|
 | "Build a company landing page" (no direction given) | `design/README.md` + `design/taste-skill.md` if its marketing approach fits. Apply Phase 0 before adding brand or audit guidance. |
-| "Aside-style AI browser / browser agent launch page" | `design/README.md` + `design/aside.md` + `design/taste-skill.md` + `perfection/README.md` |
 | "Linear-style landing page" | `design/README.md` + `design/linear.app.md` + `design/taste-skill.md` + `perfection/README.md` |
 | "Premium SaaS hero like Stripe" | `design/README.md` + `design/stripe.md` + `design/soft-skill.md` + `perfection/README.md` |
 | "Improve this existing dashboard" | `design/README.md` + [anti-slop review](references/design/anti-slop.md); inspect the current surface first, preserve its identity for polish, and keep audit guidance scoped as above |
@@ -201,7 +200,7 @@ Apply Phase 0 scope to these shortcuts: `perfection/README.md` loads for explici
 
 | Situation | Load |
 |---|---|
-| Brand/style not among the 70 in `references/design/`, or the user says "Open Design" | external design research with `read` for static sources or `skill://browser` for native Eval interaction/rendering under host routing; record provenance |
+| Brand/style missing from [the design index](references/design/_INDEX.md), or the user says "Open Design" | external design research with `read` for static sources or `skill://browser` for native Eval interaction/rendering under host routing; record provenance |
 | Driving a browser or native app for the Design QA phase | `skill://visual-qa` plus `skill://browser` for the native Eval web route. For desktop work, use the native Eval `computer` contract. |
 | Pure TypeScript/logic work with zero visual surface | Follow the project's coding guidance; load only relevant skills actually listed by OMP. |
 
