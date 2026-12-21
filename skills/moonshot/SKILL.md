@@ -17,7 +17,7 @@ Use an ambitious engineering target to question architecture, remove work that e
 
 ## Select the mode
 
-In Modes 1 and 2 only, route authorized iterative LLM tuning through [Agent evals](../agent-evals/SKILL.md#choose-one-path). Use Ratchet for the repeatable model step, not the entire project. Measure end-to-end latency for speed or actual input tokens for prompt reduction. Hold task success, routing and output quality. Report the original target separately: cheaper calls don't prove a speedup, and fewer tokens don't prove code removal.
+In Modes 1 and 2 only, use [Agent evals](../agent-evals/SKILL.md#choose-one-path) for authorized tuning of a repeatable LLM step. Measure end-to-end latency for speed or actual input tokens for prompt reduction. Hold task success, routing and output quality. Report the original target separately: cheaper calls don't prove a speedup, and fewer tokens don't prove code removal.
 
 ### Mode 1: Order-of-magnitude performance (`10x–100x faster`)
 
@@ -81,7 +81,7 @@ The worker returns the four headings of the [output contract](#output-contract) 
 
 ### When to stop the search
 
-Respect user limits and Ratchet's stop decision for its experiment. Otherwise continue while a structural candidate remains in scope, even if the bar looks unreachable. Under **Outcome and proof**, report the best verified result, the gap to the original bar and why the search stopped.
+Respect user limits and each experiment's stopping rule. Otherwise continue while a structural candidate remains in scope, even if the bar looks unreachable. Under **Outcome and proof**, report the best verified result, the gap to the original bar and why the search stopped.
 
 ## Output contract
 

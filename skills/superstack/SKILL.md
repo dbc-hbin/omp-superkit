@@ -41,15 +41,15 @@ Read the closest `../<name>/SKILL.md` fully once. Skip tools only to copy, extra
 
 ### Decision principles
 
-Before decisions/delegation read matching `references/principles/<name>.md` fully once.
+Before decisions/delegation read matching files in `references/principles/` fully once.
 
-- Diagnosis: fix-root-causes. Repeated failure: attack-the-premise. Recurrence: enforce-recurring-rules.
-- Scope: prefer-smallest-complete-change. Defaults: use-reversible-defaults. Changed needs: redesign-from-first-principles.
-- Structure: design-core-structure-first. State: model-the-domain. Flow: minimize-reader-load. Options: exhaust-the-design-space. UX: experience-first.
-- Inputs: validate-system-boundaries. Invariants: type-system-discipline. Retries: make-operations-idempotent. Writers: separate-before-serializing-shared-state.
-- Migration: converge-on-verified-target, sequence-verifiable-units, migrate-callers-then-delete-legacy-apis.
-- Edits: subtract-before-you-add. Tests: test-behavior-not-implementation. Proof: verify-at-real-consumer. Metrics: justify-measurements.
-- Repetition: build-rerunnable-tools. Large context: guard-the-context-window.
+- Diagnosis: `fix-root-causes.md`. Repeated failure: `attack-the-premise.md`. Recurrence: `enforce-recurring-rules.md`.
+- Scope: `prefer-smallest-complete-change.md`. Defaults: `use-reversible-defaults.md`. Changed needs: `redesign-from-first-principles.md`.
+- Structure: `design-core-structure-first.md`. State: `model-the-domain.md`. Flow: `minimize-reader-load.md`. Options: `exhaust-the-design-space.md`. UX: `experience-first.md`.
+- Inputs: `validate-system-boundaries.md`. Invariants: `type-system-discipline.md`. Retries: `make-operations-idempotent.md`. Writers: `separate-before-serializing-shared-state.md`.
+- Migration: `converge-on-verified-target.md`, `sequence-verifiable-units.md`, `migrate-callers-then-delete-legacy-apis.md`.
+- Edits: `subtract-before-you-add.md`. Tests: `test-behavior-not-implementation.md`. Proof: `verify-at-real-consumer.md`. Metrics: `justify-measurements.md`.
+- Repetition: `build-rerunnable-tools.md`. Large context: `guard-the-context-window.md`.
 
 ## Pick the playbook
 
@@ -80,7 +80,7 @@ Before decisions/delegation read matching `references/principles/<name>.md` full
 | **Writing, explanation or current status** | Choose the narrow [writing or explanation skill](references/pstack-catalog.md#explanation-and-writing). For status, report observed state only. |
 | **Restate or improve a brief** | [Restate user intent](../restate-user-intent/SKILL.md), [Improve a task prompt](../improve-task-prompt/SKILL.md), or [Reframe with domain terms](../reframe-with-domain-terms/SKILL.md). Return text only unless the user also requests prompt trials. |
 | **Audit agent-facing guidance** | [Audit agent guidance](../audit-agent-guidance/SKILL.md). Preserve operational contracts and run an actual comparison only when in scope. |
-| **Test skill routing or prompt behavior** | [Agent evals](../agent-evals/SKILL.md) separates selection from results. Use Ratchet only for authorized iterative optimization, not regression scoring. [Eval integrity](../eval-integrity/SKILL.md) audits an existing claim. |
+| **Test skill routing or prompt behavior** | [Agent evals](../agent-evals/SKILL.md#choose-one-path) scores selection and results separately. A regression check does not authorize tuning. [Eval integrity](../eval-integrity/SKILL.md) audits an existing claim. |
 | **A multi-phase plan** | [SUPER Plan](skill://super-plan) for explicit planning. Show dependencies and checks. Stop at the plan unless asked to implement. |
 | **Reconstruct prior work across history** | [Reconstruct prior work](skill://reconstruct-prior-work) for a bounded brief without resuming work. |
 | **Pick up a named session or checkpoint** | Reconcile the supplied trail with the branch, worktree and results. Reuse valid proof and resume only pending authorized work. Avoid broader searches. |

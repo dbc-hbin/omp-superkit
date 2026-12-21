@@ -89,7 +89,7 @@ Superstack이 꺼져 있어도 이 스킬들은 OMP의 슬래시 명령 추천 �
 
 Superkit은 지원하는 메인·하위 세션에 모델별 프롬프트를 적용합니다. OMP가 Eval을 제공하면 일반적인 도구 호출에 Eval을 우선 사용하도록 안내합니다. 세션 중 모델 선택자에 `gpt`가 포함되면 편집에 `apply_patch`를 사용하고 그 외에는 `replace`를 사용합니다. 사용할 수 있는 도구, 편집 제한, 승인은 OMP 설정을 따릅니다. [모델 프로필](prompts/models/)
 
-OMP가 Ratchet을 지원하고 Eval이 활성화돼 있으면 Superkit은 해당 세션에서 `ratchet(flow)`를 기본으로 켭니다. 사용하지 않으려면 `ratchet.enabled`를 `false`로 설정하세요. 실험은 자동으로 시작되거나 승인되지 않습니다.
+평가는 [Agent evals](skills/agent-evals/SKILL.md), 반복 개선은 [Hillclimb](skills/hillclimb/SKILL.md)을 사용합니다. Superkit은 OMP의 `ratchet.enabled` 설정을 변경하지 않습니다. Ratchet을 명시적으로 요청할 때만 해당 승인 절차를 사용합니다.
 
 ## 업데이트와 개발
 

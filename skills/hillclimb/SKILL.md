@@ -1,6 +1,6 @@
 ---
 name: hillclimb
-description: "Improve one metric under fixed conditions. Use Agent evals for iterative LLM tuning and Perf issue for one slowdown."
+description: "Iteratively improve one metric under fixed conditions. Pair with Agent evals for LLM workflows. Use Perf issue for one slowdown."
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 For a single slowdown use [Perf issue](../perf-issue/SKILL.md). For measurement alone use the [benchmark checklist](../debugging/references/methodology/benchmark-checklist.md). Do not start an OMP goal, run mode or watcher.
 
-**Tuning an LLM workflow?** Use [Agent evals](../agent-evals/SKILL.md#choose-one-path). When Ratchet runs, its gate and history replace the manual loop below. Preserve the user's target, iteration floor and limits. A stop before the target or floor is a shortfall, not success.
+For LLM workflows, use [Agent evals](../agent-evals/SKILL.md#choose-one-path) to select the evaluation method and score trials. Run the loop below only for authorized iterative work, not a fixed comparison.
 
 ## Set the target and freeze the harness
 

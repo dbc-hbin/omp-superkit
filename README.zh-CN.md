@@ -89,7 +89,7 @@ superstack:
 
 Superkit 为支持的主会话和子会话提供模型专用提示词。如果 OMP 提供 Eval，提示词会引导模型优先用它执行常规工具调用。会话期间，模型选择器中含有 `gpt` 时使用 `apply_patch` 编辑，其他选择器使用 `replace`。可用工具、编辑限制和审批仍由 OMP 管理。[模型配置](prompts/models/)
 
-如果 OMP 支持 Ratchet 且 Eval 已启用，Superkit 默认在当前会话中启用 `ratchet(flow)`。将 `ratchet.enabled` 设为 `false` 即可关闭。启用不会自动启动或批准实验。
+使用 [Agent evals](skills/agent-evals/SKILL.md) 进行评估，使用 [Hillclimb](skills/hillclimb/SKILL.md) 迭代优化。Superkit 不会更改 OMP 的 `ratchet.enabled` 设置。仅在明确要求使用 Ratchet 时才进入其审批流程。
 
 ## 更新与开发
 

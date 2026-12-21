@@ -22,7 +22,7 @@ Move specialized judgment out of always-on context only if it still arrives in t
 
 For a fixed ablation use [blinded evaluation](../compare-approaches/SKILL.md#blinded-evaluation). Pick one or two representative tasks, preferably past failures. Freeze the pruning rule and objective probes. Run three isolated replicates each with current guidance, domain-only guidance and minimal root without skills. Keep mandatory protections in all arms. Check actual reads and leakage, then grade masked diffs and artifacts with probes and an independent cross-vendor judge.
 
-For authorized iterative prompt reduction use [Agent evals](../agent-evals/SKILL.md#choose-one-path) instead. A Ratchet verdict does not establish independent review or replace a requested ablation. Never launch trials for a cleanup-only request.
+For authorized iterative prompt reduction use [Agent evals](../agent-evals/SKILL.md#choose-one-path). Tuning does not replace independent review or a requested ablation. Never launch trials for a cleanup-only request.
 
 ## 4. Deliver and prune by the rule
 
