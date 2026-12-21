@@ -396,7 +396,8 @@ export function registerSuper(pi: SuperApi, {
         const text = name === superCommand ? `${name}${task ? ` ${task}` : ""}` : `${name}\n\n${task}`;
         const quoted = withoutChillax(text, ctx);
         const input = quoted ? await quoted : text;
-        pi.sendUserMessage(routeWorkflowInput(input, ctx)?.text ?? input);
+        // Print mode can shut down as soon as the command handler returns.
+        await pi.sendUserMessage(routeWorkflowInput(input, ctx)?.text ?? input);
       },
     };
     if (stack.skills.ownName(name)) aliases.set(primary, command);

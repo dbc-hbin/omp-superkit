@@ -1,25 +1,17 @@
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { insertWorkflowGuidance } from "./decision-skills";
-import { messageText, nativeSkillDetails, nativeSkillHeader, nativeSkillInvocation, nativeSkillPrompt, projectText, sameSkillPath } from "./native-skill";
+import { messageText, nativeSkillDetails, nativeSkillHeader, sameSkillPath } from "./native-skill";
 import type { SuperApi, SuperContext } from "./super";
+import { createStackPrompt, deliveredInputs, isUser, stackPrefix, type StackSkill } from "./superstack-prompt";
 import { registerSuperstackSkillGate } from "./superstack-skills";
 
 const name = "superstack";
 const stateType = "omp-superstack:state";
 const blockedType = "omp-superstack:blocked-skill";
-const policyTag = "omp-superstack-policy";
 const disabledFlag = "super-workflows-disabled";
 const nativePrefix = /^\s*\/skill:superstack(?=\s|$)\s*/;
-const nativeToken = /(?:^|\s)\/skill:superstack(?=\s|$)/;
-const stackPrefix = /^\s*\/?superstack(?=\s|$)\s*/i;
 const nativeHeader = nativeSkillHeader(name);
 type Message = Record<string, unknown>;
-type Skill = {
-  readonly path: string;
-  readonly body: () => string;
-  readonly visible: (text: string) => string;
-  readonly admitted: (ctx: SuperContext) => boolean;
-};
 type Preparation = {
   readonly prompt: string;
   readonly source?: "interactive" | "rpc" | "extension";
@@ -31,21 +23,17 @@ export function superstackPrefix(text: string): string | undefined {
   return stackPrefix.exec(text)?.[0];
 }
 
-const isUser = (message: Message) => message.role === "user"
-  ? message.attribution !== "agent" && message.synthetic !== true
-  : message.role === "custom" && message.customType === "skill-prompt" && message.attribution === "user";
-
 function savedChoice(ctx: SuperContext): boolean | undefined {
   const state = ctx.sessionManager.getBranch().findLast(entry =>
     entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data;
   return typeof state === "boolean" ? state : undefined;
 }
 
-export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultEnabled }: {
+export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, defaultEnabled }: {
   readonly keyword?: (user: Message, latest: Message | undefined, ctx: SuperContext) => boolean;
   readonly defaultEnabled?: (ctx: SuperContext) => boolean;
 } = {}) {
-  const directory = dirname(skill.path);
+  const prompt = createStackPrompt(skill);
   const disabled = () => Boolean(pi.getFlag(disabledFlag));
   const admitted = () => pi.getCommands().some(command =>
     command.source === "skill" && command.name === `skill:${name}` && sameSkillPath(command.path, skill.path));
@@ -61,7 +49,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   let keywordTurn: { timestamp: unknown } | undefined;
   const active = (ctx: SuperContext) => !disabled() &&
     ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordTurn !== undefined);
-  const skills = registerSuperstackSkillGate(pi, dirname(directory), active);
+  const skills = registerSuperstackSkillGate(pi, dirname(dirname(skill.path)), active);
   const blocked = new Set<string>();
 
   // ACP and positional CLI skills can arrive already expanded, without input.
@@ -154,33 +142,6 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
     },
   });
 
-  function nativeDetails(message: Message) {
-    const details = nativeSkillDetails(message);
-    if (details?.name === name && sameSkillPath(details.path, skill.path)) return details;
-  }
-
-  function nativeMessage(details: ReturnType<typeof nativeDetails>, text: string) {
-    if (!details) return;
-    const envelope = nativeSkillInvocation(text);
-    if (envelope?.name !== name || !sameSkillPath(join(envelope.directory, "SKILL.md"), details.path)) return;
-    return { args: envelope.args, explicit: details.prompt === undefined || nativeToken.test(skill.visible(details.prompt)) };
-  }
-
-  const instruction = (ctx: SuperContext, modeControl: boolean): string => {
-    if (modeControl) return "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
-    // Specialists keep their workflow and share only the native principle selector.
-    const heading = specialist ? "### Decision principles" : "## Route the request";
-    const section = new RegExp(`^${heading}\\r?\\n([\\s\\S]+?)(?=^## )`, "m").exec(skill.body())?.[1].trim();
-    if (!section) throw new Error(`${skill.path}: missing ${heading}`);
-    if (specialist) {
-      const catalog = join(directory, "references/pstack-catalog.md");
-      return `Keep the selected workflow and output format. Resolve paths from ${JSON.stringify(directory)}. Optional index: ${JSON.stringify(catalog)}\n\n${section}`;
-    }
-    const source = skill.admitted(ctx) ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
-      : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
-    return `<${policyTag}>\n${source}\n\n${section}\n</${policyTag}>`;
-  };
-
   return {
     restore,
     active,
@@ -231,7 +192,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       if (ctx.agent.kind === "sub") {
         if (!active(ctx) || !messages.length) return filtered;
         const projected = [...messages];
-        insertWorkflowGuidance(projected, ctx, instruction(ctx, false));
+        insertWorkflowGuidance(projected, ctx, prompt.instruction(ctx, specialist, false));
         return projected;
       }
       const routingDisabled = disabled();
@@ -242,25 +203,11 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       // delivered user messages, not a formatted envelope found in history.
       const text = user && (current || nativeTurn) ? messageText(user) : "";
       if (current && user) {
-        let remaining = current.prompt;
-        const delivered: { readonly message: Message; readonly text: string }[] = [];
-        for (let index = latest; index >= 0; index--) {
-          const message = messages[index];
-          if (!isUser(message)) continue;
-          const part = index === latest ? text : messageText(message);
-          if (remaining === part) {
-            delivered.push({ message, text: part });
-            remaining = "";
-            break;
-          }
-          if (!remaining.endsWith(`\n\n${part}`)) break;
-          delivered.push({ message, text: part });
-          remaining = remaining.slice(0, -(part.length + 2));
-        }
-        if (!remaining) pending = undefined;
-        if (!remaining && current.source !== "extension") {
-          for (const delivery of delivered.reverse()) {
-            const expanded = nativeMessage(nativeDetails(delivery.message), delivery.text);
+        const delivered = deliveredInputs(messages, latest, current.prompt);
+        if (delivered) pending = undefined;
+        if (delivered && current.source !== "extension") {
+          for (const delivery of delivered) {
+            const expanded = prompt.nativeMessage(delivery.message, delivery.text);
             if (!expanded?.explicit || !admitted()) continue;
             if (!routingDisabled) setEnabled(expanded.args.trim() !== "off", ctx);
             if (delivery.message === user) {
@@ -309,56 +256,14 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       }
       const route = !nativePolicy && active(ctx) && (!specialist || skill.admitted(ctx));
       const ownControl = controlTurn || nativeOff;
-      const skillsClosed = !active(ctx);
-      const closedSkill = (message: Message) => {
-        const details = skillsClosed && nativeSkillDetails(message);
-        return details && skills.ownsPrompt(details.path);
-      };
-      const gatedPointer = /^<omp-(refactor|unslop)-pointer>The user explicitly invoked \1\.[\s\S]*?<\/omp-\1-pointer>/gm;
-      const closedDirective = (message: Message) => skillsClosed &&
-        message.role === "custom" && message.display === false && messageText(message).search(gatedPointer) !== -1;
-      if (!route && !ownControl && !native?.initial &&
-        !messages.some(message => nativeDetails(message) || closedSkill(message) || closedDirective(message))) return filtered;
-
-      const projected: Message[] = [];
-      let changed = false;
-      for (const [index, message] of messages.entries()) {
-        if (index === latest && native?.initial && !nativeOff) {
-          projected.push(...projectText(message, nativeSkillPrompt(name, skill.body(), directory, native.args)));
-          changed = true;
-          continue;
-        }
-        if (closedSkill(message)) {
-          const args = nativeSkillInvocation(messageText(message))?.args ?? "";
-          projected.push(...projectText(message, args));
-          changed = true;
-          continue;
-        }
-        if (closedDirective(message)) {
-          const remaining = messageText(message).replace(gatedPointer, "").trim();
-          projected.push(...projectText(message, remaining));
-          changed = true;
-          continue;
-        }
-        const details = nativeDetails(message);
-        if (!details || (index === latest && native && !nativeOff)) {
-          projected.push(message);
-          continue;
-        }
-        const invocation = nativeMessage(details, messageText(message));
-        if (!invocation) {
-          projected.push(message);
-          continue;
-        }
-        const args = invocation.args.trim() === "off" ? "" : invocation.args;
-        projected.push(...projectText(message, args));
-        changed = true;
-      }
+      const invocation = native && !nativeOff ? { index: latest, initial: native.initial, args: native.args } : undefined;
+      const projected = prompt.project(messages, invocation, active(ctx) ? undefined : skills.ownsPrompt);
       if (messages.length && (route || (ownControl && user))) {
-        insertWorkflowGuidance(projected, ctx, instruction(ctx, ownControl));
-        changed = true;
+        const output = projected ?? [...messages];
+        insertWorkflowGuidance(output, ctx, prompt.instruction(ctx, specialist, ownControl));
+        return output;
       }
-      return changed ? projected : filtered;
+      return projected ?? filtered;
     },
   };
 }
