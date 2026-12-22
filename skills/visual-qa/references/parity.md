@@ -1,0 +1,7 @@
+# Explicit parity before edits
+
+**Explicit visual parity or pixel-exact migration.** An authentic baseline is a prerequisite for starting implementation, not a follow-up. Before editing an affected scope, capture the real, untouched pre-change surface for each required component/page and state, plus the target when comparing two implementations. If the required baseline is missing or suspect, stop that parity work and report what is needed; do not proceed under the ordinary regression rule above. Record build identities, capture paths and harness or capture route. Use matching data, inputs, state, size, density, fonts, scroll and theme as applicable. Keep the baseline and harness unchanged; do not relax the comparison or restructure a component just to get a passing diff.
+
+Migrate and verify shared primitives before their consumers. Work one component at a time on each dependency path; independent components may run in parallel with one owner and separate authorized workspace per component.
+
+Compare each required pair as PNGs using the [image-diff command](image-diff.md), with captures from the actual applicable surface. Pixel-exact parity requires `dimensionsMatch: true` and **`diffPixels: 0`** for every required pair. Rounded `diffRatio` or `similarityScore` cannot establish zero. Missing or mismatched evidence is UNVERIFIED; a valid nonzero comparison is FAIL, even if the difference is not apparent by eye. Report the baseline identity and per-pair result or gap. This does not change ordinary regression or reference-fidelity judgments.

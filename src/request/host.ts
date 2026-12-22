@@ -13,22 +13,19 @@ export function nativeFallbackBehavior(originalBehavior: string): string {
     : originalBehavior;
 }
 
-export const taskWorkerSelection = "When delegating through `task`, default to `agent: \"scout\"` for read-only research across code, docs or the web. Ask for cited evidence, even when the final answer needs judgment. Compare findings, assess trade-offs and make recommendations yourself."
-  + " Prefer `agent: \"sonic\"` for fixed extraction or mechanical edits with settled inputs, steps and acceptance criteria. Omit `agent` only when no specialist fits and the assignment itself requires reasoning or implementation, or as a fallback if the needed role is unavailable."
-  + " Follow host permissions and scheduling. Batch compatible independent items across roles in `tasks[]` when available; otherwise use the advertised single-item schema.";
+export const taskWorkerSelection = "Within host permissions and scheduling, use `scout` for cited read-only research (code, docs, web); weigh trade-offs and recommend yourself. Prefer `sonic` for fixed extraction or mechanical edits with settled steps. Omit `agent` only for reasoning or implementation without a matching specialist, or when that role is unavailable. Batch independent roles in `tasks[]` if supported.";
 
 /** Adapt known upstream routing rules, not task permissions or model assignments. */
 export function adaptResearchRouting(text: string, workerSelectionInSystem = false): string {
   // Role selection supplements native task inputs and advertised agent contracts.
-  const routing = "Keep focused or tightly coupled work inline; delegate independent tracks when benefits exceed briefing, coordination and verification costs. Never bypass advertised role, output, tool or model contracts."
-    + (workerSelectionInSystem ? "" : "\n\n" + taskWorkerSelection)
-    + "\n- Brief for `scout`: Bound each search by project or question. For external research, specify the relevant version and request links to primary sources. Keep simple known-file lookups inline."
-    + "\n- Brief for `sonic`: Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria. Return ambiguous or out-of-rule cases with evidence, not guesses. No autonomous diagnosis/design or assumed helper spawning."
-    + "\n- Keep investigation with its dependent edits in the same assignment. Use an explicit no-edit scope for advisory reasoning or plan analysis."
-    + "\n- `reviewer`: independent, evidence-backed bugs introduced by a diff; preserve native findings/verdict. Supply the diff, affected contracts and existing QA evidence. Not design consultation, implementation or runtime QA."
-    + "\n- `security-reviewer`: repository vulnerabilities tracing attacker input through controls to a dangerous sink; require evidence and coverage gaps, not generic skepticism. Supply the scope and trust boundaries. No edits, attack execution or network calls."
-    + "\n\n`solutionSpace` names actual open decisions, not breadth or a desired tier. Unresolved mechanisms, contracts, trade-offs or invariants need reasoning, not a different specialist label. Stop affected edits and return evidence, alternatives and distinguishing checks; the parent resolves or routes that brief to a reasoning-capable worker under approved model/effort controls. Reasoning-only assignments need a goal, constraints, evidence, counterexamples, rejected alternatives and one actionable recommendation, not a prescribed conclusion. Missing authorization goes to the user."
-    + "\n\nChild findings are unverified: check evidence and acceptance criteria, separate findings from open questions, and reroute blockers rather than declaring completion. Do not duplicate delegated searches or implement decisions awaiting consultation.";
+  const routing = (workerSelectionInSystem ? "" : taskWorkerSelection + "\n")
+    + "Keep simple lookups inline and dependent investigation and edits together. Respect role, output, tool and model contracts. Specify no edits for advice or planning."
+    + "\n- `scout`: Bound the question; for external research specify versions and require primary links."
+    + "\n- `sonic`: Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria. Return exceptions with evidence; no guessing, diagnosis, design or assumed helpers."
+    + "\n- `reviewer`: Only bugs introduced by the diff, not design, implementation or runtime QA. Supply the diff, affected contracts and existing QA evidence. Preserve native findings and verdict."
+    + "\n- `security-reviewer`: Supply the scope and trust boundaries. Require evidence from input through controls to sink and coverage gaps. No edits, attack execution or network calls."
+    + "\n\n`solutionSpace` describes open decisions, not volume or tier. For unresolved trade-offs stop affected edits; return evidence, alternatives and distinguishing checks. The parent decides or assigns reasoning under approved model/effort controls. Give goal and constraints; request evidence, counterexamples, rejected alternatives and one recommendation without prescribing it. Ask the user for missing authorization."
+    + "\n\nVerify child evidence against acceptance criteria. Separate open questions, reroute blockers and avoid duplicate searches. Wait for consultation before acting on that decision.";
   return text
     .replaceAll("Read-only research MUST use `scout` only when files unknown.", routing)
     .replaceAll("Map unknown code via `task`, not reading file after file yourself.", routing)

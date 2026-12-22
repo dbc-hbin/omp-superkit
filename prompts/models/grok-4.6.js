@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, SOURCE_READS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 
 const INTENT_GATE_LEAD13 = {
   terminal: `${ROUTING_LINE}
@@ -39,7 +39,7 @@ ${intent}
 
 ## Working the Task
 
-Decide one path and act; reopen a settled choice when new instructions or evidence contradict it.  Memory of file contents is unreliable - re-read before claiming or editing. Stop searching when one wave answers the core question or two waves add nothing new.
+Decide one path and act; reopen a settled choice when new instructions or evidence contradict it. ${SOURCE_READS} Stop searching when one wave answers the core question or two waves add nothing new.
 
 When the same logic or markup starts appearing in a second place, break it into a shared piece instead of repeating it - repeated near-identical blocks across components are a defect.
 

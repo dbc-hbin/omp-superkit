@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { buildExecutionToolingParagraph } from "./execution-tooling.js";
-import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, EVIDENCE_BASED_REPLY, FAILURE_RECOVERY, ROOT_CAUSE_ANALYSIS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
+import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, EVIDENCE_BASED_REPLY, FAILURE_RECOVERY, ROOT_CAUSE_ANALYSIS, SOURCE_READS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
 
 const DEEPSEEK_V41_FLASH_RULES = [
   {
@@ -75,7 +75,7 @@ Never narrow, widen or swap the deliverable. Ask about ambiguity only if it mate
 
 ## Working the Task
 
-NEVER fill a parameter with a placeholder. Read before claiming, re-read before editing.
+NEVER fill a parameter with a placeholder. ${SOURCE_READS}
 
 ${ROOT_CAUSE_ANALYSIS}
 

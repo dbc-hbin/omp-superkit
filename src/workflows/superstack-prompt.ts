@@ -5,6 +5,7 @@ import type { SuperContext } from "./super";
 export const stackPrefix = /^\s*\/?superstack(?=\s|$)\s*/i;
 const nativeToken = /(?:^|\s)\/skill:superstack(?=\s|$)/;
 const gatedPointer = /^<omp-(refactor|unslop)-pointer>The user explicitly invoked \1\.[\s\S]*?<\/omp-\1-pointer>/gm;
+const specialistRoles = new Set(["scout", "sonic", "reviewer", "security-reviewer", "moonshot-task"]);
 
 type Message = Record<string, unknown>;
 export type StackSkill = {
@@ -57,7 +58,12 @@ export function createStackPrompt(skill: StackSkill) {
     const admitted = skill.admitted(ctx);
     const source = admitted ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
       : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
-    const policy = admitted ? section : section.replace(/^### Skills by outcome[\s\S]*?(?=^### Decision principles)/m, "");
+    // OMP's definition name identifies the role; the job id and brief are caller-controlled.
+    const assigned = ctx.agent.kind === "sub" && specialistRoles.has(ctx.agent.name ?? "");
+    const policy = admitted && !assigned ? section : section.replace(
+      /^### Skills by outcome[\s\S]*?(?=^### Decision principles)/m,
+      admitted ? "Follow the assigned role and output contract. Read assigned procedures once; do not re-route the parent task.\n\n" : "",
+    );
     return `<omp-superstack-policy>\n${source}\n\n${policy}\n</omp-superstack-policy>`;
   }
 

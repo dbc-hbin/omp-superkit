@@ -161,7 +161,8 @@ ${buildTestDisciplineSection()}
 Before reporting progress: audit each claim against a tool result from this session; ${CLAIM_AUDIT[terminalOrApp(options.surface ?? "terminal")]} Fix failures your change caused and any that sit in the code you changed; note other pre-existing failures separately.`;
 }
 
-const DEFAULT_WORKING_TASK_OPENING = "Thin context -> go wide now, pull anything loosely relevant, not serially later. Compare each action with intended state; result must be seen -> render after each change, look before next. Never fill missing parameters with placeholders.";
+export const SOURCE_READS = "Read before claiming or editing. Reuse current evidence; re-read only the needed range if it may have changed, was incomplete or is no longer in context.";
+const DEFAULT_WORKING_TASK_OPENING = "Start with the smallest set of reads that can settle the question. Expand only to resolve a gap. Compare each action with intended state; result must be seen -> render after each change, look before next. Never fill missing parameters with placeholders.";
 function buildWorkingTaskSection(options = {}) {
   if (options.subagent) return "## Working the Task\n\nRead the sources that establish the answer, work within the assigned scope, and compare outcomes against the evidence. Do not take over the parent’s integration work.";
   const delegation = options.toolNames?.includes("task")
@@ -170,7 +171,7 @@ function buildWorkingTaskSection(options = {}) {
 
 ${options.opening ?? DEFAULT_WORKING_TASK_OPENING}
 
-Memory of file contents unreliable: read before claiming, re-read before editing. Stop searching when a wave answers the core question, a fact appears twice independently, or two waves add nothing; resume only for a genuinely new unknown, never a "just to be sure" sweep.
+${SOURCE_READS} Stop searching when a wave answers the core question, a fact appears twice independently, or two waves add nothing; resume only for a genuinely new unknown.
 
 One reasonable plan, execute; update affected decisions on user correction or new evidence. Don't re-derive established facts or re-litigate user decisions. Weighing a choice -> recommendation, not survey.${delegation}`;
 }

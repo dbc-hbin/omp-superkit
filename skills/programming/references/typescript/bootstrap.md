@@ -18,6 +18,21 @@ Use Bun unless compatibility requires Node. Avoid adding ts-node/tsx.
 Retain npm/yarn when required by the existing workspace; do not migrate its
 lockfile while doing an unrelated task.
 
+## Library defaults
+
+Use these for a new choice, not to replace an existing stack. Keep heavy
+analytics outside the TypeScript application.
+
+| Need | Default |
+|---|---|
+| API and docs | Hono, `hono-openapi`, Scalar or Swagger UI; not Express |
+| Validation and environment | Zod 4 (Standard Schema); validate `process.env` at startup |
+| ORM | Drizzle; keep Prisma or TypeORM only where established |
+| HTTP | `ky`, or direct `undici` for high throughput or pooling; follow the [client policy](README.md#hard-rules) |
+| Structured JSON logs | `pino` |
+| CLI / TUI | `@clack/prompts` and `commander`; Ink for a full TUI |
+| LLM / agent | Vercel AI SDK |
+
 ## Backend
 
 The scaffold creates a minimal Hono service with Zod 3, Bun scripts, a strict
@@ -37,6 +52,7 @@ uses Zod 4 and adds the spec handler, Scalar, and Swagger UI.
 ## Strict tooling and commands
 
 [tsconfig-strict.md](tsconfig-strict.md) owns the compiler configuration.
+For manual setup, start with `bunx tsc --init` and apply that strict config.
 [oxc-lint.md](oxc-lint.md) owns `.oxlintrc.json`, `.oxfmtrc.json`,
 the `no-em-dash-copy` / `require-suppression-reason` plugin, and its license.
 Copy the complete setup, not a reduced configuration from an app example.

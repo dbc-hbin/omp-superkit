@@ -2,7 +2,7 @@
 
 import { buildFileOperationsTuning } from "./file-operations.js";
 import { GPT_APP_UNRUN_CHECK_RULE, GPT_APP_UNVERIFIED_SLOT, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { PROGRESS_REPORT, ROUTING_LINE, CHAT_REPLIES_SECTION, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { PROGRESS_REPORT, ROUTING_LINE, CHAT_REPLIES_SECTION, SOURCE_READS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 import { TEST_DECISION } from "./test-decision.js";
 
 const EVIDENCE_COMPARISON = "Name the intended state before acting. Compare returned evidence with it and check that a mutation changed nothing beyond it. A result that hides a failed item or a truncated tail is not evidence.";
@@ -52,7 +52,7 @@ ${subagent ? "Work outcome-first: know the assigned destination, constraints, an
 
 Tool orchestration: resolve the request in the fewest useful tool loops, without letting loop minimization outrank correctness or required evidence. ${EVIDENCE_COMPARISON} ${subagent ? ASSIGNED_VISUAL_EVIDENCE : PERCEIVED_STATE_LOOP} ${EMPTY_EVIDENCE} Never fill parameters with placeholders. After each result, ask whether the core request can now be answered. If a required fact is missing, name it and take the smallest useful fallback.
 
-Never speculate about code you have not read; re-read before claiming or editing.${symbolRouting} If a finding does not account for the evidence, check another layer of dependencies or callers. On a fix request, change the cause, not the symptom, and match the codebase's style.
+${SOURCE_READS}${symbolRouting} If a finding does not account for the evidence, check another layer of dependencies or callers. On a fix request, change the cause, not the symptom, and match the codebase's style.
 
 ${subagent ? SPECIALIST_VERIFICATION : `## Verification
 

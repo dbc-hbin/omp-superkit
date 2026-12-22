@@ -1,4 +1,6 @@
-import type { SuperSessionEntry } from "./super";
+import type { SuperContext, SuperSessionEntry } from "./super";
+
+export const goalOwnerType = "omp-super:goal-owner";
 
 type Evidence = {
   readonly kind: "user" | "observation" | "assistant";
@@ -8,6 +10,34 @@ type Evidence = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function hasOpenTodos(ctx: SuperContext, goalId: string, purpose: "completion" | "recovery"): boolean {
+  const branch = ctx.sessionManager.getBranch();
+  const sessionId = ctx.sessionManager.getSessionId();
+  // Tree navigation can leave the live goal's owner on a different branch.
+  // Recovery requires branch ownership; completion uses session commit order.
+  const history = purpose === "completion" ? ctx.sessionManager.getEntries?.() ?? branch : branch;
+  const owner = history.findLastIndex(entry => entry.type === "custom" && entry.customType === goalOwnerType &&
+    isRecord(entry.data) && entry.data.sessionId === sessionId && entry.data.goalId === goalId);
+  if (owner < 0) return false;
+  for (let i = branch.length - 1; i >= 0; i--) {
+    const { type, customType, data, message } = branch[i];
+    // Eval bridge commits and edits outside the todo tool use user_todo_edit.
+    let phases: unknown;
+    if (type === "custom" && customType === "user_todo_edit" && isRecord(data)) phases = data.phases;
+    if (type === "message" && isRecord(message) && message.role === "toolResult" &&
+      message.toolName === "todo" && !message.isError && isRecord(message.details) && message.details.op !== "view") {
+      phases = message.details.phases;
+    }
+    if (!Array.isArray(phases)) continue;
+    // Both OMP snapshots share entry objects. An inherited list cannot veto completion.
+    if (purpose === "completion" && history.lastIndexOf(branch[i]) <= owner) return false;
+    return phases.some(phase => isRecord(phase) && Array.isArray(phase.tasks) &&
+      phase.tasks.some(task => isRecord(task) &&
+        (task.status === "pending" || task.status === "in_progress" || task.status === "blocked")));
+  }
+  return false;
 }
 
 function messageTime(value: unknown): number | undefined {

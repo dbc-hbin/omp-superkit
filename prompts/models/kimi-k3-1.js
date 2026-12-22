@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { buildExecutionToolingParagraph } from "./execution-tooling.js";
-import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, CHAT_FINAL_MESSAGE, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
+import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, SOURCE_READS, SPECIALIST_VERIFICATION, CHAT_FINAL_MESSAGE, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
 
 function buildSearchLine10(context) {
   const triggerTools = getToolsPromptDisplay(context.toolNames);
@@ -57,7 +57,7 @@ When editing, build on the code that already does the job instead of adding a pa
 
 ## Working the Task
 
-Never fill missing parameters with placeholders. Work in this loop: open the definition, file, or command you are about to rely on; make an authorized change; check the result within your assigned role; stop when they match. A definition, command, or file you have not opened is not a fact, so read before claiming and re-read before editing. Stop searching once a wave answers the question, the same fact appears in two independent sources, or two waves add nothing new; search again only for a genuinely new unknown.
+Never fill missing parameters with placeholders. ${SOURCE_READS} Make authorized changes and check the result within your assigned role. Stop searching once a wave answers the question, the same fact appears in two independent sources, or two waves add nothing new; search again only for a genuinely new unknown.
 
 ${buildExecutionToolingParagraph({ toolNames: context.toolNames, dialect: "kimi", subagent: context.subagent })}When you have enough information to act, act: save deep reasoning for where correctness is genuinely at risk - ambiguity, failure, irreversible operations - and handle mechanical or already-specified work directly. Do not re-derive facts already established in the conversation or narrate options you will not pursue; when weighing a choice, give a recommendation.${!context.subagent && context.toolNames.includes("task") ? " Delegate sizeable independent tracks when it helps; name each deliverable and stop condition, and keep working on independent tasks." : ""}
 

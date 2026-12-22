@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, SOURCE_READS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 
 const STOP_CONTRACT = "Set the stop condition from the requested deliverable. If the user asks only for an answer, review, recommendation, or plan, deliver it without changing the implementation. For a change request, deliver the working change, not a plan, a partial, or a progress report. Stop after delivering what was requested.";
 const INTENT_GATE_LEAD14 = {
@@ -30,7 +30,7 @@ Explicitly scoped requests get exactly that scope. Resolve what code, files, and
 
 ## Working the Task
 
-Decide one path and act within scope; revisit a settled choice only when the user corrects it or new evidence contradicts it.  Memory of file contents is unreliable - re-read before claiming or editing. Stop searching when one wave answers the core question or two waves add nothing new.
+Decide one path and act within scope; revisit a settled choice only when the user corrects it or new evidence contradicts it. ${SOURCE_READS} Stop searching when one wave answers the core question or two waves add nothing new.
 
 When implementing, factor logic or markup into a shared piece as soon as it starts appearing in a second place - repeated near-identical blocks across components are a defect.
 

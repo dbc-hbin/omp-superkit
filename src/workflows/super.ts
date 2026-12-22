@@ -37,7 +37,7 @@ export interface SuperContext {
   hasPendingMessages?(): boolean;
   getAsyncJobSnapshot?(): { running: readonly unknown[]; delivery: { queued: number; delivering: boolean; pendingJobIds: readonly string[] } } | null;
   runEphemeralTurn?(options: { promptText: string; tools: false; minimizeEffort: boolean; purpose: string }): Promise<{ replyText: string; assistantMessage: { stopReason: string } }>;
-  agent: { kind: "main" | "sub"; id?: string };
+  agent: { kind: "main" | "sub"; id?: string; name?: string };
   sessionManager: {
     getSessionId(): string;
     getBranch(): readonly SuperSessionEntry[];

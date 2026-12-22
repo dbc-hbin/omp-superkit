@@ -1,9 +1,9 @@
 import { readResearchContinuation } from "./super-continuation";
 import { createInterruptionGuard } from "./goal-interruption";
+import { goalOwnerType, hasOpenTodos } from "./goal-evidence";
 import type { SuperApi, SuperContext, SuperGoalEvent } from "./super";
 
 const controlType = "omp-super:continuation";
-export const goalOwnerType = "omp-super:goal-owner";
 const disabledFlag = "super-continuation-disabled";
 type Control = { readonly sessionId: string; readonly stopped: boolean; readonly pausedGoalId?: string };
 type Goal = NonNullable<SuperGoalEvent["goal"]>;
@@ -71,8 +71,29 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
     pi.appendEntry(goalOwnerType, { sessionId: ctx.sessionManager.getSessionId(), goalId: ownedGoalId });
   });
 
+  const activeOwnedGoalId = (ctx: SuperContext): string | undefined => {
+    syncSession(ctx);
+    if (isGoal(nativeGoal) && nativeGoal.id === ownedGoalId && nativeGoal.status === "active") {
+      const goal = ctx.sessionModes?.getState().goal;
+      if (goal?.status === "active" && goal.objective === nativeGoal.objective) return ownedGoalId;
+    }
+  };
+
   // Direct goal controls and host interrupts never enter model tool dispatch.
   pi.on("tool_call", async (event, ctx) => {
+    if (event.toolName === "goal" && event.input.op === "complete") {
+      if (ctx.agent.kind !== "main" || pi.getFlag("super-disabled")) return;
+      const id = activeOwnedGoalId(ctx);
+      if (!id) return;
+      // A running job may be detached or operator-owned. Only pending delivery
+      // establishes that the session still has a result to receive.
+      const delivery = ctx.getAsyncJobSnapshot?.()?.delivery;
+      if (ctx.hasPendingMessages?.() || delivery?.queued || delivery?.delivering || delivery?.pendingJobIds.length)
+        return { block: true, reason: "SUPER goal still active. Process pending input or results before completing it." };
+      if (hasOpenTodos(ctx, id, "completion"))
+        return { block: true, reason: "SUPER goal still active. Review the open TODOs against the latest scope. Finish and verify remaining work; report blockers instead of marking unfinished items done." };
+      return;
+    }
     const ask = event.toolName === "ask";
     if (!ask && !(event.toolName === "goal" && event.input.op === "pause")) return;
     syncSession(ctx);
@@ -224,13 +245,7 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
       syncSession(ctx);
       return control?.stopped === true;
     },
-    activeOwnedGoalId(ctx: SuperContext): string | undefined {
-      syncSession(ctx);
-      if (isGoal(nativeGoal) && nativeGoal.id === ownedGoalId && nativeGoal.status === "active") {
-        const goal = ctx.sessionModes?.getState().goal;
-        if (goal?.status === "active" && goal.objective === nativeGoal.objective) return ownedGoalId;
-      }
-    },
+    activeOwnedGoalId,
     hasNativeGoal(ctx: SuperContext): boolean {
       syncSession(ctx);
       const status = nativeGoal?.status;

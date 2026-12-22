@@ -1,6 +1,6 @@
 import type { SuperApi, SuperContext, SuperStopEvent } from "./super";
 import { messageText } from "./native-skill";
-import { goalOwnerType } from "./super-control";
+import { hasOpenTodos } from "./goal-evidence";
 
 type Message = Readonly<Record<string, unknown>>;
 
@@ -19,34 +19,6 @@ Do the next authorized unfinished step now only if it can proceed independently 
 
 const record = (value: unknown): Message | undefined =>
   typeof value === "object" && value !== null ? value as Message : undefined;
-
-function hasOpenTodos(ctx: SuperContext, goalId: string): boolean {
-  const branch = ctx.sessionManager.getBranch();
-  // The branch must belong to this goal, but entering it does not reset OMP's
-  // current checklist. Its latest snapshot can predate the owner record.
-  if (!branch.some(entry => entry.type === "custom" && entry.customType === goalOwnerType &&
-    record(entry.data)?.goalId === goalId)) return false;
-  for (let i = branch.length - 1; i >= 0; i--) {
-    const entry = branch[i];
-    // OMP journals direct TODO commits in tool results and outside-tool edits
-    // (including Eval bridge commits) as user_todo_edit.
-    let phases: unknown;
-    if (entry.type === "custom" && entry.customType === "user_todo_edit") phases = record(entry.data)?.phases;
-    const message = record(entry.message);
-    if (entry.type === "message" && message?.role === "toolResult" && message.toolName === "todo" && !message.isError) {
-      const details = record(message.details);
-      if (details?.op !== "view") phases = details?.phases;
-    }
-    if (Array.isArray(phases)) return phases.some(phase => {
-      const tasks = record(phase)?.tasks;
-      return Array.isArray(tasks) && tasks.some(task => {
-        const status = record(task)?.status;
-        return status === "pending" || status === "in_progress" || status === "blocked";
-      });
-    });
-  }
-  return false;
-}
 
 type ProviderContext = { readonly messages: Message[] };
 /** `redact` applies the session's outbound secret redaction to text added after OMP applied it. */
@@ -331,7 +303,7 @@ export function registerGoalContinuation(pi: SuperApi, activeOwnedGoal: (ctx: Su
     const last = messages.findLast(message => message.role === "assistant");
     if (typeof loop.final !== "number" || last?.timestamp !== loop.final ||
       last.stopReason !== "stop" || !messageText(last).trim()) return;
-    if (!hasOpenTodos(ctx, goalId)) return;
+    if (!hasOpenTodos(ctx, goalId, "recovery")) return;
     // Spent by a delivery receipt, or by a marker from releases that journaled the whole
     // instruction only once OMP admitted it.
     const entries = ctx.sessionManager.getEntries?.() ?? ctx.sessionManager.getBranch();

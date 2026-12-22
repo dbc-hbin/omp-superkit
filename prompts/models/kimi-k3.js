@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { buildExecutionToolingParagraph } from "./execution-tooling.js";
-import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
+import { ROUTING_LINE, APP_UNRUN_CHECK_RULE, CHAT_FINAL_MESSAGE, SOURCE_READS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, getToolsPromptDisplay, terminalOrApp } from "./shared-prompt.js";
 
 function buildSearchLine9(context) {
   const triggerTools = getToolsPromptDisplay(context.toolNames);
@@ -58,7 +58,7 @@ ${subagent ? "Where edits are assigned and permitted" : "When editing"}, build o
 
 ## Working the Task
 
-Never fill missing parameters with placeholders.${subagent ? "" : " Work in this loop: open the definition, file, or command you are about to rely on; make the change; run or render it; compare the result with the state you named; stop when they match."} A definition, command, or file you have not opened is not a fact, so read before claiming and re-read before editing. Stop searching once a wave answers the question, the same fact appears in two independent sources, or two waves add nothing new; search again only for a genuinely new unknown.
+Never fill missing parameters with placeholders. ${SOURCE_READS}${subagent ? "" : " After a change, run or render it; compare the result with the state you named; stop when they match."} Stop searching once a wave answers the question, the same fact appears in two independent sources, or two waves add nothing new; search again only for a genuinely new unknown.
 
 ${buildExecutionToolingParagraph({ toolNames, dialect: "kimi", subagent })}When you have enough information to act, act: save deep reasoning for where correctness is genuinely at risk - ambiguity, failure, irreversible operations - and handle mechanical or already-specified work directly. Do not re-derive facts already established in the conversation or narrate options you will not pursue; when weighing a choice, give a recommendation.${canDelegate ? " When the host permits it, use `task` for sizeable independent tracks, each brief naming its deliverable and observable stop condition. Keep few-call work yourself and continue independent work while results are pending." : ""}
 

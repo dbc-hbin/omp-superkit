@@ -112,8 +112,9 @@ export function projectHostGuidance(text: string, source: string, modelGuidance:
           before = projectRule(before, original, "\n- Read relevant skills first.", "", modelGuidance, previous);
           before = projectRule(before, original, "\n- Read relevant skills and rules first.", "\n- Read relevant rules first.", modelGuidance, previous);
         }
-        const reuse = (profile: string) => /\b(?:build|built) on the code that already does the job(?: instead of (?:adding )?|, not )a parallel copy/.test(profile)
-          && /(?:fit new behavior|fitted) into the structure that is there/.test(profile);
+        const reuse = (profile: string) => profile.includes("Use the existing conventions and preserve behavior outside the request.")
+          || (/\b(?:[Bb]uild|built) on the code that already does the job(?: instead of (?:adding )?|, not )a parallel copy/.test(profile)
+            && /(?:fit new behavior|fitted) into the structure that is there/.test(profile));
         const todos = (profile: string) => /Todo discipline:[^\n]*(?:update the list when scope shifts|drive every transition the moment it happens)[^\n]*Trivial single-step asks need (?:no todo list|none)\./.test(profile)
           || (profile.includes("move each the instant its state changes") && profile.includes("A one-step ask or a question gets no list."));
         for (const [rule, covers] of [
@@ -148,8 +149,11 @@ export function adaptToolGuidance(name: string, text: string, profile: string): 
   if (name === "eval" && text.startsWith("One cell per call;")) {
     return text.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver.");
   }
-  if (name === "bash" && profile.includes("Each bash call starts in the session working directory.")) {
-    return text.replace(/^(Persistent bash [^\r\n]+\r?\n)Each call starts in the session cwd with /, "$1Runs with ");
+  if (name === "bash" && text.startsWith("Persistent bash ")) {
+    const shell = profile.includes("Each bash call starts in the session working directory.")
+      ? text.replace(/^(Persistent bash [^\r\n]+\r?\n)Each call starts in the session cwd with /, "$1Runs with ") : text;
+    if (!profile.includes("follow the native `wait` guidance") || !profile.includes("Do not poll, sleep, or repeatedly read status while waiting.")) return shell;
+    return shell.replace(/^Need a job's outcome\? Use `wait`, not `sleep; tail` or `while pgrep`\. (?=A build lock\? Run the build; let it wait on the lock\.$)/m, "");
   }
   if (name === "todo" && text.startsWith("`todo` NEVER takes a turn of its own:")) {
     text = text.replace(" (parallel tool calls)", "");
