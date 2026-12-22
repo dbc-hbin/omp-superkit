@@ -24,8 +24,8 @@ import {
 
 const CLAUDE_PRESET_VERSIONS = new Set([
   "fable-5-2", "fable-5-1", "fable-5",
-  "opus-5-5", "opus-5",
-  "sonnet-5-5", "haiku-5-5",
+  "opus-5-6", "opus-5-5", "opus-5",
+  "sonnet-5-6", "sonnet-5-5", "haiku-5-5",
 ]);
 export const GEMINI_ARGON_PRESET = "gemini-4-argon";
 const GEMINI_NAME = /gemini/i;
@@ -141,6 +141,7 @@ const FULL_SHARED_SECTION_PRESETS = new Set([
   "claude-fable-5",
   "claude-fable-5-1",
   "claude-fable-5-2",
+  "claude-opus-5-6",
   "claude-opus-5-5",
   "claude-opus-5",
 ]);
