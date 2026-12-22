@@ -30,13 +30,18 @@ export const codeModeFooter = [
 ].join("\n");
 
 /** OMP owns discovery, execution and the provider-visible tools. Only steer how to use them. */
-export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
+export function codeModeGuidance(enabled: readonly ToolInfo[], preset?: string): string {
 	const kernels = evalKernels(enabled.find(tool => tool.name === "eval")?.parameters);
 	if (!kernels) return "";
 	const { python, js } = kernels;
+	const bash = enabled.some(tool => tool.name === "bash");
+	const routing = preset?.startsWith("deepseek-")
+		? "Your first ordinary tool call MUST be eval, even for a single read or search. Reassess each later operation independently. Use eval for batches, repeated queries, large outputs and data processing."
+			+ (bash ? " Prefer an available eval kernel over inline Python or JavaScript in bash. For later simple commands, builds or tests with small output, call bash directly only if offered as a top-level tool." : "")
+		: "Use eval for ordinary tool calls from the first turn, even a single read or search.";
 	return [
 		"<omp-code-mode>",
-		'Use eval for ordinary tool calls from the first turn, even a single read or search. Use await tool["name"](args) with advertised schemas. Batch independent reads, filter and compare in the kernel. Keep raw results there for follow-up; print only needed evidence with source locations, including errors, missing results and truncation.',
+		`${routing} Use await tool["name"](args) with advertised schemas. Batch independent reads, filter and compare in the kernel. Keep raw results there for follow-up; print only needed evidence with source locations, including errors, missing results and truncation.`,
 		python && js
 			? 'Use language="js" by default for all bridge calls. Use language="py" only when the work needs a Python library, API, or existing Python kernel state.'
 			: `Use language="${js ? "js" : "py"}" for bridge calls.`,
@@ -46,7 +51,7 @@ export function codeModeGuidance(enabled: readonly ToolInfo[]): string {
 				? ['JS read returns .text, not .content. Example: const path="README.md:1-8:raw", r=await tool["read"]({path,i:"Reading project title"},{signal:AbortSignal.timeout(10000)}); print(path, r.text.match(/^# .+$/m)?.[0] ?? r.text);']
 				: ['JS example: await tool["name"](args, {signal: AbortSignal.timeout(10000)})']),
 		] : []),
-		...(enabled.some(tool => tool.name === "bash")
+		...(bash
 			? ['Read mounted command help with await tool.bash({"command": "<name> --help"}) inside eval.'] : []),
 		...(enabled.some(tool => tool.name === "task") ? [
 			"Async workers: await tool.task(args) in eval. For usage accounting, run blocking workers only via top-level task. If unavailable, never substitute eval.",

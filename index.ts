@@ -210,7 +210,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
     const view = chain?.toolView ?? payload;
     const available = requestToolView(view, api, enabled);
-    const guidance = codeModeGuidance(available);
+    const guidance = codeModeGuidance(available, resolvePresetName(model));
     chain?.observe(guidance);
     const syncGuidance = () => {
       if (guidance) standaloneGuidance = true;
