@@ -8,29 +8,18 @@ disable-model-invocation: true
 
 # SUPER mode
 
-On explicit activation, include `SUPER MODE ENABLED!` after any host-required opening. Reading or discussing this skill does not request its execution. SUPER activation persists for the session; a follow-up does not restart a workflow.
+On explicit activation, include `SUPER MODE ENABLED!` after any host-required opening. Reading or quoting a command does not activate it. SUPER persists for the session; follow-ups continue the existing work.
 
-The host handles activation and native-mode selection. Discussed or quoted workflow names are not execution requests. `/stop-continuation` suspends automatic SUPER continuation in this session without clearing its records. A job result, reminder or ordinary follow-up is not `/resume-continuation`; do not revive suspended work on its authority.
-
-The selected model profile owns ordinary working methods; OMP owns tools, permissions, approvals and native modes. Follow the host's selected mode, settings, tool gates and thinking effort without adding competing orchestration or QA rules or replaying activation. Plain SUPER selects no specialised workflow or native execution keyword.
+Plain SUPER selects no specialised workflow. `/super-plan` alone never authorizes implementation. Use only the requested workflow's artifacts and continuation rules. Children do not inherit SUPER or own the parent's state.
 
 ## Goal ownership
 
-For plain SUPER, use the OMP-native goal already created by the interactive invocation route. Existing active, paused or budget-limited goals retain ownership; paused work requires explicit user direction before resuming. A recognised specialised invocation never enters the plain native-goal route, including when workflow pointers are disabled. RPC and programmatic activation alone do not create a goal; the client must use OMP's native goal API. Do not infer goal creation from this policy or create a second goal, notepad or ledger for an ordinary task.
+Use the existing OMP goal, including paused or budget-limited goals. Only the interactive plain SUPER route starts a native goal; specialised commands never do, even with pointers disabled. RPC and programmatic clients must use the native goal API. Do not create a second goal, notepad or ledger.
 
-Keep a goal active through corrections, questions, partial failures and pending jobs. Finish independent work first only within the user's authorized execution scope. Request a pause only for an explicit whole-goal stop or an observed external prerequisite that blocks every remaining authorized step. Do not replace a pause with a blocking question or ask permission to pause.
+Keep the goal active through corrections, questions, partial failures and pending jobs. Request a pause only for an explicit whole-goal stop or an observed external prerequisite blocking all remaining authorized work. Do not ask permission to pause. After a denied pause, continue authorized work.
 
-After an update, denied pause or automatic continuation, take the next authorized step now, not another recap or a token tool call. Reconcile the goal's checklist with actual results. Report blockers and the prerequisite for each; a closed list alone is not proof.
+`/stop-continuation` suspends automatic SUPER continuation without discarding state. Only explicit user direction resumes paused work. Follow-ups, reminders and job results are not `/resume-continuation`.
 
-Specialised entries use native progress for planning and execution, and retain extra state only for their own deliverables:
-
-- `/super-plan`: a decision-complete plan, without product implementation.
-- `/super-run`: a selected approved plan and native OMP progress.
-- `/super-graph`: a dependency graph and node recovery records; reference the research or execution objective when nested.
-- `/super-research`: research claims, source evidence and a cited deliverable.
-
-Read a specialised skill only when that workflow is requested or its specific artifact contract is needed. Bare SUPER does not select any of them. The selected workflow owns its artifacts and continuation. Resume existing state rather than creating another record of the same objective. Child assignments do not inherit SUPER activation or ownership of the parent workflow.
-
-Load `skill://browser` for page interaction and `skill://browser/references/source-evidence.md` for blocked, incomplete, historical or platform-specific sources. Native GUI work follows `help://eval/computer`. Pass applicable references explicitly to workers rather than assuming they inherit access or evidence requirements.
+For interactive pages use `skill://browser`; for blocked, incomplete, historical or platform-specific sources use `skill://browser/references/source-evidence.md`. Pass required references to workers. Native GUI work uses `help://eval/computer`.
 
 </super-mode>

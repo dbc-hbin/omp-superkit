@@ -1,6 +1,6 @@
 # SUPER Research - deliverable contract
 
-This reference owns report state, format promises, evidence-preserving validation and the existing report-tools interface. Use the [responsibility boundary](../../super/references/omp-contract.md) for working methods and permissions. Keep the requested destination/format; a demo or reproduction does not replace a promised report.
+Keep the requested destination and format. A demo or reproduction does not replace a promised report.
 
 ## 1. Lanes and destination
 
@@ -82,7 +82,7 @@ Read the checker's JSON `defects` and `counts` for codes, severities and correct
 
 `layout-probe --json` prints a `.source` expression. Evaluate that expression in the actual rendered page and save its returned object as `boxes.json`; a screenshot, PDF or HTML snapshot is not probe JSON. Without that object the CLI reports layout `not_run`. Inspect actual pages for facts a box probe cannot establish: missing/illegible figures, broken pagination, clipped text and wrong source/render correspondence. [Reference compare](report-visualization.md#reference-compare--requested-visual-reproductions-only) applies only to requested reproductions.
 
-For HTML rendering and probe evaluation, read [browser](../../browser/SKILL.md) and the applicable [capture recipe](../../visual-qa/references/browser-setup.md). Open the actual report URL/file in a task-owned native tab and wait for its real ready state. With `reportTab` that handle, `probe` the parsed CLI JSON and `layoutPath` the actual output path:
+For HTML, follow [Browser](../../browser/SKILL.md) and the [capture recipe](../../visual-qa/references/browser-setup.md). With the loaded report in `reportTab`, the parsed CLI output in `probe` and the destination in `layoutPath`:
 
 ```js
 const boxes = await reportTab.evaluate(probe.source);
@@ -92,7 +92,7 @@ const reportErrors = await reportTab.errors();
 console.log(reportImage, reportErrors.entries, { dropped: reportErrors.dropped });
 ```
 
-Inspect the returned image and semantic report content at the desktop/mobile states relevant to the promised HTML, using separate desktop tabs after native mobile presets. These browser checks apply when this reference is reached through direct skill invocation too. The layout object alone does not establish visual correctness, and a browser screenshot does not replace the saved probe object. Release owned handles after evidence, unless a final report tab was explicitly retained for the user.
+Inspect the image and report content at the relevant desktop and mobile states. Keep both the visual evidence and the saved probe object; neither substitutes for the other.
 
 Gate names are exactly `static`, `layout`, `visual`, `proofread`; stored statuses are `pass`, `fail`, `not_run`. The `check` command exits `1` and reports top-level `fail` only for blockers; major/minor defects still require inspection and an explicit repair/residual decision. `outcome gate` records a status; it does not run the check. Edition fidelity is a separate delivery requirement, never a mutable gate label.
 

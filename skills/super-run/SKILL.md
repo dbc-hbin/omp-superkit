@@ -7,26 +7,22 @@ argument-hint: "<plan-path-or-request>"
 
 # SUPER Run
 
-Execute the user's selected plan within its approved scope. OMP owns orchestration, todos, worker lifecycles, goal continuation and permissions. This entry point adds no scheduler, checkbox parser or durable run database.
+Execute the selected plan within its approved scope. Track progress in OMP, not a separate ledger or goal.
 
 ## Select and resume
 
-Use the explicitly supplied plan or authoritative inline plan first. Read a `local://` URI through OMP only when its authoritative content is absent; never treat it as a filesystem path. If the user did not select a plan, reuse the unambiguous plan in current context; inspect saved plans only when needed and ask only if a material selection remains.
+Use the user's explicit selection, otherwise the unambiguous plan in context. Prefer authoritative inline content; recover a missing `local://` plan through OMP, never as a filesystem path. Inspect saved plans only as needed. Ask only if the choice still matters and remains ambiguous.
 
-With no plan, perform the necessary [planning](../super-plan/SKILL.md) under the existing execution request. Honor an active native plan approval gate. Plan creation alone never broadens execution authority.
+Without a plan, [prepare one](../super-plan/SKILL.md) under the existing execution request. Honor native approval gates. Planning grants no additional authority.
 
-On resume, reconcile the approved plan, native progress, retained files and actual evidence. Reuse verified work whose inputs still match. Do not restart completed phases, resume paused work from a status request, or infer completion from a notification.
+On resume, reconcile native progress with the approved plan, current files and evidence. Reuse verified phases whose inputs still match. Status requests do not resume paused work; notifications do not prove completion.
 
 ## Execute and verify
 
-- Preserve the plan's dependencies, write sets, acceptance and the user's ordering constraints. Follow native `orchestrate`, task and todo contracts; do not create a parallel progress ledger or duplicate native goal.
-- Keep implementation and its meaningful checks together. Verify each delivered phase against its acceptance and record actual commands, results, artifacts and remaining gaps in the existing progress or final report.
-- A failed check is evidence to diagnose. Try materially different approaches within the user's bounds; stop a blocked track when its prerequisite is unavailable, preserve unrelated work, and complete authorized independent work. Do not turn a blocker or cancelled task into a pass.
-- Follow the selected Superstack playbook and its decision-reporting contract when active. Perform the plan's required independent review and real-consumer checks; do not add a fixed four-part verification ceremony.
-- Commit, push, merge, deploy, contact others, or remove worktrees only within explicit authorization. A worktree request identifies where to work, not permission to discard it.
+Preserve user ordering, dependencies, write sets, phase acceptance checks and required independent reviews. Report the plan identity, outcome, actual checks and results, artifacts, gaps and any outstanding workers or services.
 
-Finish with the outcome, plan identity, verification evidence, unresolved gaps, and the state of any task-owned services or workers. Let OMP manage native completion and continuation; native goal completion is not independent proof of success.
+Commit, push, merge, deploy, contact others or remove worktrees only with explicit authorization. Permission to work in a worktree is not permission to discard it.
 
 ## Existing runs
 
-Existing `doc/boulder.json`, `doc/super-run/ledger.jsonl` and saved plans are historical evidence. Read them only when the user resumes that specific run; carry forward its approved scope, completed work and unmet criteria into native progress. Do not rewrite or delete the old records, infer approval from them, or automatically continue them. `/resume-continuation` now resumes only eligible Research disk checkpoints or the native SUPER goal it previously paused.
+Read historical `doc/boulder.json` or `doc/super-run/ledger.jsonl` only on explicit resume of that run. Carry its approved scope, verified work and unmet criteria into native progress. Neither the records nor `/resume-continuation` authorize replay. Leave the records intact.
