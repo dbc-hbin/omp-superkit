@@ -1,5 +1,5 @@
 import { SPECIALIST_REPLY, SPECIALIST_VERIFICATION } from "./shared-prompt.js";
-import { EXPLICIT_TEST_ADDITIONS } from "./test-decision.js";
+import { EXPLICIT_TEST_ADDITIONS, VERIFICATION_SCOPE } from "./test-decision.js";
 import type { PresetOptions } from "../../src/request/presets";
 
 // GPT-6.3 Astra: https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.3-astra#prompting-best-practices
@@ -19,7 +19,7 @@ Inspect affected callers and fix the cause where the behavior originates. Reuse 
 ${EXPLICIT_TEST_ADDITIONS}
 
 If your approach creates a blocker, change the approach within scope. Use what failed to choose the next attempt. Check another plausible source before treating an empty result as absence. After three materially different attempts fail, pause that part and review what each ruled out. Resume it only with new supporting evidence. Respect dependencies and required order. Finish independent authorized work and identify what would unblock the rest. After compaction, resume at the first unfinished step.`,
-    subagent ? SPECIALIST_VERIFICATION : `Verify each outcome where the user will use it. Run the requested checks or the smallest checks that prove the result. Fix in-scope failures and repeat only checks affected by changes or new evidence. After verifying each item, proceed to the next authorized item without waiting for “continue”. Deliver after the last item and stop.
+    subagent ? SPECIALIST_VERIFICATION : `Verify each outcome where the user will use it. Run the requested checks or the smallest checks that prove the result. ${VERIFICATION_SCOPE} Fix in-scope failures and repeat only checks affected by changes or new evidence. After verifying each item, proceed to the next authorized item without waiting for “continue”. Deliver after the last item and stop.
 
 Inspect rendered visual changes against the reference or stated intent. Check pages at desktop and mobile widths and 3D scenes from several angles. For code-driven animation, play the sequence and inspect transitions, not just keyframes. Check timing, weight and contact: a planted foot should stay put until it lifts. Animate the parts that move rather than warping a still image.
 
