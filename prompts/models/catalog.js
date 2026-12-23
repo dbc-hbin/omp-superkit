@@ -10,6 +10,7 @@ import { buildGrok47Prompt } from "./grok-4.7.js";
 import { buildKimiK2CodePrompt } from "./kimi-k2-code.js";
 import { buildKimiK3Prompt } from "./kimi-k3.js";
 import { buildKimiK31Prompt } from "./kimi-k3-1.js";
+import { buildKimiK32FlashPrompt } from "./kimi-k3-2-flash.js";
 import { GEMINI_ARGON_PRESET, presetSharedSections, resolvePresetName } from "./model-routing.js";
 
 const builders = new Map([
@@ -22,6 +23,7 @@ const builders = new Map([
   ["glm-5.3", buildGlm5Prompt],
   ["grok-4.6", buildGrok46Prompt],
   ["grok-4.7", buildGrok47Prompt],
+  ["kimi-k3-2-flash", buildKimiK32FlashPrompt],
   ["kimi-k3-1", buildKimiK31Prompt],
   ["kimi-k3", buildKimiK3Prompt],
   ["kimi-k2-8", buildKimiK2CodePrompt],

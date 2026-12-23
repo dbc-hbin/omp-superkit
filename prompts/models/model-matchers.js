@@ -47,7 +47,9 @@ export function extractKimiK3Version(value) {
   const minor = /^(?:[._-]|p)(\d+)/.exec(suffix);
   // Capacity and date suffixes decorate base K3 rather than naming a minor release.
   if (!minor || /^-(?:\d+[km]|\d{8}|\d{4}-\d{2}-\d{2})(?=$|[/@:._-])/.test(suffix)) return "kimi-k3";
-  if (minor[1] === "1" && /^(?:$|[/@:-]|[._](?!\d))/.test(suffix.slice(minor[0].length))) return "kimi-k3-1";
+  const variant = suffix.slice(minor[0].length);
+  if (minor[1] === "2" && /^[._-]flash(?:$|[/@:._-])/.test(variant)) return "kimi-k3-2-flash";
+  if (minor[1] === "1" && /^(?:$|[/@:-]|[._](?!\d))/.test(variant)) return "kimi-k3-1";
   return null;
 }
 export function resolveSWEPreset(value) {
