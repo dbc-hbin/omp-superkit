@@ -32,7 +32,8 @@ import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-
 import { registerSessionPresets } from "./src/request/session-presets";
 import type { McpSearchTool } from "./src/request/mcp-discovery";
 import { createMcpDiscovery } from "./src/request/mcp-projection";
-import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
+import { createCodexCodeModeChain, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
+import { createPromptTools } from "./src/request/prompt-tools";
 import type { CodexCompletion } from "./src/request/payload";
 import { renderPreset } from "./src/request/presets";
 import { GEMINI_ARGON_PRESET, resolvePresetName } from "./prompts/models/catalog.js";
@@ -98,6 +99,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   let options: PresetOptions = { surface: "terminal", toolNames: [] };
   const profiles = new Map<string, { prompt: string; modelGuidance: boolean }>();
   const codexChain = createCodexCodeModeChain();
+  const promptTools = createPromptTools();
   let warned = false;
   function enabledTools(): ToolInfo[] {
     const active = new Set(pi.getActiveTools());
@@ -115,6 +117,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     originalDescriptions.clear();
     standaloneGuidance = false;
     profiles.clear();
+    promptTools.start(ctx.sessionManager.getSessionId(), event.systemPrompt[0]);
     options = {
       // print/json are non-interactive machine/app surfaces: terminal routing
       // lines would become user-visible output. Only the TUI gets terminal
@@ -197,7 +200,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
     // A retry may carry both layers of a previous projection. Undo MCP compaction
     // before looking up the native descriptions and removing the marked role.
     if (providerOwned && originalHost) {
-      if (discovery) payload = discovery.project(payload, { api, enabled: [], available: [], view: payload });
+      if (discovery) payload = discovery.project(payload, { api, prefix: { enabled: [], available: [], direct: new Set() } });
       if (originalDescriptions.size) payload = rewriteToolGuidancePayload(payload, api, undefined, { originalDescriptions });
     }
     // A concrete Gemini or Devin SWE backend can differ from its router's
@@ -206,11 +209,9 @@ Selecting this playbook changes only how you do the authorized task. It does not
     const model = id && id !== ctx.model.id &&
       (resolvePresetName({ id }) === GEMINI_ARGON_PRESET || (api === "devin-agent" && resolveSWEPreset(id) !== undefined))
       ? { provider: ctx.model.provider, id } : ctx.model;
-    const enabled = providerOwned ? [] : enabledTools();
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
-    const view = chain?.toolView ?? payload;
-    const available = requestToolView(view, api, enabled);
-    const guidance = codeModeGuidance(available, resolvePresetName(model));
+    const tools = promptTools.forRequest(chain?.toolView ?? payload, ctx.model, providerOwned ? [] : enabledTools());
+    const guidance = codeModeGuidance(tools.instructions, resolvePresetName(model), tools.cached);
     chain?.observe(guidance);
     const syncGuidance = () => {
       if (guidance) standaloneGuidance = true;
@@ -219,12 +220,15 @@ Selecting this playbook changes only how you do the authorized task. It does not
     if (!originalHost) return syncGuidance();
     const source = originalHost;
     const { text: host, modelGuidance: initialGuidance, behavior } = source;
-    const requestOptions = { ...options, toolNames: available.map(tool => tool.name) };
-    const key = profileKey(model, requestOptions.toolNames, guidance);
+    const requestOptions = { ...options, toolNames: tools.instructions.map(tool => tool.name) };
+    const toolGuidance = tools.cached
+      ? `All tool instructions are conditional. The current request's tool choice, active tools and schemas take precedence.${guidance ? `\n\n${guidance}` : ""}`
+      : guidance;
+    const key = profileKey(model, requestOptions.toolNames, toolGuidance);
     let replacement = profiles.get(key);
     if (replacement === undefined) {
       const preset = renderPreset(model, requestOptions);
-      replacement = { prompt: markPreset(preset?.prompt ?? nativeFallbackBehavior(behavior), ctx.agent.kind === "sub", guidance), modelGuidance: preset !== undefined };
+      replacement = { prompt: markPreset(preset?.prompt ?? nativeFallbackBehavior(behavior), ctx.agent.kind === "sub", toolGuidance), modelGuidance: preset !== undefined };
       profiles.set(key, replacement);
     }
     const opening = host.slice(0, host.indexOf("<omp-model-preset>"));
@@ -273,7 +277,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
     if (providerOwned) return standaloneGuidance ? syncCodeModeBlock(projected, api) : projected;
     // Discovery is independent of role ownership. A Full Codex continuation
     // can resend Eval's catalog without the original model or worker role.
-    const projectMcp = (body: unknown) => discovery ? discovery.project(body, { api, enabled, available, view }) : body;
+    const projectMcp = (body: unknown) => discovery ? discovery.project(body, { api, ...tools }) : body;
     if (ownedHost === undefined) return projectMcp(syncGuidance());
     // A retry can restore the marked role after a standalone fallback. The
     // role now owns the guidance, so retire any separate live copy.
@@ -282,7 +286,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
       ? rewriteToolGuidancePayload(current, api, undefined, { originalDescriptions }) : current);
     const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
     const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
-    return projectMcp(rewriteToolGuidancePayload(current, api, prompt, { enabled, workerSelectionInSystem, originalDescriptions }));
+    return projectMcp(rewriteToolGuidancePayload(current, api, prompt, { enabled: tools.live.enabled, workerSelectionInSystem, originalDescriptions }));
   });
   registerPrewalk(pi);
 }

@@ -1,6 +1,7 @@
 import { rewritePresetPayload } from "./payload";
-import { payloadObject, requestLayout, requestToolView, rewriteArray, rewriteField, visitTools } from "./request-tools";
+import { payloadObject, requestLayout, rewriteArray, rewriteField, visitTools } from "./request-tools";
 import type { ToolInfo } from "./code-mode";
+import type { PromptTools } from "./prompt-tools";
 import { mcpSearch, mountedTools, overview, type Presentation } from "./mcp-discovery";
 
 const row = /^- (?:"[^"\r\n]+" → )?`(mcp__[^`\r\n]+)` — [^\r\n]*(?:\r?\n|$)/gm;
@@ -59,9 +60,8 @@ function projectNotices(payload: unknown, notices: ReadonlyMap<string, string>) 
 
 interface Projection {
   readonly api: string;
-  readonly enabled: readonly ToolInfo[];
-  readonly available: readonly ToolInfo[];
-  readonly view: unknown;
+  readonly prefix: PromptTools;
+  readonly live?: PromptTools;
 }
 
 // A provider retry may reuse the previous projection instead of OMP's input.
@@ -117,19 +117,25 @@ export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
         }
       }
     },
-    project(payload: unknown, { api, enabled, available, view }: Projection) {
-      const searchable = available.some(t => t.name === tool.name);
-      const tools = searchable ? mountedTools(enabled) : [];
+    project(payload: unknown, { api, prefix, live = prefix }: Projection) {
+      const tools = prefix.available.some(t => t.name === tool.name) ? mountedTools(prefix.enabled) : [];
       const names = new Set(tools.map(t => t.name));
-      const direct = new Set(requestToolView(view, api, enabled.filter(t => t.name !== "eval")).map(t => t.name));
       const mounted = new Set<string>();
+      const searchable = live.available.some(t => t.name === tool.name);
+      const liveNames = new Set(searchable ? mountedTools(live.enabled).map(t => t.name) : []);
+      const liveMounted = new Set<string>();
       const namespaces = new Set<string>();
       const collect = (text: string) => {
         // Only a declared prelude paired with its own help link is a candidate.
         for (const match of text.matchAll(/^(?:\/\/ )?- `([a-z0-9_]+)`(?:: [^\r\n]*)? → help:\/\/eval\/\1\r?$/gm)) namespaces.add(match[1]);
       };
-      const reduce = (text: string) => text.replace(row, (line, name: string) => {
-        if (!names.has(name) || direct.has(name)) return line;
+      // Cached inventory and Eval descriptions follow the prefix. Search
+      // results and mount notices follow the current request's callable routes.
+      const reduce = (text: string, notice = false) => text.replace(row, (line, name: string) => {
+        const command = liveNames.has(name) && !live.direct.has(name);
+        if (command) liveMounted.add(name);
+        if (notice && live !== prefix) return command ? "" : line;
+        if (!names.has(name) || prefix.direct.has(name)) return line;
         mounted.add(name);
         return "";
       });
@@ -142,7 +148,7 @@ export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
       const reduced = reduce(appendix);
       const changes = new Map<string, string>();
       for (const notice of notices) {
-        const shorter = reduce(notice);
+        const shorter = reduce(notice, true);
         if (shorter === notice) continue;
         const compact = shorter.replace("Tool command inventory changed.", `Tool command inventory changed. Use mcp_search for current MCP commands. [${changes.size + 1}]`);
         changes.set(notice, compact);
@@ -171,7 +177,7 @@ export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
         if (description !== originalText) history.descriptions.set(description, originalText);
         return text === description ? definition : { ...definition, description };
       });
-      if (searchable) presentation = { mounted, direct, namespaces: [...namespaces] };
+      if (searchable) presentation = { mounted: liveMounted, direct: live.direct, namespaces: [...namespaces] };
       return layout.path ? rewriteField(root, layout.path, () => body) : body;
     },
   };

@@ -1,4 +1,4 @@
-import { evalKernels, type ToolInfo } from "./code-mode";
+import { evalCatalog, type ToolInfo } from "./code-mode";
 import { adaptResearchRouting } from "./host";
 import { adaptToolGuidance } from "./host-guidance";
 
@@ -308,9 +308,7 @@ export function requestToolView(payload: unknown, api: string, enabled: readonly
 	const cell = enabled.some(tool => tool.name === "eval") ? direct.get("eval") : undefined;
 	const parameters = layout.kind === "devin" ? devinToolSchema(cell?.jsonSchemaString)
 		: payloadObject(cell?.parametersJsonSchema ?? cell?.parameters ?? cell?.input_schema ?? payloadObject(cell?.inputSchema)?.json);
-	const catalog = allowed === undefined && typeof cell?.description === "string" &&
-		cell.description.startsWith("One cell per call;") && evalKernels(parameters)
-		? /^Session tool names: ([^\r\n]+)\.$/m.exec(cell.description)?.[1]?.split(", ") : undefined;
+	const catalog = allowed === undefined ? evalCatalog(cell?.description, parameters) : undefined;
 	// Responses exposes OMP's edit tool as a freeform patch. Prefer the name
 	// the model can call directly over the internal name in eval's catalog.
 	const patchAlias = layout.kind === "responses" && isPatchAlias(direct.get("apply_patch")) &&
