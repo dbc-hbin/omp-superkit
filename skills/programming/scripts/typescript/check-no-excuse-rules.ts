@@ -14,7 +14,7 @@
  *   no-any-annotation       - `: any` in annotations (opt out: `// no-excuse-ok: any`)
  *   no-explicit-any-return  - `(): any` return types (opt out: `// no-excuse-ok: any`)
  *   empty-catch             - `catch { }` or `catch (e) { }` with empty body
- *   catch-without-narrowing - catch block that uses error without instanceof narrowing
+ *   catch-without-narrowing - bound catch without a check, SDK conversion, or rethrow
  *
  * Usage:
  *   bun run "$SKILL_DIR/scripts/typescript/check-no-excuse-rules.ts" <file-or-dir>...
@@ -34,6 +34,7 @@ import { createRequire } from "node:module"
 import path from "node:path"
 import process from "node:process"
 import type * as tsTypes from "typescript/unstable/ast"
+import { handledCatches } from "./catch-handling"
 
 type TsApiModule = typeof import("typescript/unstable/async")
 type TsAstModule = typeof import("typescript/unstable/ast")
@@ -138,20 +139,20 @@ function getLineText(sourceFile: tsTypes.SourceFile, line: number): string {
   return sourceFile.text.slice(start, end)
 }
 
-async function parseSourceFiles(filePaths: readonly string[]): Promise<ReadonlyMap<string, tsTypes.SourceFile>> {
+async function checkFiles(filePaths: readonly string[]): Promise<Violation[]> {
   const compiler = new typescript.api.API({ cwd: process.cwd() })
   try {
     const snapshot = await compiler.updateSnapshot({ openFiles: [...filePaths] })
     try {
-      const sourceFiles = await Promise.all(filePaths.map(async (filePath) => {
+      const results = await Promise.all(filePaths.map(async (filePath) => {
         const project = await snapshot.getDefaultProjectForFile(filePath)
         const sourceFile = await project?.program.getSourceFile(filePath)
-        if (!sourceFile) {
+        if (!project || !sourceFile) {
           throw new Error(`TypeScript did not parse ${filePath}`)
         }
-        return [filePath, sourceFile] as const
+        return analyzeFile(filePath, sourceFile, await handledCatches(ts, project.checker, sourceFile))
       }))
-      return new Map(sourceFiles)
+      return results.flat()
     } finally {
       await snapshot.dispose()
     }
@@ -160,11 +161,11 @@ async function parseSourceFiles(filePaths: readonly string[]): Promise<ReadonlyM
   }
 }
 
-function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violation[] {
+function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile, handled: ReadonlySet<number>): Violation[] {
   const source = fs.readFileSync(filePath, "utf-8")
   const violations: Violation[] = []
 
-  function report(node: tsTypes.Node, ruleId: string, message: string): void {
+  function report(node: tsTypes.Node, ruleId: RuleId, message: string): void {
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
     violations.push({ ruleId, filePath, line: line + 1, column: character + 1, message })
   }
@@ -254,15 +255,8 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile): Violatio
         if (stmts.length === 0) {
           // Empty catch — swallows everything silently
           report(node, "empty-catch", "empty `catch` block: handle, re-throw, or remove the try/catch")
-        } else if (node.variableDeclaration) {
-          // Has a bound variable — check if it's narrowed with instanceof
-          const varName = node.variableDeclaration.name.getText(sourceFile)
-          const blockText = body.getText(sourceFile)
-          const hasInstanceof = blockText.includes(`instanceof`)
-          const hasRethrow = blockText.includes(`throw ${varName}`) || blockText.includes(`throw new`)
-          if (!hasInstanceof && !hasRethrow) {
-            report(node, "catch-without-narrowing", "`catch` without `instanceof` narrowing or re-throw: narrow the error type or re-throw")
-          }
+        } else if (node.variableDeclaration && !handled.has(node.pos)) {
+          report(node, "catch-without-narrowing", "Narrow the caught value, use an SDK error helper, or re-throw")
         }
       }
     }
@@ -308,14 +302,7 @@ async function main(): Promise<void> {
     process.exit(2)
   }
 
-  const sourceFiles = await parseSourceFiles(files)
-  const violations = files.flatMap((filePath) => {
-    const sourceFile = sourceFiles.get(filePath)
-    if (!sourceFile) {
-      throw new Error(`TypeScript did not parse ${filePath}`)
-    }
-    return analyzeFile(filePath, sourceFile)
-  })
+  const violations = await checkFiles(files)
 
   if (violations.length === 0) {
     console.log(`No violations in ${files.length} file(s).`)
