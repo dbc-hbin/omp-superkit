@@ -95,7 +95,10 @@ const server = Bun.serve({
           code: [
             'const paths = ["eval-batch-left.txt", "eval-batch-missing.txt", "eval-batch-right.txt"];',
             'const results = await Promise.allSettled(paths.map(path => tool.read({ path })));',
-            'for (const [i, result] of results.entries()) print(paths[i], result.status, result.status === "fulfilled" ? result.value : String(result.reason));',
+            'for (const [i, result] of results.entries()) {',
+            '  const failed = result.status === "rejected" || result.value.isError === true;',
+            '  print(`${paths[i]}:${failed ? "failed" : "ok"}`, result.status === "fulfilled" ? result.value : String(result.reason));',
+            '}',
           ].join("\n"),
           title: "Child preset tool batch",
         } });
@@ -105,9 +108,10 @@ const server = Bun.serve({
         assert(result, "native eval result must return to child provider");
         const output = JSON.stringify(result.content);
         for (const side of ["left", "right"]) {
+          assert(output.includes(`eval-batch-${side}.txt:ok`), `native eval batch must succeed on the ${side} read`);
           assert(output.includes(`${assignment("task")}:${side}`), `native eval batch must retain the ${side} read result`);
         }
-        assert(output.includes("rejected") || output.includes("hasError"), "native eval batch must expose the missing-file failure");
+        assert(output.includes("eval-batch-missing.txt:failed"), "native eval batch must expose the missing-file failure");
       }
       return stream(completion(role));
     } catch (error) {

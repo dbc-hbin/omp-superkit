@@ -146,16 +146,16 @@ const server = Bun.serve({
         return stream({ name: "eval", id: turn.evalCall, args: {
           language: turn.language, title: "Reading native code-mode fixtures",
           code: (turn.language === "py" ? [
-            "import asyncio, json",
+            "import asyncio",
             "from hashlib import sha256",
             `print(sha256(${JSON.stringify(turn.evalCall)}.encode()).hexdigest())`,
             `await tool.todo({"op": "init", "items": [${JSON.stringify(turn.name)}]})`,
             `paths = ${JSON.stringify([present, missing])}`,
             "settled = await asyncio.gather(*(tool.read({'path': path}) for path in paths), return_exceptions=True)",
             "for path, item in zip(paths, settled):",
-            "    failed_read = isinstance(item, BaseException)",
-            "    result = str(item) if failed_read else item if isinstance(item, str) else {key: item.get(key) for key in ('text', 'hasError', 'isError')}",
-            "    print(json.dumps({'path': path, 'status': 'rejected' if failed_read else 'fulfilled', 'result': result}))",
+            "    failed = isinstance(item, BaseException) or item.isError is True",
+            "    print(f\"{path}:{'failed' if failed else 'ok'}\", str(item) if isinstance(item, BaseException) else item['text'])",
+            "assert (await tool.bash({'command': 'false'})).isError is True, 'nonzero exit must set isError'",
             `bridge_result = await ${bridge}({"value": ${JSON.stringify(`${bridgeName}:${turn.evalCall}`)}})`,
             "print(bridge_result if isinstance(bridge_result, str) else bridge_result['text'])",
             `docs = await tool.bash({"command": ${JSON.stringify(helpCommand)}})`,
@@ -178,9 +178,10 @@ const server = Bun.serve({
             `const paths = ${JSON.stringify([present, missing])};`,
             "const settled = await Promise.allSettled(paths.map(path => tool.read({ path })));",
             "for (const [index, item] of settled.entries()) {",
-            '  const result = item.status === "fulfilled" ? typeof item.value === "string" ? item.value : { text: item.value.text, hasError: item.value.hasError, isError: item.value.isError } : String(item.reason);',
-            "  print(JSON.stringify({ path: paths[index], status: item.status, result }));",
+            '  const failed = item.status === "rejected" || item.value.isError === true;',
+            '  print(`${paths[index]}:${failed ? "failed" : "ok"}`, item.status === "rejected" ? String(item.reason) : item.value.text);',
             "}",
+            'if ((await tool.bash({ command: "false" })).isError !== true) throw new Error("nonzero exit must set isError");',
             `const bridgeResult = await ${bridge}({ value: ${JSON.stringify(`${bridgeName}:${turn.evalCall}`)} });`,
             'print(typeof bridgeResult === "string" ? bridgeResult : bridgeResult.text);',
             `const docs = await tool.bash({ command: ${JSON.stringify(helpCommand)} });`,
@@ -205,7 +206,8 @@ const server = Bun.serve({
         const text = JSON.stringify(result.content);
         assert(text.includes(createHash("sha256").update(turn.evalCall).digest("hex")), `${turn.language}: native kernel hashing API must execute`);
         assert(text.includes(sentinel), "native read must return the scratch-file sentinel");
-        assert(text.includes(missing), "native missing-file error must identify the requested file");
+        assert(text.includes(`${present}:ok`), "native eval must report the successful read");
+        assert(text.includes(`${missing}:failed`), "native eval must report the missing file as a failure");
         assert(text.includes(`${bridgeProbe.name}:${turn.evalCall}`), "bracket lookup of the advertised name must reach the actual native tool");
         assert(text.includes(`${mountedProbe.name}:${turn.evalCall}`), "the discoverable accessor must reach the actual mounted tool");
         assert(text.includes(mountedProbe.description) && text.includes("--value"), "native command help must supply the discoverable tool description and arguments");
@@ -213,7 +215,6 @@ const server = Bun.serve({
         assert(text.includes(`[X] ${turn.name}`), "native todo must retain the completed checklist");
         assert(!text.includes("[Some lines truncated"), `${turn.name}: native batch evidence must remain untruncated`);
         assert(/ENOENT|no such file|not found|does not exist/i.test(text), `${turn.name}: native missing-file diagnostic must survive eval: ${text}`);
-        assert(/rejected|hasError|isError/.test(text), "native eval must expose the failed read, not silently succeed");
       } else {
         const name = directProbeNames[turn.calls.length - 3]!;
         const result = body.messages.find(message => message.role === "tool" && message.tool_call_id === `${name}_${evalCall}`);
@@ -309,7 +310,7 @@ try {
         const event = JSON.parse(line);
         if (event.type === "extension_error" ||
           event.type === "message_end" && event.message?.stopReason === "error" ||
-          event.type === "tool_execution_end" && (event.isError || event.result?.isError || event.result?.hasError)) {
+          event.type === "tool_execution_end" && (event.isError || event.result?.isError)) {
           throw new Error(JSON.stringify(event));
         }
         if (event.type === "response") {
