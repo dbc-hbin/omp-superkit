@@ -11,6 +11,9 @@
   "omp": {
     "extensions": ["./index.ts"]
   },
+  "bin": {
+    "superkit": "./src/cli.ts"
+  },
   "files": [
     "index.ts",
     "src/",
