@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { version as installedVersion } from "../package.json";
 
-const repository = "https://github.com/dbc-hbin/omp-superkit";
+export const repository = "https://github.com/dbc-hbin/omp-superkit";
 const latestRelease = "https://api.github.com/repos/dbc-hbin/omp-superkit/releases/latest";
 const stableTag = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -23,7 +23,7 @@ function isStableTag(tag: unknown): tag is string {
 
 type ReleaseRequest = (url: string, options: RequestInit) => Promise<Response>;
 
-async function fetchLatestTag(signal: AbortSignal, request: ReleaseRequest): Promise<string | undefined> {
+export async function fetchLatestTag(signal: AbortSignal, request: ReleaseRequest): Promise<string | undefined> {
   const response = await request(latestRelease, {
     signal, credentials: "omit", redirect: "error",
     headers: { Accept: "application/vnd.github+json", "User-Agent": "omp-superkit-update-check" },

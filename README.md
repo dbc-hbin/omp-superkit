@@ -93,7 +93,14 @@ Use [Agent evals](skills/agent-evals/SKILL.md) for evaluation and [Hillclimb](sk
 
 ## Updates and development
 
-After updating the checkout, fetch the pinned frontend sources, regenerate the references, and restart OMP. Use a Git checkout, not a source archive.
+Run `bun link` once from the checkout to install the `superkit` command. `superkit update` then checks out the latest stable release, rebuilds the frontend references, and restores the previous version if the rebuild fails. It stops if the checkout has local changes. Restart OMP afterwards.
+
+```sh
+bun link
+superkit update
+```
+
+If you update the checkout yourself, fetch the pinned frontend sources, regenerate the references, and restart OMP. Use a Git checkout, not a source archive.
 The [frontend upstream workflow](.github/workflows/frontend-upstreams.yml) checks the upstream default branches daily and publishes updated pins only after the reference build and its focused tests pass. Local builds use the recorded pins without fetching.
 
 ```sh
