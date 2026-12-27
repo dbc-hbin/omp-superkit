@@ -1,4 +1,4 @@
-import { ancestors, childrenOf, descendants, isRendered, styleOf } from "../../../core/page"
+import { ancestors, childrenOf, descendants, isRendered, parentOf, styleOf } from "../../../core/page"
 import type { ElementSnapshot, PageSnapshot } from "../../../types"
 
 const skippedTags = new Set(["html", "body", "main", "header", "footer", "nav", "aside", "section", "article", "form", "dialog", "li", "tr", "td", "th", "tbody", "thead", "table", "details", "summary"])
@@ -12,30 +12,42 @@ const hidden = (el: ElementSnapshot): boolean => el.attributes["inert"] !== unde
 const squash = (text: string): string => text.replace(/\s/g, "")
 const dialog = (el: ElementSnapshot): boolean => el.attributes["aria-modal"] === "true" || /^(?:alert)?dialog$/.test(el.attributes["role"] ?? "")
 	|| (el.tag === "dialog" && el.attributes["open"] !== undefined)
+const exactHidden = (e: ElementSnapshot): boolean => e.attributes["inert"] !== undefined || e.attributes["aria-hidden"] === "true"
+const classes = (e: ElementSnapshot): readonly string[] => (e.attributes["class"] ?? "").split(/\s+/).filter(Boolean)
+const shown = (s: PageSnapshot, e: ElementSnapshot): boolean => [e, ...ancestors(s, e)].every(n => styleOf(n, "display") !== "none") &&
+	styleOf(e, "visibility") !== "hidden" && e.rect.width > 0 && e.rect.height > 0
+const source = (e: ElementSnapshot): boolean => ["script", "style", "noscript", "template"].includes(e.tag)
 
-function structural(el: ElementSnapshot): boolean {
+// Contrast normalizes ARIA values and splits punctuation; typography matches literal roles and class tokens.
+type Pass = "contrast" | "typography"
+function structural(el: ElementSnapshot, pass: Pass): boolean {
+	if (el.rect.width < 120 || el.rect.height < 80) return false
 	if (skippedTags.has(el.tag) || el.attributes["aria-modal"] !== undefined || el.attributes["data-aria-hidden"] !== undefined
 		|| ["fixed", "sticky"].includes(styleOf(el, "position"))) return false
-	const roles = (el.attributes["role"] ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean)
+	const rawRole = el.attributes["role"] ?? ""
+	const roles = (pass === "contrast" ? rawRole.toLowerCase() : rawRole).split(/\s+/).filter(Boolean)
 	if (!roles.every((role) => ["presentation", "none", "img", "figure", "group"].includes(role))) return false
-	const parts = [el.attributes["class"], el.attributes["id"]].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/)
-	return !parts.some((part) => skippedParts.has(part))
+	const parts = [el.attributes["class"], el.attributes["id"]].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()
+	return !parts.split(pass === "contrast" ? /[^a-z0-9]+/ : /[\s_-]+/).some(part => skippedParts.has(part))
 }
 
-function hasPeer(snapshot: PageSnapshot, el: ElementSnapshot): boolean {
+function hasPeer(snapshot: PageSnapshot, el: ElementSnapshot, pass: Pass): boolean {
 	const text = squash(el.text)
-	if (text && ancestors(snapshot, el).some((node) => squash(node.attributes["aria-label"] ?? "").includes(text))) return true
-	const parent = el.parent === null ? undefined : snapshot.elements[el.parent]
+	if (text && [...ancestors(snapshot, el)].some((node) => squash(node.attributes["aria-label"] ?? "").includes(text))) return true
+	const parent = parentOf(snapshot, el)
 	if (!parent) return false
-	const classes = (el.attributes["class"] ?? "").split(/\s+/).filter(Boolean)
-	return childrenOf(snapshot, parent).some((peer) => {
-		if (peer === el) return false
-		const same = peer.tag === el.tag && classes.every((c) => (peer.attributes["class"] ?? "").split(/\s+/).includes(c))
-			&& (classes.length === 0) === ((peer.attributes["class"] ?? "").trim() === "")
-		if (same && isRendered(snapshot, peer) && !hidden(peer)) return true
+	const own = classes(el)
+	return childrenOf(snapshot, parent).some(peer => {
+		if (pass === "contrast" ? peer === el : peer.index === el.index) return false
 		if (text && squash(peer.text) === text) return true
+		const visible = pass === "contrast" ? !hidden(peer) && isRendered(snapshot, peer) : !exactHidden(peer) && shown(snapshot, peer)
+		if (!visible) return false
+		const theirs = classes(peer)
+		if (el.tag === peer.tag && own.every(c => theirs.includes(c)) && (own.length === 0) === (theirs.length === 0)) return true
+		if (pass === "typography" && source(peer)) return false
 		const picture = /\b(?:demo|demonstration|illustrat\w*|interface|screen ?shots?|mock-?ups?|graphic|animation|animated|preview|image|video|visual|diagram|depict\w*|shows|showing|displayed)\b/i.test(peer.text)
-		return !hidden(peer) && isRendered(snapshot, peer) && peer.text.trim() !== "" && !picture && (peer.rect.width <= 1 || peer.rect.height <= 1)
+		return !picture && peer.text.trim() !== "" && (peer.rect.width <= 1 || peer.rect.height <= 1 ||
+			pass === "typography" && /sr-only|visually-?hidden/.test(theirs.join(" ")))
 	})
 }
 
@@ -44,7 +56,7 @@ export function mockupRoots(snapshot: PageSnapshot): ReadonlyMap<number, "declar
 	const pageChars = snapshot.elements.filter((el) => isRendered(snapshot, el)).reduce((sum, el) => sum + squash(el.ownText).length, 0)
 	const modals = snapshot.elements.filter((el) => dialog(el) && !hidden(el) && isRendered(snapshot, el))
 	for (const el of snapshot.elements) {
-		if (el.rect.width < 120 || el.rect.height < 80 || !structural(el)) continue
+		if (!structural(el, "contrast")) continue
 		if (/\b(?:screen ?shots?|screen ?captures?|screencaps?|illustrations?|mock-?ups?)\b|\bpreview of\b/i.test(el.attributes["aria-label"] ?? "")) {
 			roots.set(el.index, "labelled")
 		}
@@ -54,10 +66,32 @@ export function mockupRoots(snapshot: PageSnapshot): ReadonlyMap<number, "declar
 		const fields = nodes.filter((node) => ["input", "select", "textarea"].includes(node.tag) && node.attributes["type"] !== "hidden").length
 		const runs = nodes.filter((node) => isRendered(snapshot, node) && node.ownText.trim() !== "")
 		const links = runs.filter((node) => [node, ...ancestors(snapshot, node)].some((host) => nodes.includes(host) && host.tag === "a" && (host.attributes["href"] ?? "").trim() !== "")).length
-		if (runs.length < 3 || fields >= 2 || (fields >= 1 && nodes.some((node) => node.tag === "label")) || links * 2 >= runs.length || hasPeer(snapshot, el)) continue
+		if (runs.length < 3 || fields >= 2 || (fields >= 1 && nodes.some((node) => node.tag === "label")) || links * 2 >= runs.length || hasPeer(snapshot, el, "contrast")) continue
 		if (modals.some((modal) => !nodes.includes(modal) && ![...ancestors(snapshot, el)].includes(modal))) continue
 		const chars = runs.reduce((sum, node) => sum + squash(node.ownText).length, 0)
 		if (pageChars > 0 && chars * 2 < pageChars) roots.set(el.index, "declared")
 	}
 	return roots
+}
+
+export function declaredMockup(s: PageSnapshot, e: ElementSnapshot): boolean {
+	const readable = (n: ElementSnapshot) => !source(n) && styleOf(n, "visibility") !== "hidden" &&
+		[n, ...ancestors(s, n)].every(a => styleOf(a, "display") !== "none")
+	return [e, ...ancestors(s, e)].some(root => {
+		if (!exactHidden(root) || !structural(root, "typography") || [...ancestors(s, root)].some(n => textTags.has(n.tag))) return false
+		const nodes = [root, ...descendants(s, root)]
+		if (nodes.length > 3000 || nodes.some(n => n.tag === "h1")) return false
+		const runs = nodes.filter(n => readable(n) && n.ownText.trim() !== "")
+		if (runs.length < 3) return false
+		const fields = nodes.filter(n => ["input", "select", "textarea"].includes(n.tag) && (n.tag !== "input" || n.attributes["type"] !== "hidden"))
+		const links = runs.filter(n => [n, ...ancestors(s, n)].some(a => a.tag === "a" && (a.attributes["href"] ?? "").trim() !== ""))
+		if (fields.length >= 2 || (fields.length >= 1 && nodes.some(n => n.tag === "label")) || links.length * 2 >= runs.length) return false
+		if (hasPeer(s, root, "typography")) return false
+		if (s.elements.some(n => dialog(n) && !exactHidden(n) && shown(s, n) &&
+			![n, ...ancestors(s, n)].some(a => a.index === root.index) &&
+			![root, ...ancestors(s, root)].some(a => a.index === n.index))) return false
+		const pageChars = s.elements.filter(readable).reduce((count, n) => count + squash(n.ownText).length, 0)
+		const ownChars = runs.reduce((count, n) => count + squash(n.ownText).length, 0)
+		return pageChars > 0 && ownChars * 2 < pageChars
+	})
 }

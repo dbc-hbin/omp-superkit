@@ -5,7 +5,6 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { taskWorkerSelection } from "../src/request/host";
 import { rewriteToolGuidancePayload } from "../src/request/payload";
 import { renderPreset } from "../src/request/presets";
 import { superDirective } from "../src/workflows/super";
@@ -404,7 +403,6 @@ try {
       }
       assert.equal(baseRole, profile.prompt.trimEnd(), `${current.name}: guidance must preserve the model-specific role`);
       presetRegions++;
-      const workerSelectionInSystem = system.includes(taskWorkerSelection);
       let evalSchema: Record<string, unknown> | undefined;
       let editSchema: Record<string, unknown> | undefined;
       if (isChat) {
@@ -413,7 +411,7 @@ try {
         assert.deepEqual(body.tools, after.tools, `${current.name}: observed final schemas must reach the actual provider`);
         assert.deepEqual(toolSchemas(body.tools), toolSchemas(original), `${current.name}: original wire roster, schemas and metadata must stay intact`);
         // Only the model-preset guidance pass may adapt native descriptions.
-        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", role, { workerSelectionInSystem }),
+        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", role),
           `${current.name}: code mode must not add a catalog or otherwise rewrite native tool descriptions`);
         evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
         editSchema = original.find(tool => tool.function.name === "edit")?.function.parameters;
@@ -432,7 +430,7 @@ try {
         const wireDeclarations = body.tools.flatMap(group => group.functionDeclarations);
         assert.deepEqual(wireDeclarations.map(({ description: _, ...definition }) => definition),
           originalDeclarations.map(({ description: _, ...definition }) => definition), "Google declaration schemas must stay intact");
-        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", role, { workerSelectionInSystem }));
+        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", role));
         evalSchema = wireDeclarations.find(tool => tool.name === "eval")?.parametersJsonSchema;
         editSchema = wireDeclarations.find(tool => tool.name === "edit")?.parametersJsonSchema;
       }

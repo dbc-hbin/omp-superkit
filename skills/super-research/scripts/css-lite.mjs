@@ -13,33 +13,28 @@ function stripComments(css) {
 	return css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "")
 }
 
+function quoteEnd(text, start) {
+	let end = start + 1
+	while (end < text.length && text[end] !== text[start]) end += text[end] === "\\" ? 2 : 1
+	return end
+}
+
 /** Split on `separator` outside quotes and parentheses. */
 function splitTopLevel(text, separator) {
 	const parts = []
 	let depth = 0
-	let quote = null
-	let current = ""
+	let start = 0
 	for (let i = 0; i < text.length; i++) {
 		const ch = text[i]
-		if (quote) {
-			if (ch === "\\") current += ch + (text[++i] ?? "")
-			else {
-				if (ch === quote) quote = null
-				current += ch
-			}
-			continue
-		}
-		if (ch === '"' || ch === "'") quote = ch
+		if (ch === '"' || ch === "'") i = quoteEnd(text, i)
 		else if (ch === "(") depth++
 		else if (ch === ")") depth = Math.max(0, depth - 1)
 		else if (ch === separator && depth === 0) {
-			parts.push(current)
-			current = ""
-			continue
+			parts.push(text.slice(start, i))
+			start = i + 1
 		}
-		current += ch
 	}
-	parts.push(current)
+	parts.push(text.slice(start))
 	return parts
 }
 
@@ -65,36 +60,31 @@ export function scanRules(css) {
 	const src = stripComments(css)
 	const slots = []
 	const stack = []
-	let buffer = ""
+	let start = 0
 	for (let i = 0; i < src.length; i++) {
 		const ch = src[i]
 		if (ch === '"' || ch === "'") {
-			let end = i + 1
-			while (end < src.length && src[end] !== ch) end += src[end] === "\\" ? 2 : 1
-			buffer += src.slice(i, end + 1)
-			i = end
+			i = quoteEnd(src, i)
 		} else if (ch === "{") {
-			const pieces = splitTopLevel(buffer, ";")
+			const pieces = splitTopLevel(src.slice(start, i), ";")
 			const prelude = pieces.pop().trim()
 			const frame = stack.at(-1)
 			if (frame && pieces.length) frame.body += `${pieces.join(";")};`
 			const group = GROUP_AT.test(prelude)
 			const slot = group ? -1 : slots.push(null) - 1
 			stack.push({ prelude, group, slot, body: "" })
-			buffer = ""
+			start = i + 1
 		} else if (ch === "}") {
 			const frame = stack.pop()
 			if (frame && !frame.group) {
 				const atChain = stack.filter((entry) => entry.group).map((entry) => entry.prelude)
-				const rule = { selector: frame.prelude, declarations: parseDeclarations(frame.body + buffer) }
+				const rule = { selector: frame.prelude, declarations: parseDeclarations(frame.body + src.slice(start, i)) }
 				if (atChain.length) rule.atRule = atChain.join(" ")
 				slots[frame.slot] = rule
 			}
-			buffer = ""
+			start = i + 1
 		} else if (ch === ";" && stack.length === 0) {
-			buffer = ""
-		} else {
-			buffer += ch
+			start = i + 1
 		}
 	}
 	return slots.filter(Boolean)

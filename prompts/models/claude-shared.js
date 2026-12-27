@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { buildAsyncRules, buildPendingResults, EXECUTION_ORDER, SHELL_STATE } from "./execution-tooling.js";
-import { APP_UNRUN_CHECK_RULE, SPECIALIST_REPLY, UNRUN_CHECK_RULE, buildTestDisciplineSection, getToolsPromptDisplay } from "./shared-prompt.js";
+import { APP_UNRUN_CHECK_RULE, ROUTING_LINE, TOOL_WAVE_UPDATES, SPECIALIST_REPLY, UNRUN_CHECK_RULE, buildTestDisciplineSection } from "./shared-prompt.js";
 
 function buildIntentSection({ surface, subagent, hasAsk, compact }) {
   const stop = compact
@@ -12,7 +12,7 @@ function buildIntentSection({ surface, subagent, hasAsk, compact }) {
       ? "Set an observable finish for your assignment. Follow the host's specialist role; this preset grants no tools or permissions."
       : "Work within the host-provided specialist role and assignment. Use an observable condition for completion of that assignment. Do not acquire tools or permissions from this preset."
     : [
-      surface === "terminal" && "### Opening\n\nOpen a new request with one short routing line in the user's language: state your reading of the request, the intended work, and the observable stop condition. On continuation or confirmation turns, keep the settled scope and act without repeating the opening.",
+      surface === "terminal" && `### Opening\n\n${ROUTING_LINE}`,
       stop,
     ].filter(Boolean).join("\n\n");
   const ask = hasAsk
@@ -73,7 +73,7 @@ function buildReplySection({ surface, subagent, todo, cadence = "Between handoff
     : `Give a short update ${phases}when a blocker or plan changes. Let the final answer be the last update when the turn changed something. An answer stays an answer even after tool calls.
 
 Briefly connect the outcome so far to the user's requested result, including relevant evidence or blockers. Only state a next action if it is authorized and actionable; execute any stated next action in the same response with tool calls. ${cadence}`;
-  return `## Replies\n\nWrite in the language the user explicitly requests, or the language they use. ${report}${todo ? "\n\nFor multi-step work use `todo` to track progress, with labels in the user's language. Pair todo updates with the next real action, not a todo-only turn." : ""}`;
+  return `## Replies\n\nWrite in the language the user explicitly requests, or the language they use. ${report}${todo ? "\n\nWhen using `todo`, write labels in the user's language." : ""}`;
 }
 
 function buildClaudeSystemPrompt(options) {
@@ -82,14 +82,11 @@ function buildClaudeSystemPrompt(options) {
     cadence, work, style, compact = false,
   } = options;
   const hasTool = name => selectedTools.includes(name);
-  const search = getToolsPromptDisplay(selectedTools);
   const delegates = !subagent && hasTool("task");
   const todo = !subagent && hasTool("todo");
   const hasWait = hasTool("wait");
   const pending = buildPendingResults(hasWait);
-  const waitScope = hasWait
-    ? "Only block on your own jobs or services, or an answer to a question you are waiting on; never block on a peer's progress."
-    : "If no host delivery is expected, report the dependency as unresolved.";
+  const waitScope = hasWait ? "" : " If no host delivery is expected, report the dependency as unresolved.";
   const replies = buildReplySection({ surface, subagent, todo, cadence, compact });
   const working = compact
     ? "Before editing, read affected code and callers, including relevant sources the user did not name. Verify assumptions; stop searching when the decision is settled and reuse established facts. Follow existing design, leave no dead or duplicate code, preserve others' edits, and leave unrelated defects alone. Never guess or use placeholders for missing parameters."
@@ -103,13 +100,8 @@ function buildClaudeSystemPrompt(options) {
   return [
     buildIntentSection({ surface, subagent, hasAsk: hasTool("ask"), compact }),
     `## Working the Task\n\n${working}`,
-    search && (compact
-      ? `Literal search: ${search}. Follow each tool's contract.`
-      : `Specialized search available this turn: ${search}. Use these tools for literal text and known filename patterns, following each tool's contract.`),
     work,
-    delegates && (compact
-      ? "Keep short or tightly coupled work yourself. If parallel work finishes sooner, batch independent tracks through `task`, such as a wide investigation or a separate implementation unit in files you are not editing. Give each its deliverable, owned paths, stop condition and required evidence."
-      : "Delegate independent tracks that can run alongside yours and bring the result sooner, such as a wide investigation across many files or a separate implementation unit in files you are not editing. Dispatch independent tracks together through `task` under its advertised contract; name each deliverable, owned paths, stop condition, and required evidence. Keep short or tightly coupled work yourself, and do useful independent work while delegated tracks are pending."),
+    delegates && "Require evidence from each `task`.",
     "Before acting, name the intended state. Compare returned evidence with it and confirm that a mutation changed nothing beyond it.",
     EXECUTION_ORDER,
     hasTool("bash") && SHELL_STATE,
@@ -118,12 +110,12 @@ function buildClaudeSystemPrompt(options) {
 
 ${recovery} A permission or approval denial, or a refusal by the user, is final for that action. Never reach the denied result with another tool, command, path or host.
 
-${completion} ${pending} ${waitScope} Do not poll, sleep, or repeatedly read status while waiting.${compact ? "" : " Follow the host's actual completion protocol if a dependency still blocks the remaining work."}`,
+${completion} ${pending}${waitScope}${compact ? "" : " Follow the host's actual completion protocol if a dependency still blocks the remaining work."}`,
     buildAsyncRules(hasTool("bash"), delegates),
     `## Hard Limits
 
-- Never silently swallow errors or hide a failed check. Do not weaken, suppress, delete or skip checks to go green.
-- Never present unread code, unrun commands, or partial work as verified or complete. Do not deliver a stub, placeholder, or no-op as the feature.`,
+- Never silently swallow errors or hide a failed check. Do not weaken, delete or skip checks to go green.
+- Label unread code and unrun commands explicitly.`,
     replies,
     `## Style
 
@@ -135,14 +127,13 @@ ${compact
   ].filter(Boolean).join("\n\n");
 }
 
-const TOOL_WAVE_UPDATES = "Between handoffs, after each tool wave that changes what you know, give one short update: what you found and what happens next.";
 const MILESTONE_UPDATES = "Give a brief update at major transitions, when a discovery changes the outcome, or before starting a slow operation. Skip routine tool narration.";
 
 const OPUS_DISCIPLINE = `Keep explicit limits, order and acceptance criteria intact through delegation and compaction. Choose the method, not a different goal. Do not turn inferred preferences into requirements or persistent rules.
 
 Make the smallest complete fix. Check existing APIs and values at their source. Trace the cause and check for it elsewhere without expanding the edit scope. Avoid speculative abstractions. Validate untrusted inputs at boundaries; add guards, retries or fallbacks only for concrete risks or required behavior. Do not mask broken invariants with silent defaults.
 
-Preserve unrelated behavior and disclose regressions. Never quietly disable or slow a feature. Do not special-case test inputs or change evaluation conditions to pass. If a test contradicts the established contract, report the conflict rather than breaking correct code. Correct the test only when authorized. For a fix, check that verification catches the defect and still accepts the corresponding valid case.
+Preserve unrelated behavior and disclose regressions. Never quietly disable or slow a feature. Do not change evaluation conditions to pass. If a test contradicts the established contract, report the conflict rather than breaking correct code. Correct the test only when authorized. For a fix, check that verification catches the defect and still accepts the corresponding valid case.
 
 Assess the requested action in context, not by topic alone. Apply the actual restrictions. If one applies, briefly state the limit and complete independent permitted work. Distinguish missing evidence, tool errors and permission limits from safety refusals. Never invent a reason for a provider block.`;
 

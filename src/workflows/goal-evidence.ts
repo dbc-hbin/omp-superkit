@@ -140,14 +140,7 @@ function processOutput(payload: string, failed: boolean): string | undefined {
   if (output && !/^\(no output(?:, exit code 0)?\)$/.test(output)) return output;
 }
 
-function customEvidence(message: {
-  readonly customType?: unknown;
-  readonly attribution?: unknown;
-  readonly display?: unknown;
-  readonly excludeFromContext?: unknown;
-  readonly content?: unknown;
-  readonly details?: unknown;
-}, time: number): Evidence | undefined {
+function customEvidence(message: SuperSessionEntry | Record<string, unknown>, time: number): Evidence | undefined {
   if (message.display !== true || (message.excludeFromContext !== undefined && message.excludeFromContext !== false)) return;
   const text = nativeText(message.content);
   if (!text?.trim()) return;

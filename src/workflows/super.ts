@@ -177,6 +177,13 @@ export function visibleSuperText(text: string): string {
     .replace(/\b(?:do\s+not|don['\u2019]t|dont|never)\s+(?:load|use|run|invoke|start|trigger|arm|enable)\b[^.;:!?\n]*?(?=[.;:!?\n]|\s(?:but|then|instead|however)\b|\s[\u2014\u2013-]\s|$)/gi, mask);
 }
 
+function workflowPrefix(text: string) {
+  for (const workflow of workflows) {
+    const match = workflow.pattern.exec(text);
+    if (match) return { workflow, length: match[0].length };
+  }
+}
+
 /** Preserve workflow identity while excluding expanded skill reference prose. */
 export function superRequest(prompt: string): { text: string; workflow?: string; invocationLength: number; literalTask?: true } {
   let text = prompt;
@@ -184,6 +191,7 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
   let invocationLength = 0;
   const expanded = nativeSkillInvocation(prompt);
   const skill = /^\s*\[IMPORTANT:\s*User invoked the "([^"\r\n]+)" skill;/.exec(prompt);
+  const command = slashSkill.exec(prompt);
   if (expanded) {
     text = expanded.args;
     workflow = expanded.name;
@@ -191,28 +199,15 @@ export function superRequest(prompt: string): { text: string; workflow?: string;
     // Keep intent classification for abbreviated envelopes; they do not deduplicate pointers.
     text = prompt.trimEnd().match(/\r?\n\[Skill directory: [^\r\n]+\]\r?\nResolve relative paths in this skill[^\r\n]*(?:\r?\nUser: ([\s\S]*))?$/)?.[1] ?? "";
     workflow = skill[1];
+  } else if (command) {
+    text = prompt.slice(command[0].length);
+    workflow = command[1];
   } else {
-    const command = slashSkill.exec(prompt);
-    if (command) {
-      text = prompt.slice(command[0].length);
-      workflow = command[1];
-    } else {
-      const visible = visibleSuperText(prompt);
-      const stack = superstackPrefix(visible);
-      if (stack) {
-        workflow = "superstack";
-        invocationLength = stack.length;
-      } else {
-        for (const candidate of workflows) {
-          const match = candidate.pattern.exec(visible);
-          if (!match) continue;
-          workflow = candidate.name;
-          invocationLength = match[0].length;
-          break;
-        }
-        if (!workflow) invocationLength = nativeGoalInvocation.exec(visible)?.[0].length ?? 0;
-      }
-    }
+    const visible = visibleSuperText(prompt);
+    const stack = superstackPrefix(visible);
+    const match = stack ? undefined : workflowPrefix(visible);
+    workflow = stack ? "superstack" : match?.workflow.name;
+    invocationLength = stack?.length ?? match?.length ?? nativeGoalInvocation.exec(visible)?.[0].length ?? 0;
   }
   // In a text transformation, command-like arguments are the material to rewrite.
   if (workflow && literalTaskWorkflows.has(workflow)) return { text, workflow, invocationLength, literalTask: true };
@@ -281,21 +276,18 @@ export function registerSuper(pi: SuperApi, {
   const routeWorkflowInput = (text: string, ctx: SuperContext, source?: InputEvent["source"]): InputEventResult | undefined => {
     if (ctx.agent.kind !== "main" || pi.getFlag("super-workflows-disabled")) return;
     const visible = visibleSuperText(text);
-    for (const workflow of workflows) {
-      if (!workflow.nativeKeyword) continue;
-      const match = workflow.pattern.exec(visible);
-      if (!match) continue;
-      const end = match[0].length;
-      const args = text.slice(end);
-      // The TUI dispatches the exact slash command before the plan guard can enter native mode.
-      const dispatchPlan = source === "interactive" && workflow.name === "super-plan";
-      if (!dispatchPlan && !/^(?:\s|$)/.test(visible.slice(end))) return;
-      const command = dispatchPlan ? "/super-plan" : text.slice(0, end);
-      // An explicit native word owns selection. Otherwise put the trigger before any fenced arguments.
-      const trigger = nativeKeyword.test(args) ? "" : " " + workflow.nativeKeyword;
-      const separator = dispatchPlan && args && !args.startsWith(" ") ? " " : "";
-      return { text: command + trigger + separator + args };
-    }
+    const match = workflowPrefix(visible);
+    if (!match?.workflow.nativeKeyword) return;
+    const { workflow, length: end } = match;
+    const args = text.slice(end);
+    // The TUI dispatches the exact slash command before the plan guard can enter native mode.
+    const dispatchPlan = source === "interactive" && workflow.name === "super-plan";
+    if (!dispatchPlan && !/^(?:\s|$)/.test(visible.slice(end))) return;
+    const command = dispatchPlan ? "/super-plan" : text.slice(0, end);
+    // An explicit native word owns selection. Otherwise put the trigger before any fenced arguments.
+    const trigger = nativeKeyword.test(args) ? "" : " " + workflow.nativeKeyword;
+    const separator = dispatchPlan && args && !args.startsWith(" ") ? " " : "";
+    return { text: command + trigger + separator + args };
   };
 
   for (const event of ["session_start", "session_switch", "session_branch", "session_tree"] as const) pi.on(event, async (_payload, ctx) => {
@@ -315,24 +307,24 @@ export function registerSuper(pi: SuperApi, {
   });
   pi.on("session_compact", () => { rearmed = armed; });
   const routeInput = (event: InputEvent, ctx: SuperContext) => {
-    if (event.source !== "extension") {
-      // A fresh request does not inherit a previous run's disk authorization.
-      // In-flight follow-ups, unlike idle input, may belong to the same run.
-      if (ctx.agent.kind === "main" && ctx.isIdle?.() && !/^\/(?:stop|resume)-continuation\b/i.test(event.text.trim()) &&
-        continuationIntent(event.text) !== "continue") continuation.clearDisk(ctx);
-      const stackInput = stack.input(event.text, ctx);
-      if (stackInput) {
-        if ("text" in stackInput) inputSource = event.source;
-        return stackInput;
-      }
+    if (event.source === "extension") {
+      inputSource = event.source;
+      return;
+    }
+    // A fresh request does not inherit a previous run's disk authorization.
+    // In-flight follow-ups, unlike idle input, may belong to the same run.
+    if (ctx.agent.kind === "main" && ctx.isIdle?.() && !/^\/(?:stop|resume)-continuation\b/i.test(event.text.trim()) &&
+      continuationIntent(event.text) !== "continue") continuation.clearDisk(ctx);
+    const stackInput = stack.input(event.text, ctx);
+    if (stackInput) {
+      if ("text" in stackInput) inputSource = event.source;
+      return stackInput;
     }
     inputSource = event.source;
-    if (event.source !== "extension") {
-      // New input can renew the turn limit, not make an unchanged checkpoint new.
-      consecutiveContinuations = 0;
-      continuation.expectGoal(ctx, undefined);
-    }
-    const connected = event.source === "extension" ? undefined : routeWorkflowInput(event.text, ctx, event.source);
+    // New input can renew the turn limit, not make an unchanged checkpoint new.
+    consecutiveContinuations = 0;
+    continuation.expectGoal(ctx, undefined);
+    const connected = routeWorkflowInput(event.text, ctx, event.source);
     if (connected) return connected;
     // Native /goal is a TUI command; RPC text would only persist a fake command.
     if (ctx.agent.kind !== "main" || event.source !== "interactive" || pi.getFlag("super-disabled") ||

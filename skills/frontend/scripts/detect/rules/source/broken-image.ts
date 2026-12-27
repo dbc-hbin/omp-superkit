@@ -1,7 +1,7 @@
-import { extensionOf } from "../../core/source"
+import { extensionOf, positionAt } from "../../core/source"
 import type { SourceRule } from "../../rule"
 import { imageTags, missingImageSource } from "./support/image-tags"
-import { sheetExtensions, sourceExtensions, sourceHit, stripComments } from "./support/source-text"
+import { sheetExtensions, sourceExtensions, stripComments } from "./support/source-text"
 
 export const brokenImage: SourceRule = {
 	meta: { id: "broken-image", name: "Broken or placeholder image", category: "quality", severity: "warning", engine: "source", description: "An image tag has no statically usable source or source set.", fixHint: "Supply a real image source or remove the unused image element." },
@@ -11,6 +11,10 @@ export const brokenImage: SourceRule = {
 		if (sheetExtensions.includes(ext)) return []
 		const script = ["js", "jsx", "ts", "tsx", "mjs", "cjs"].includes(ext)
 		const text = stripComments(file.text, script)
-		return imageTags(text, script).filter((hit) => missingImageSource(hit.tag, ext)).map((hit) => sourceHit(file.text, hit.offset, "Image has no source", hit.tag.slice(0, 100)))
+		return imageTags(text, script).filter(({ tag }) => missingImageSource(tag, ext)).map(({ tag, offset }) => ({
+			...positionAt(file.text, offset),
+			message: "Image has no source",
+			snippet: tag.slice(0, 100),
+		}))
 	},
 }

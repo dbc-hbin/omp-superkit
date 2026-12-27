@@ -1,5 +1,51 @@
 // SPDX-License-Identifier: MIT
 
+const CLAUDE_PRESET_VERSIONS = new Set([
+  "fable-5-2", "fable-5-1", "fable-5",
+  "opus-5-6", "opus-5-5", "opus-5",
+  "sonnet-5-6", "sonnet-5-5", "haiku-5-5",
+]);
+
+function claudePresetName(identity) {
+  if (!identity) return;
+  const { family, major, minor } = identity;
+  const base = `${family}-${major}`;
+  const exact = `${base}-${minor}`;
+  if (minor !== undefined && CLAUDE_PRESET_VERSIONS.has(exact)) return `claude-${exact}`;
+  if (CLAUDE_PRESET_VERSIONS.has(base)) return `claude-${base}`;
+}
+
+// undefined is unrecognized; null is recognized but must not fall back to metadata.
+export function resolveModelAlias(model, claudeCorroboration) {
+  const swe = resolveSWEPreset(model.id);
+  if (swe !== undefined) return swe;
+  const claude = extractClaudeModel(model.id, { provider: model.provider, corroboration: claudeCorroboration });
+  if (claude !== undefined) return claudePresetName(claude) ?? null;
+  if (isGpt62Model(model)) return "gpt-6.2";
+  if (isGpt63AstraModel(model)) return "gpt-6.3-astra";
+  if (isGpt6FamilyModel(model)) return "gpt-6-astra";
+  const gpt5Version = extractGpt5Version(model.id);
+  if (gpt5Version !== undefined) return gpt5Version;
+  const kimiK3Version = extractKimiK3Version(model.id);
+  if (kimiK3Version !== undefined) return kimiK3Version;
+
+  // First match wins: the 0731 snapshot and the official 4.1 alias both
+  // overlap the generic DeepSeek V4 Flash matcher.
+  // Retired IDs still match null so conflicting metadata cannot select a preset.
+  if (isKimiK28Model(model)) return "kimi-k2-8";
+  if (isKimiK27Model(model)) return "kimi-k2-7";
+  if (isKimiK26Model(model)) return null;
+  if (usesGlm53Preset(model)) return "glm-5.3";
+  if (isGlm52Model(model)) return null;
+  if (isDeepseekV4Flash0731Model(model)) return "deepseek-v4-flash-0731";
+  if (isDeepseekV41FlashModel(model)) return "deepseek-v4-1-flash";
+  if (isDeepseekV4FlashModel(model)) return "deepseek-v4-flash";
+  if (isDeepseekV4ProModel(model)) return "deepseek-v4-pro";
+  if (isGrok47Model(model)) return "grok-4.7";
+  if (isGrok46Model(model)) return "grok-4.6";
+  if (isGrok45Model(model)) return null;
+}
+
 function normalizeModelId(modelId) {
   return modelId.toLowerCase().replace(/\s+/g, "-");
 }

@@ -128,90 +128,56 @@ def discover_files(inputs: Iterable[Path]) -> list[Path]:
     return sorted(seen)
 
 
-def is_any_node(node: ast.AST) -> bool:
+def _name(node: ast.expr | None) -> str | None:
     if isinstance(node, ast.Name):
-        return node.id == "Any"
+        return node.id
     if isinstance(node, ast.Attribute):
-        return node.attr == "Any"
+        return node.attr
+    return None
+
+
+def _enabled(decorator: ast.expr, keyword: str) -> bool:
+    if isinstance(decorator, ast.Call):
+        for kw in decorator.keywords:
+            if kw.arg == keyword and isinstance(kw.value, ast.Constant):
+                return bool(kw.value.value)
     return False
 
 
-def is_cast_callable(node: ast.AST) -> bool:
-    if isinstance(node, ast.Name):
-        return node.id == "cast"
-    if isinstance(node, ast.Attribute):
-        return node.attr == "cast"
+def _asserts_never(case: ast.match_case) -> bool:
+    pattern = case.pattern
+    if not isinstance(pattern, ast.MatchAs):
+        return False
+    inner = pattern.pattern
+    if inner is not None and not (
+        isinstance(inner, ast.MatchAs) and inner.pattern is None and inner.name is None
+    ):
+        return False
+    return any(
+        isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call)
+        and _name(stmt.value.func) == "assert_never"
+        for stmt in case.body
+    )
+
+
+def _variant(test: ast.expr) -> bool:
+    if isinstance(test, ast.Call):
+        return isinstance(test.func, ast.Name) and test.func.id == "isinstance"
+    return (
+        isinstance(test, ast.Compare) and len(test.ops) == 1
+        and isinstance(test.ops[0], (ast.Eq, ast.Is))
+        and (isinstance(test.left, ast.Attribute) or isinstance(test.comparators[0], ast.Attribute))
+    )
+
+
+def _variant_chain(node: ast.If) -> bool:
+    if not _variant(node.test):
+        return False
+    while len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+        node = node.orelse[0]
+        if _variant(node.test):
+            return True
     return False
-
-
-def find_node_violations(tree: ast.AST, file: Path) -> list[Violation]:
-    violations: list[Violation] = []
-
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and is_cast_callable(node.func)
-            and node.args
-            and is_any_node(node.args[0])
-        ):
-            violations.append(_at_node(
-                "cast-any", file, node,
-                "cast(Any, ...) - narrow with isinstance/TypeGuard or use a Protocol/TypedDict",
-            ))
-
-        if isinstance(node, ast.ExceptHandler):
-            if node.type is None:
-                violations.append(_at_node(
-                    "bare-except", file, node,
-                    "bare `except:` - catch the narrowest exception you mean",
-                ))
-
-            if len(node.body) != 1:
-                continue
-
-            body = node.body[0]
-            if isinstance(body, ast.Pass):
-                violations.append(_at_node(
-                    "silent-except", file, body,
-                    "silent `except: pass` - log, re-raise, or actually handle the error",
-                ))
-            elif (
-                isinstance(body, ast.Expr)
-                and isinstance(body.value, ast.Constant)
-                and body.value.value is Ellipsis
-            ):
-                violations.append(_at_node(
-                    "silent-except", file, body,
-                    "silent `except: ...` - log, re-raise, or actually handle the error",
-                ))
-
-    return violations
-
-
-def find_import_violations(tree: ast.AST, source_lines: list[str], file: Path) -> list[Violation]:
-    violations: list[Violation] = []
-
-    def line_text(lineno: int) -> str:
-        index = lineno - 1
-        return source_lines[index] if 0 <= index < len(source_lines) else ""
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):  # noqa: IF_VARIANT_OK  — filtering walk, not closed union
-            modules = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            modules = [node.module or ""]
-        else:
-            continue
-
-        for module in modules:
-            ban = BANNED_IMPORTS.get(module.partition(".")[0])
-            if ban is None:
-                continue
-            rule, opt_re, message = ban
-            if not opt_re.search(line_text(node.lineno)):
-                violations.append(_at_node(rule, file, node, message))
-
-    return violations
 
 
 def find_comment_violations(source: str, file: Path) -> list[Violation]:
@@ -237,318 +203,6 @@ def find_comment_violations(source: str, file: Path) -> list[Violation]:
             line=tok.start[0],
             col=tok.start[1] + match.start() + 1,
             message=f"`# {kind}: ignore` - fix the underlying type instead",
-        ))
-    return violations
-
-
-# ─────────────────────────────────────────────────────────────────
-# Rust-like pattern checks
-# ─────────────────────────────────────────────────────────────────
-
-
-def _has_keyword(decorator_node: ast.Call, keyword: str) -> bool | None:
-    """Check if a decorator call has a specific keyword argument.
-
-    Returns True if keyword is True, False if keyword is False or absent, None if not a Call.
-    """
-    for kw in decorator_node.keywords:
-        if kw.arg == keyword and isinstance(kw.value, ast.Constant):
-            return bool(kw.value.value)
-    return False
-
-
-def _is_dataclass_decorator(node: ast.expr) -> tuple[bool, ast.Call | None]:
-    """Return (is_dataclass, call_node_or_None)."""
-    if isinstance(node, ast.Name) and node.id == "dataclass":
-        return True, None
-    if isinstance(node, ast.Attribute) and node.attr == "dataclass":
-        return True, None
-    if isinstance(node, ast.Call):
-        inner, _ = _is_dataclass_decorator(node.func)
-        if inner:
-            return True, node
-    return False, None
-
-
-def find_dataclass_violations(
-    tree: ast.Module, source_lines: list[str], file: Path,
-) -> list[Violation]:
-    """Check @dataclass decorators for frozen=True and slots=True."""
-    violations: list[Violation] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ClassDef):
-            continue
-        for dec in node.decorator_list:
-            is_dc, call_node = _is_dataclass_decorator(dec)
-            if not is_dc:
-                continue
-
-            # Get the line of the decorator for opt-out check
-            dec_line = source_lines[dec.lineno - 1] if dec.lineno <= len(source_lines) else ""
-
-            if call_node is not None:
-                has_frozen = _has_keyword(call_node, "frozen")
-                has_slots = _has_keyword(call_node, "slots")
-            else:
-                # bare @dataclass with no arguments
-                has_frozen = False
-                has_slots = False
-
-            if not has_frozen and not MUTABLE_OK_RE.search(dec_line):
-                violations.append(_at_node(
-                    "mutable-dataclass", file, dec, f"class {node.name}: @dataclass without frozen=True",
-                ))
-
-            if not has_slots and not SLOTS_OK_RE.search(dec_line):
-                violations.append(_at_node(
-                    "missing-slots", file, dec, f"class {node.name}: @dataclass without slots=True",
-                ))
-    return violations
-
-
-def find_dict_return_violations(
-    tree: ast.Module, source_lines: list[str], file: Path,
-) -> list[Violation]:
-    """Check for functions returning bare `dict` type."""
-    violations: list[Violation] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        ret = node.returns
-        if ret is None:
-            continue
-        # Check for bare `dict` return annotation
-        is_bare_dict = (
-            (isinstance(ret, ast.Name) and ret.id == "dict")
-            or (isinstance(ret, ast.Attribute) and ret.attr == "dict")
-        )
-        if not is_bare_dict:
-            continue
-
-        func_line = source_lines[node.lineno - 1] if node.lineno <= len(source_lines) else ""
-        if DICT_OK_RE.search(func_line):
-            continue
-
-        violations.append(_at_node(
-            "raw-dict-return", file, node,
-            f"`{node.name}` returns bare dict - use TypedDict/dataclass/Pydantic model",
-        ))
-    return violations
-
-
-def find_match_violations(
-    tree: ast.Module, source_lines: list[str], file: Path,
-) -> list[Violation]:
-    """Check match statements for assert_never in default case."""
-    violations: list[Violation] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Match):
-            continue
-
-        match_line = source_lines[node.lineno - 1] if node.lineno <= len(source_lines) else ""
-        if MATCH_OK_RE.search(match_line):
-            continue
-
-        has_assert_never = False
-        for case in node.cases:
-            # Wildcard: `case _:` -> MatchAs(pattern=None, name=None)
-            #           `case _ as x:` -> MatchAs(pattern=MatchAs(pattern=None, name=None), name="x")
-            pattern = case.pattern
-            is_wildcard = (
-                isinstance(pattern, ast.MatchAs)
-                and (
-                    pattern.pattern is None
-                    or (
-                        isinstance(pattern.pattern, ast.MatchAs)
-                        and pattern.pattern.pattern is None
-                        and pattern.pattern.name is None
-                    )
-                )
-            )
-            if not is_wildcard:
-                continue
-            # Check if body contains assert_never call
-            for stmt in case.body:
-                if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
-                    func = stmt.value.func
-                    if (
-                        (isinstance(func, ast.Name) and func.id == "assert_never")
-                        or (isinstance(func, ast.Attribute) and func.attr == "assert_never")
-                    ):
-                        has_assert_never = True
-                        break
-
-        if not has_assert_never:
-            violations.append(_at_node(
-                "missing-assert-never", file, node, "match without `case _: assert_never(x)` default",
-            ))
-    return violations
-
-
-def find_generic_exception_violations(
-    tree: ast.Module, source_lines: list[str], file: Path,
-) -> list[Violation]:
-    """Check for raise ValueError/TypeError/RuntimeError with bare string or f-string."""
-    GENERIC_EXCEPTIONS = {"ValueError", "TypeError", "RuntimeError", "KeyError"}
-    violations: list[Violation] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Raise) or node.exc is None:
-            continue
-        exc = node.exc
-        # Match: raise SomeError("string literal")
-        if not isinstance(exc, ast.Call):
-            continue
-        func = exc.func
-        exc_name: str | None = None
-        if isinstance(func, ast.Name) and func.id in GENERIC_EXCEPTIONS:
-            exc_name = func.id
-        elif isinstance(func, ast.Attribute) and func.attr in GENERIC_EXCEPTIONS:
-            exc_name = func.attr
-        if exc_name is None:
-            continue
-        # Check if all arguments are string literals or f-strings
-        if not exc.args:
-            continue
-        all_str = all(
-            (isinstance(arg, ast.Constant) and isinstance(arg.value, str))
-            or isinstance(arg, ast.JoinedStr)
-            for arg in exc.args
-        )
-        if not all_str:
-            continue
-
-        raise_line = source_lines[node.lineno - 1] if node.lineno <= len(source_lines) else ""
-        if GENERIC_ERR_OK_RE.search(raise_line):
-            continue
-
-        violations.append(_at_node(
-            "generic-exception", file, node,
-            f"`raise {exc_name}(\"...\")` - define a typed error class instead",
-        ))
-    return violations
-
-
-def _is_isinstance_test(node: ast.expr) -> bool:
-    """Check if node is an isinstance() call."""
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "isinstance"
-    )
-
-
-def _is_enum_comparison(node: ast.expr) -> bool:
-    """Check if node is `x == Enum.VALUE` or `x is Enum.VALUE`."""
-    if isinstance(node, ast.Compare) and len(node.ops) == 1:
-        op = node.ops[0]
-        if isinstance(op, (ast.Eq, ast.Is)):
-            comparator = node.comparators[0]
-            # x == Enum.VALUE  (attribute access on the right)
-            if isinstance(comparator, ast.Attribute):
-                return True
-            # Enum.VALUE == x  (attribute access on the left)
-            if isinstance(node.left, ast.Attribute):
-                return True
-    return False
-
-
-def find_object_annotation_violations(
-    tree: ast.Module, source_lines: list[str], file: Path,
-) -> list[Violation]:
-    """Check for `object` used as a type annotation."""
-    violations: list[Violation] = []
-
-    def _check_annotation(ann: ast.expr | None) -> None:
-        if ann is None:
-            return
-        for child in ast.walk(ann):
-            if isinstance(child, ast.Name) and child.id == "object":
-                line = source_lines[child.lineno - 1] if child.lineno <= len(source_lines) else ""
-                if OBJECT_OK_RE.search(line):
-                    return
-                violations.append(_at_node(
-                    "no-object", file, child,
-                    "`object` as type annotation \u2014 use Protocol, TypeVar, or union",
-                ))
-
-    for node in ast.walk(tree):
-        match node:  # noqa: MATCH_OK  — filtering walk, not discriminating a closed union
-            case ast.FunctionDef() | ast.AsyncFunctionDef():
-                all_args = (
-                    node.args.args
-                    + node.args.posonlyargs
-                    + node.args.kwonlyargs
-                )
-                for arg in all_args:
-                    _check_annotation(arg.annotation)
-                if node.args.vararg:
-                    _check_annotation(node.args.vararg.annotation)
-                if node.args.kwarg:
-                    _check_annotation(node.args.kwarg.annotation)
-                _check_annotation(node.returns)
-            case ast.AnnAssign():
-                _check_annotation(node.annotation)
-    return violations
-
-
-def find_if_elif_variant_violations(
-    tree: ast.Module, source_lines: list[str], file: Path,
-) -> list[Violation]:
-    """Check for if/elif chains on isinstance or enum comparison."""
-    violations: list[Violation] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.If):
-            continue
-
-        line = source_lines[node.lineno - 1] if node.lineno <= len(source_lines) else ""
-        if IF_VARIANT_OK_RE.search(line):
-            continue
-
-        is_variant_test = _is_isinstance_test(node.test) or _is_enum_comparison(node.test)
-        if not is_variant_test:
-            continue
-
-        # Must have at least one elif that is also a variant test
-        orelse = node.orelse
-        while orelse and len(orelse) == 1 and isinstance(orelse[0], ast.If):
-            elif_node = orelse[0]
-            if _is_isinstance_test(elif_node.test) or _is_enum_comparison(elif_node.test):
-                violations.append(_at_node(
-                    "if-elif-on-variant", file, node,
-                    "isinstance/enum if/elif chain \u2014 use match/case + assert_never",
-                ))
-                break
-            orelse = elif_node.orelse
-    return violations
-
-
-def find_broad_except_violations(
-    tree: ast.Module, source_lines: list[str], file: Path,
-) -> list[Violation]:
-    """Check for except Exception / except BaseException (too broad)."""
-    BROAD_EXCEPTIONS = {"Exception", "BaseException"}
-    violations: list[Violation] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ExceptHandler):
-            continue
-        if node.type is None:
-            continue  # already caught by bare-except
-
-        exc_name: str | None = None
-        if isinstance(node.type, ast.Name) and node.type.id in BROAD_EXCEPTIONS:
-            exc_name = node.type.id
-        elif isinstance(node.type, ast.Attribute) and node.type.attr in BROAD_EXCEPTIONS:
-            exc_name = node.type.attr
-        if exc_name is None:
-            continue
-
-        line = source_lines[node.lineno - 1] if node.lineno <= len(source_lines) else ""
-        if BROAD_EXCEPT_OK_RE.search(line):
-            continue
-
-        violations.append(_at_node(
-            "broad-except", file, node,
-            f"`except {exc_name}` is too broad \u2014 catch the specific exception you expect",
         ))
     return violations
 
@@ -591,18 +245,143 @@ def check_file(file: Path) -> list[Violation]:
         )]
 
     source_lines = source.splitlines()
+    # One breadth-first traversal, separate buckets to preserve CLI diagnostic order.
+    general: list[Violation] = []
+    imports: list[Violation] = []
+    dataclasses: list[Violation] = []
+    returns: list[Violation] = []
+    matches: list[Violation] = []
+    raises: list[Violation] = []
+    objects: list[Violation] = []
+    variants: list[Violation] = []
+    broad: list[Violation] = []
+
+    def exempt(node: ast.expr | ast.stmt | ast.ExceptHandler, rule: re.Pattern[str]) -> bool:
+        return node.lineno <= len(source_lines) and rule.search(source_lines[node.lineno - 1]) is not None
+
+    def check_annotation(annotation: ast.expr | None) -> None:
+        if annotation is None:
+            return
+        for child in ast.walk(annotation):
+            if isinstance(child, ast.Name) and child.id == "object":
+                if exempt(child, OBJECT_OK_RE):
+                    return
+                objects.append(_at_node(
+                    "no-object", file, child,
+                    "`object` as type annotation \u2014 use Protocol, TypeVar, or union",
+                ))
+
+    for node in ast.walk(tree):
+        match node:  # noqa: MATCH_OK  — filtering walk, not discriminating a closed union
+            case ast.Call() if _name(node.func) == "cast" and node.args and _name(node.args[0]) == "Any":
+                general.append(_at_node(
+                    "cast-any", file, node,
+                    "cast(Any, ...) - narrow with isinstance/TypeGuard or use a Protocol/TypedDict",
+                ))
+            case ast.ExceptHandler():
+                if node.type is None:
+                    general.append(_at_node(
+                        "bare-except", file, node, "bare `except:` - catch the narrowest exception you mean",
+                    ))
+                exc_name = _name(node.type)
+                if exc_name in {"Exception", "BaseException"} and not exempt(node, BROAD_EXCEPT_OK_RE):
+                    broad.append(_at_node(
+                        "broad-except", file, node,
+                        f"`except {exc_name}` is too broad \u2014 catch the specific exception you expect",
+                    ))
+                if len(node.body) != 1:
+                    continue
+                body = node.body[0]
+                if isinstance(body, ast.Pass):
+                    statement = "pass"
+                elif (
+                    isinstance(body, ast.Expr)
+                    and isinstance(body.value, ast.Constant)
+                    and body.value.value is Ellipsis
+                ):
+                    statement = "..."
+                else:
+                    continue
+                general.append(_at_node(
+                    "silent-except", file, body,
+                    f"silent `except: {statement}` - log, re-raise, or actually handle the error",
+                ))
+            case ast.Import() | ast.ImportFrom():
+                if isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                else:
+                    modules = [node.module or ""]
+                for module in modules:
+                    ban = BANNED_IMPORTS.get(module.partition(".")[0])
+                    if ban is None:
+                        continue
+                    rule, opt_re, message = ban
+                    if not exempt(node, opt_re):
+                        imports.append(_at_node(rule, file, node, message))
+            case ast.ClassDef():
+                for dec in node.decorator_list:
+                    target = dec
+                    while isinstance(target, ast.Call):
+                        target = target.func
+                    if _name(target) != "dataclass":
+                        continue
+                    for keyword, opt_re, rule in (
+                        ("frozen", MUTABLE_OK_RE, "mutable-dataclass"),
+                        ("slots", SLOTS_OK_RE, "missing-slots"),
+                    ):
+                        if not _enabled(dec, keyword) and not exempt(dec, opt_re):
+                            dataclasses.append(_at_node(
+                                rule, file, dec, f"class {node.name}: @dataclass without {keyword}=True",
+                            ))
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                if _name(node.returns) == "dict" and not exempt(node, DICT_OK_RE):
+                    returns.append(_at_node(
+                        "raw-dict-return", file, node,
+                        f"`{node.name}` returns bare dict - use TypedDict/dataclass/Pydantic model",
+                    ))
+                args = node.args
+                for arg in (*args.args, *args.posonlyargs, *args.kwonlyargs, args.vararg, args.kwarg):
+                    if arg is not None:
+                        check_annotation(arg.annotation)
+                check_annotation(node.returns)
+            case ast.AnnAssign():
+                check_annotation(node.annotation)
+            case ast.Match():
+                if not exempt(node, MATCH_OK_RE) and not any(map(_asserts_never, node.cases)):
+                    matches.append(_at_node(
+                        "missing-assert-never", file, node, "match without `case _: assert_never(x)` default",
+                    ))
+            case ast.Raise(exc=ast.Call() as raised) if raised.args:
+                exc_name = _name(raised.func)
+                if exc_name not in {"ValueError", "TypeError", "RuntimeError", "KeyError"}:
+                    continue
+                if not exempt(node, GENERIC_ERR_OK_RE) and all(
+                    (isinstance(arg, ast.Constant) and isinstance(arg.value, str))
+                    or isinstance(arg, ast.JoinedStr)
+                    for arg in raised.args
+                ):
+                    raises.append(_at_node(
+                        "generic-exception", file, node,
+                        f'`raise {exc_name}("...")` - define a typed error class instead',
+                    ))
+            case ast.If() if not exempt(node, IF_VARIANT_OK_RE) and _variant_chain(node):
+                variants.append(_at_node(
+                    "if-elif-on-variant", file, node,
+                    "isinstance/enum if/elif chain \u2014 use match/case + assert_never",
+                ))
+
     return [
-        *find_node_violations(tree, file),
-        *find_import_violations(tree, source_lines, file),
+        *general,
+        *imports,
         *find_comment_violations(source, file),
-        *find_dataclass_violations(tree, source_lines, file),
-        *find_dict_return_violations(tree, source_lines, file),
-        *find_match_violations(tree, source_lines, file),
-        *find_generic_exception_violations(tree, source_lines, file),
-        *find_object_annotation_violations(tree, source_lines, file),
-        *find_if_elif_variant_violations(tree, source_lines, file),
+        *dataclasses,
+        *returns,
+        *matches,
+        *raises,
+        *objects,
+        *variants,
         *find_oversized_module_violations(source_lines, file),
-        *find_broad_except_violations(tree, source_lines, file),
+        *broad,
     ]
 
 

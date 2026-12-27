@@ -65,16 +65,6 @@ function toRegExp(pattern) {
 	return new RegExp(re.source, re.flags.replace(/[gy]/g, ""))
 }
 
-function findBody(doc) {
-	const stack = [doc]
-	while (stack.length) {
-		const node = stack.pop()
-		if (node.tag === "body") return node
-		for (const child of node.children) if (child.tag !== "#text") stack.push(child)
-	}
-	return doc
-}
-
 function sectionKind(text, closingTest) {
 	if (SOURCES_HEADING.test(text)) return "sources"
 	if (closingTest(text)) return "closing"
@@ -117,7 +107,8 @@ function buildContext(doc, options) {
 	const styleAttrs = all.filter((node) => node.attrs.style).map((node) => ({ node, css: node.attrs.style }))
 	const ctx = {
 		doc,
-		body: findBody(doc),
+		// parseHtml never nests bodies. Use the last one in document order.
+		body: all.findLast((node) => node.tag === "body") ?? doc,
 		all,
 		elements: [],
 		texts: [],

@@ -1,4 +1,5 @@
 import { parseColor, type Rgba } from "./color"
+import { splitTop } from "./source"
 
 export type ShadowLayer = {
 	readonly inset: boolean
@@ -9,27 +10,10 @@ export type ShadowLayer = {
 	readonly spread: number
 }
 
-function splitLayers(value: string): readonly string[] {
-	const layers: string[] = []
-	let depth = 0
-	let start = 0
-	for (let i = 0; i < value.length; i++) {
-		const ch = value[i]
-		if (ch === "(") depth++
-		else if (ch === ")") depth--
-		else if (ch === "," && depth === 0) {
-			layers.push(value.slice(start, i).trim())
-			start = i + 1
-		}
-	}
-	layers.push(value.slice(start).trim())
-	return layers.filter(Boolean)
-}
-
 /** Parses a computed box-shadow or text-shadow value into layers; `none` yields no layers. */
 export function parseShadow(value: string): readonly ShadowLayer[] {
 	if (value.trim() === "" || value.trim() === "none") return []
-	return splitLayers(value).flatMap((layer) => {
+	return splitTop(value).flatMap((layer) => {
 		const colorMatch = /(rgba?|color|oklab|oklch)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/i.exec(layer)
 		const color = (colorMatch ? parseColor(colorMatch[0]) : null) ?? { r: 0, g: 0, b: 0, a: 1 }
 		const rest = colorMatch ? layer.replace(colorMatch[0], " ") : layer

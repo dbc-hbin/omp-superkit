@@ -31,24 +31,8 @@ report() {
     violations=$((violations + 1))
 }
 
-is_test_path() {
-    case "$1" in
-        */tests/*|*/benches/*|*/examples/*|*/build.rs|*_test.rs) return 0 ;;
-    esac
-    return 1
-}
-
-count_char() {
-    local only="${1//[^$2]/}"
-    echo "${#only}"
-}
-
 for file in "$@"; do
-    [ -f "$file" ] || continue
-    case "$file" in
-        *.rs) ;;
-        *) continue ;;
-    esac
+    [[ -f $file && $file == *.rs ]] || continue
 
     # Normalize only the supplied path. A checkout can itself live under ~/src.
     source_path=""
@@ -61,9 +45,13 @@ for file in "$@"; do
         esac
     done
     in_test_file=0
-    is_test_path "$source_path" && in_test_file=1
+    case "$source_path" in
+        */tests/*|*/benches/*|*/examples/*|*/build.rs|*_test.rs) in_test_file=1 ;;
+    esac
     # Classify against the innermost src, not an enclosing crate's src/bin.
     relative=${source_path##*/src/}
+    library=0
+    [[ "$relative" != "$source_path" && "$relative" != main.rs && "$relative" != bin/* ]] && library=1
 
     lines=()
     while IFS= read -r raw || [ -n "$raw" ]; do lines+=("$raw"); done < "$file"
@@ -80,15 +68,16 @@ for file in "$@"; do
         prev=""
         [ "$i" -gt 0 ] && prev="${lines[$((i - 1))]}"
         code_only="${line%%//*}"
-        opens=$(count_char "$code_only" "{")
-        closes=$(count_char "$code_only" "}")
+        opens="${code_only//[^\{]/}"
+        closes="${code_only//[^\}]/}"
+        depth_change=$((${#opens} - ${#closes}))
 
         if [[ "$line" =~ \#\[cfg\(test\)\] ]]; then
             in_cfg_test=1; cfg_depth=0; cfg_opened=0
         fi
         if [ "$in_cfg_test" -eq 1 ]; then
-            cfg_depth=$((cfg_depth + opens - closes))
-            [ "$opens" -gt 0 ] && cfg_opened=1
+            cfg_depth=$((cfg_depth + depth_change))
+            [[ -n $opens ]] && cfg_opened=1
             if [ "$cfg_opened" -eq 1 ] && [ "$cfg_depth" -le 0 ]; then in_cfg_test=0; fi
         fi
 
@@ -97,16 +86,12 @@ for file in "$@"; do
         fi
         async_line=$in_async
         if [ "$in_async" -eq 1 ]; then
-            async_depth=$((async_depth + opens - closes))
-            [ "$opens" -gt 0 ] && async_opened=1
+            async_depth=$((async_depth + depth_change))
+            [[ -n $opens ]] && async_opened=1
             if [ "$async_opened" -eq 1 ] && [ "$async_depth" -le 0 ]; then in_async=0; fi
         fi
 
-        exempt=0
-        [ "$in_test_file" -eq 1 ] && exempt=1
-        [ "$in_cfg_test" -eq 1 ] && exempt=1
-
-        if [ "$exempt" -eq 0 ]; then
+        if (( !in_test_file && !in_cfg_test )); then
             if [[ "$code_only" =~ \.unwrap\(\) ]] && [[ ! "$prev" =~ \#\[expect\(clippy::unwrap_used,.*reason ]]; then
                 report "$file" "$line_no" "unwrap" ".unwrap() outside tests - use ? / ok_or / let-else, or for a proven invariant use .expect() behind #[expect(clippy::expect_used, reason = \"...\")]"
             fi
@@ -123,10 +108,8 @@ for file in "$@"; do
                 report "$file" "$line_no" "box-dyn-error" "Box<dyn Error> in non-test code - use anyhow::Error (apps) or thiserror enum (libs)"
             fi
 
-            if [[ "$relative" != "$source_path" && "$relative" != main.rs && "$relative" != bin/* ]]; then
-                if [[ "$code_only" =~ panic!\( ]]; then
-                    report "$file" "$line_no" "lib-panic" "panic!() in library code - return Result"
-                fi
+            if [[ $library = 1 && $code_only =~ panic!\( ]]; then
+                report "$file" "$line_no" "lib-panic" "panic!() in library code - return Result"
             fi
 
             if [[ "$code_only" =~ let[[:space:]]+_[[:space:]]*=[[:space:]]*[^\;]*\( ]] && [[ ! "$prev" =~ \#\[expect\(clippy::let_underscore_must_use,.*reason ]]; then

@@ -19,7 +19,7 @@ const FIGURE_STANDARD =
  * Walk markdown lines with fence awareness.
  * visit(line, { fenced, heading: { level, text } | null })
  */
-function walkLines(markdown, visit) {
+export function walkLines(markdown, visit) {
 	let fence = null
 	for (const line of String(markdown ?? "").split(/\r?\n/)) {
 		const fenceMatch = FENCE.exec(line)
@@ -34,8 +34,13 @@ function walkLines(markdown, visit) {
 			continue
 		}
 		const heading = HEADING.exec(line)
-		visit(line, { fenced: false, heading: heading ? { level: heading[1].length, text: heading[2].replace(/^[\d.\s]+/, "") } : null })
+		visit(line, { fenced: false, heading: heading ? { level: heading[1].length, text: heading[2] } : null })
 	}
+}
+
+function sectionLevel(current, heading, pattern) {
+	if (current && heading.level > current) return current
+	return pattern.test(heading.text.replace(/^[\d.\s]+/, "")) ? heading.level : 0
 }
 
 /**
@@ -48,8 +53,7 @@ export function parsePalette(specMarkdown) {
 	let paletteLevel = 0
 	walkLines(specMarkdown, (line, { fenced, heading }) => {
 		if (heading) {
-			if (paletteLevel && heading.level > paletteLevel) return
-			paletteLevel = PALETTE_HEADING.test(heading.text) ? heading.level : 0
+			paletteLevel = sectionLevel(paletteLevel, heading, PALETTE_HEADING)
 			return
 		}
 		if (fenced) for (const match of line.matchAll(TOKEN_DECLARATION)) for (const hex of hexColors(match[1])) palette.add(hex)
@@ -65,8 +69,7 @@ export function parseLineageMode(specMarkdown) {
 	walkLines(specMarkdown, (line, { fenced, heading }) => {
 		if (mode || fenced) return
 		if (heading) {
-			if (citationsLevel && heading.level > citationsLevel) return
-			citationsLevel = /^citations\b/i.test(heading.text) ? heading.level : 0
+			citationsLevel = sectionLevel(citationsLevel, heading, /^citations\b/i)
 			return
 		}
 		const match = citationsLevel ? /^\s*(?:[-*]\s+)?lineage\s*:\s*(\S+)/i.exec(line) : null

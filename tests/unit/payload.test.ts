@@ -56,24 +56,16 @@ function nativeEval(sh: string): string {
 	].join("\n");
 }
 
-test("native todo deduplication keeps every mechanism and requires complete active-profile coverage", () => {
-	const parallelAdapted = nativeTodo.replace(" (parallel tool calls)", "");
-	const expected = parallelAdapted
-		.replace("`todo` NEVER takes a turn of its own: emit it in the same response as your next real tool call, ", "")
-		.replace(" A response whose only call is `todo` wastes a full model round trip.", "");
-	expect(profile).toMatch(/Never make a todo-only turn: (?:send|emit) todo in the same response as the next real tool call\./);
-	for (const description of [nativeTodo, parallelAdapted]) {
-		expect(adaptToolGuidance("todo", description, profile)).toBe(expected);
-		for (const id of ["claude-haiku-5.5", "deepseek-v4-pro"]) {
-			const active = renderPreset({ id }, { surface: "app", toolNames: ["todo"] });
-			expect(adaptToolGuidance("todo", description, active?.prompt ?? "")).toBe(expected);
+test("native todo guidance is retained verbatim, including on retries and profile switches", () => {
+	const profiles = ["gpt-6.1-terra", "claude-haiku-5.5", "deepseek-v4-pro"].map(id =>
+		renderPreset({ id }, { surface: "app", toolNames: ["todo", "eval", "bash"] })!.prompt);
+	for (const active of profiles) expect(active).not.toMatch(/todo-only turn|todo in the same response/);
+	for (const description of [nativeTodo, nativeTodo.replace(" (parallel tool calls)", "")]) {
+		const payload = { tools: [{ type: "function", name: "todo", description }] };
+		const legacy = ["send", "emit"].map(verb => `Never make a todo-only turn: ${verb} todo in the same response as the next real tool call.`);
+		for (const active of [...profiles, "", newPreset, "Never make a todo-only turn.", "Emit todo in the same response as the next real tool call.", ...legacy]) {
+			expect(rewriteToolGuidancePayload(payload, "openai-responses", active)).toBe(payload);
 		}
-		for (const verb of ["send", "emit"]) {
-			expect(adaptToolGuidance("todo", description, `Never make a todo-only turn: ${verb} todo in the same response as the next real tool call.`)).toBe(expected);
-		}
-	}
-	for (const missing of ["", newPreset, "Never make a todo-only turn.", "Emit todo in the same response as the next real tool call."]) {
-		expect(adaptToolGuidance("todo", nativeTodo, missing)).toBe(parallelAdapted);
 	}
 	for (const custom of [
 		"Custom todo: " + nativeTodo,
@@ -81,9 +73,9 @@ test("native todo deduplication keeps every mechanism and requires complete acti
 		nativeTodo.replace("`init` beside the first read or action", "`init` before the first action"),
 		nativeTodo.replace("A response whose only call is `todo` wastes a full model round trip.", "A todo-only response is forbidden."),
 	]) {
-		expect(adaptToolGuidance("todo", custom, profile)).toBe(custom.startsWith("`todo`") ? custom.replace(" (parallel tool calls)", "") : custom);
+		expect(adaptToolGuidance("todo", custom)).toBe(custom);
 	}
-	expect(adaptToolGuidance("custom_todo", nativeTodo, profile)).toBe(nativeTodo);
+	expect(adaptToolGuidance("custom_todo", nativeTodo)).toBe(nativeTodo);
 });
 
 test("native eval retains helper and lifecycle contracts regardless of active profile", () => {
@@ -94,8 +86,8 @@ test("native eval retains helper and lifecycle contracts regardless of active pr
 		const parallelAdapted = description.replace(workpoolRule, "`workpool()` results auto-deliver.");
 		for (const activeProfile of [...profiles, "", newPreset]) {
 			expect(activeProfile).not.toContain("Use `sh()`");
-			expect(adaptToolGuidance("eval", description, activeProfile)).toBe(parallelAdapted);
-			expect(adaptToolGuidance("eval", parallelAdapted, activeProfile)).toBe(parallelAdapted);
+			expect(adaptToolGuidance("eval", description)).toBe(parallelAdapted);
+			expect(adaptToolGuidance("eval", parallelAdapted)).toBe(parallelAdapted);
 		}
 		for (const custom of [
 			description.replace("One cell per call; top-level state persists, including across compaction.", "One cell per call; custom execution."),
@@ -103,10 +95,10 @@ test("native eval retains helper and lifecycle contracts regardless of active pr
 			description.replace("runs to completion (never backgrounded)", "runs to completion; never backgrounded"),
 			description.replace("ShellError", "CustomError"),
 		]) {
-			expect(adaptToolGuidance("eval", custom, profile)).toBe(custom.replace(workpoolRule, "`workpool()` results auto-deliver."));
+			expect(adaptToolGuidance("eval", custom)).toBe(custom.replace(workpoolRule, "`workpool()` results auto-deliver."));
 		}
-		expect(adaptToolGuidance("eval", "Custom eval\n" + description, profile)).toBe("Custom eval\n" + description);
-		expect(adaptToolGuidance("custom_eval", description, profile)).toBe(description);
+		expect(adaptToolGuidance("eval", "Custom eval\n" + description)).toBe("Custom eval\n" + description);
+		expect(adaptToolGuidance("custom_eval", description)).toBe(description);
 	}
 });
 
@@ -118,7 +110,7 @@ test("native duplicate rewriting preserves schemas and user text across provider
 		{ name: "eval", description, parameters: schema, strict: true },
 		{ name: "custom_todo", description: nativeTodo, parameters: schema },
 	];
-	const changed = definitions.map(tool => ({ ...tool, description: adaptToolGuidance(tool.name, tool.description, profile) }));
+	const changed = definitions.map(tool => ({ ...tool, description: adaptToolGuidance(tool.name, tool.description) }));
 	const messages = [{ role: "system", content: profile }, { role: "user", content: profile + nativeTodo + description }, { role: "tool", content: nativeTodo + description }];
 	const shapes = [
 		{ api: "openai-responses", wrap: (tools: typeof definitions) => ({ tools: tools.map(tool => ({ type: "function", ...tool })) }) },
@@ -139,9 +131,8 @@ test("native duplicate rewriting preserves schemas and user text across provider
 		expect(result).toEqual({ ...wrap(changed), messages, metadata: payload.metadata });
 		expect(payload).toEqual(snapshot);
 		expect(rewriteToolGuidancePayload(result, api, profile)).toBe(result);
-		// Arbitrary system/user content is never evidence of profile coverage.
-		const retained = definitions.map(tool => ({ ...tool, description: adaptToolGuidance(tool.name, tool.description, "") }));
-		expect(rewriteToolGuidancePayload(payload, api, "")).toEqual({ ...wrap(retained), messages, metadata: payload.metadata });
+		// Native descriptions no longer depend on preset wording.
+		expect(rewriteToolGuidancePayload(payload, api, "")).toEqual({ ...wrap(changed), messages, metadata: payload.metadata });
 	}
 	const unknown = { tools: definitions, messages };
 	expect(rewriteToolGuidancePayload(unknown, "unknown-api", profile)).toBe(unknown);
@@ -200,20 +191,19 @@ test("Antigravity aliases adapt task routing while preserving native bash guidan
 	};
 	const snapshot = structuredClone(payload);
 	const changedTask = { ...task, description: adaptResearchRouting(taskDescription) };
-	const changedBash = { ...bash, description: "Persistent bash 5.3.\nRuns with `set -e` off; `pty` = interactive." };
 	expect(changedTask.description).not.toBe(taskDescription);
-	expect(adaptToolGuidance("bash", bashDescription, "")).toBe(bashDescription);
+	expect(adaptToolGuidance("bash", bashDescription)).toBe(bashDescription);
 	const result = rewriteToolGuidancePayload(payload, "antigravity-cli", profile, { enabled });
 	expect(result).toEqual({
 		...payload,
-		request: { ...payload.request, tools: [{ functionDeclarations: [changedTask, changedBash, customTask, customBash, unknown] }] },
+		request: { ...payload.request, tools: [{ functionDeclarations: [changedTask, bash, customTask, customBash, unknown] }] },
 	});
 	expect(payload).toEqual(snapshot);
 	expect(rewriteToolGuidancePayload(result, "antigravity-cli", profile, { enabled })).toBe(result);
 	expect(rewriteToolGuidancePayload(payload, "google-gemini-cli", profile, { enabled })).toBe(payload);
 	expect(rewriteToolGuidancePayload(payload, "antigravity-cli", profile, { enabled: [...enabled, { name: "invoke_subagent" }] })).toEqual({
 		...payload,
-		request: { ...payload.request, tools: [{ functionDeclarations: [task, changedBash, customTask, customBash, unknown] }] },
+		request: { ...payload.request, tools: [{ functionDeclarations: [task, bash, customTask, customBash, unknown] }] },
 	});
 });
 
@@ -231,7 +221,7 @@ test("Anthropic alias metadata matches unprefixed guidance without touching wire
 	const apiKey = { tools };
 	const prefixed = { tools: tools.map(tool => ({ ...tool, name: `_${tool.name}` })) };
 	const adapted = tools.map(tool => ({ ...tool, description: tool.name === "task"
-		? adaptResearchRouting(tool.description) : adaptToolGuidance(tool.name, tool.description, profile) }));
+		? adaptResearchRouting(tool.description) : adaptToolGuidance(tool.name, tool.description) }));
 	expect(rewriteToolGuidancePayload(apiKey, "anthropic-messages", profile)).toEqual({ tools: adapted });
 	const expected = { tools: adapted.map(tool => ({ ...tool, name: `_${tool.name}` })) };
 	const result = rewriteToolGuidancePayload(prefixed, "anthropic-messages", profile, { enabled: tools });

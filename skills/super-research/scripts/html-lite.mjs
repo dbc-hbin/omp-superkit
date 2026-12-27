@@ -29,23 +29,6 @@ function makeNode(tag, attrs, parent, line) {
 	return { tag, attrs, children: [], parent, line, text: "", raw: null }
 }
 
-function lineStarts(source) {
-	const starts = [0]
-	for (let at = source.indexOf("\n"); at !== -1; at = source.indexOf("\n", at + 1)) starts.push(at + 1)
-	return starts
-}
-
-function lineAt(starts, offset) {
-	let lo = 0
-	let hi = starts.length - 1
-	while (lo < hi) {
-		const mid = (lo + hi + 1) >> 1
-		if (starts[mid] <= offset) lo = mid
-		else hi = mid - 1
-	}
-	return lo + 1
-}
-
 const isSpace = (ch) => ch === " " || ch === "\n" || ch === "\t" || ch === "\r" || ch === "\f"
 const isLetter = (ch) => (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")
 
@@ -119,7 +102,16 @@ function findRawClose(source, from, tag) {
 /** Parse an HTML string into a LiteNode tree rooted at "#document"; never throws on malformed input. */
 export function parseHtml(source) {
 	const src = String(source)
-	const starts = lineStarts(src)
+	// Node offsets arrive in source order, including text flushed before a tag.
+	let line = 1
+	let newline = src.indexOf("\n")
+	const lineAt = (offset) => {
+		while (newline !== -1 && newline < offset) {
+			line++
+			newline = src.indexOf("\n", newline + 1)
+		}
+		return line
+	}
 	const root = makeNode("#document", {}, null, 1)
 	root.ids = new Map()
 	const stack = [root]
@@ -129,7 +121,7 @@ export function parseHtml(source) {
 	const top = () => stack[stack.length - 1]
 	const flushText = (to) => {
 		if (to > textStart) {
-			const node = makeNode("#text", {}, top(), lineAt(starts, textStart))
+			const node = makeNode("#text", {}, top(), lineAt(textStart))
 			node.text = decodeEntities(src.slice(textStart, to))
 			top().children.push(node)
 		}
@@ -137,7 +129,7 @@ export function parseHtml(source) {
 	const closeWithin = (tag, scope) => {
 		for (let k = stack.length - 1; k > 0; k--) {
 			if (stack[k].tag === tag) { stack.length = k; return }
-			if (scope.has(stack[k].tag)) return
+			if (scope?.has(stack[k].tag)) return
 		}
 	}
 	while (at < src.length) {
@@ -155,11 +147,7 @@ export function parseHtml(source) {
 		} else if (next === "/" && isLetter(src[lt + 2] ?? "")) {
 			flushText(lt)
 			const tag = readTag(src, lt + 2)
-			if (tag.name !== "body" && tag.name !== "html") {
-				for (let k = stack.length - 1; k > 0; k--) {
-					if (stack[k].tag === tag.name) { stack.length = k; break }
-				}
-			}
+			if (tag.name !== "body" && tag.name !== "html") closeWithin(tag.name)
 			at = textStart = tag.end
 		} else if (isLetter(next)) {
 			flushText(lt)
@@ -168,7 +156,7 @@ export function parseHtml(source) {
 			if ((tag.name === "html" || tag.name === "body" || tag.name === "head") && stack.some((n) => n.tag === tag.name)) continue
 			if (P_CLOSERS.has(tag.name)) closeWithin("p", P_SCOPE)
 			if (tag.name === "li") closeWithin("li", LI_SCOPE)
-			const node = makeNode(tag.name, tag.attrs, top(), lineAt(starts, lt))
+			const node = makeNode(tag.name, tag.attrs, top(), lineAt(lt))
 			top().children.push(node)
 			if (tag.name === "body") sawBody = true
 			if (tag.attrs.id) root.ids.set(tag.attrs.id, (root.ids.get(tag.attrs.id) ?? 0) + 1)

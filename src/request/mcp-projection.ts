@@ -1,3 +1,4 @@
+import { adaptResearchRouting, TaskEdits } from "./host";
 import { rewritePresetPayload } from "./payload";
 import { payloadObject, requestLayout, rewriteArray, rewriteField, visitTools } from "./request-tools";
 import type { ToolInfo } from "./code-mode";
@@ -6,6 +7,14 @@ import { mcpSearch, mountedTools, overview, type Presentation } from "./mcp-disc
 
 const row = /^- (?:"[^"\r\n]+" → )?`(mcp__[^`\r\n]+)` — [^\r\n]*(?:\r?\n|$)/gm;
 const appendixHeading = "## MCP Tool Commands\n\nRun each as a command with the bash tool.";
+
+// Gemini can carry task help in the native functions namespace instead of a declaration.
+function projectTask(runtime: string, edits: TaskEdits, enabled: boolean) {
+  const namespace = /^namespace functions \{\r?\n[\s\S]*?^\} \/\/ namespace functions\r?$/m;
+  const task = /^\/\/ Spawn `tasks\[\]` concurrently;[^\r\n]*(?:\r?\n\/\/[^\r\n]*)*(?=\r?\ntype task = )/m;
+  return runtime.replace(namespace, block => block.replace(task, comments =>
+    adaptResearchRouting(comments, edits, enabled)));
+}
 
 // Capture generated regions before providers join the host, project files and worker assignments.
 function nativeRegions(blocks: readonly string[]) {
@@ -60,6 +69,8 @@ function projectNotices(payload: unknown, notices: ReadonlyMap<string, string>) 
 
 interface Projection {
   readonly api: string;
+  readonly host?: { readonly text: string; readonly start: number };
+  readonly modelGuidance?: boolean;
   readonly prefix: PromptTools;
   readonly live?: PromptTools;
 }
@@ -71,7 +82,7 @@ function turnFragments() {
   const appendix = new Map<string, string>();
   const notices = new Map<string, string>();
   const descriptions = new Map<string, string>();
-  return { inventory, appendix, notices, descriptions };
+  return { inventory, appendix, notices, descriptions, tasks: new TaskEdits() };
 }
 
 function projectRegion(text: string, history: Map<string, string>, region: { readonly source: string; readonly target: string }) {
@@ -83,18 +94,38 @@ function projectRegion(text: string, history: Map<string, string>, region: { rea
   return text.replace(current, () => target);
 }
 
-export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
+export function createMcpDiscovery(enabledTools?: () => readonly ToolInfo[]) {
   let regions = nativeRegions([]);
   let history = turnFragments();
   const notices = new Set<string>();
   let presentation: Presentation = { mounted: new Set(), direct: new Set(), namespaces: [] };
-  const tool = mcpSearch(enabledTools, () => presentation);
+  const tool = enabledTools && mcpSearch(enabledTools, () => presentation);
+
+  // Only the runtime following our marked role belongs to the host. Project
+  // text after Tool Policy may quote either inventory version verbatim.
+  function projectRuntime(text: string, enabled: boolean, target = regions.inventory) {
+    const runtime = /<\/omp-model-preset>\s*([⁂§]) Runtime\r?\n[\s\S]*?(?=\r?\n\1 Tool Policy\r?\n)/;
+    return text.replace(runtime, region => {
+      if (target !== regions.inventory || history.inventory.size) {
+        // MCP compaction matches native fragments, not model-specific task help.
+        const native = projectTask(region, history.tasks, false);
+        region = projectRegion(native, history.inventory, { source: regions.inventory, target });
+        if (!enabled) return region;
+      }
+      return projectTask(region, history.tasks, enabled);
+    });
+  }
+
   return {
     tool,
-    start(blocks: readonly string[]) {
+    restoreRuntime(host: string) {
+      return projectRuntime(host, false);
+    },
+    start(blocks: string[], modelGuidance: boolean) {
       regions = nativeRegions(blocks);
       history = turnFragments();
       notices.clear();
+      if (modelGuidance) blocks[0] = projectRuntime(blocks[0], true);
     },
     context(messages: readonly Record<string, unknown>[]) {
       notices.clear();
@@ -117,11 +148,12 @@ export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
         }
       }
     },
-    project(payload: unknown, { api, prefix, live = prefix }: Projection) {
-      const tools = prefix.available.some(t => t.name === tool.name) ? mountedTools(prefix.enabled) : [];
+    project(payload: unknown, { api, prefix, live = prefix, host, modelGuidance = false }: Projection) {
+      if (!tool && !host) return payload;
+      const tools = tool && prefix.available.some(t => t.name === tool.name) ? mountedTools(prefix.enabled) : [];
       const names = new Set(tools.map(t => t.name));
       const mounted = new Set<string>();
-      const searchable = live.available.some(t => t.name === tool.name);
+      const searchable = tool && live.available.some(t => t.name === tool.name);
       const liveNames = new Set(searchable ? mountedTools(live.enabled).map(t => t.name) : []);
       const liveMounted = new Set<string>();
       const namespaces = new Set<string>();
@@ -139,7 +171,7 @@ export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
         mounted.add(name);
         return "";
       });
-      const { inventory, appendix } = regions;
+      const { appendix, inventory } = regions;
       const commands = inventory.search(/^# Tool Commands\r?$/m);
       const inline = commands < 0 ? inventory : inventory.slice(0, commands);
       collect(inline);
@@ -159,9 +191,11 @@ export function createMcpDiscovery(enabledTools: () => readonly ToolInfo[]) {
       const nextInventory = compactNames(inline, mounted) + rest + (rest !== original ? "\n" + summary + "\n" : "");
       const nextAppendix = reduced === appendix ? appendix : reduced.replace(/^Additional mounted MCP tools omitted:.*$/m, "") + (nextInventory === inventory ? summary + "\n" : "");
       const projected = rewritePresetPayload(payload, api, text => {
+        // Provider text before the selected role may itself quote a complete runtime.
         let result = text;
-        if (result.includes("<omp-model-preset>")) {
-          result = projectRegion(result, history.inventory, { source: inventory, target: nextInventory });
+        if (host && text === host.text) {
+          result = text.slice(0, host.start) + projectRuntime(text.slice(host.start), modelGuidance, nextInventory);
+          host = undefined;
         }
         return projectRegion(result, history.appendix, { source: appendix, target: nextAppendix });
       }, /^[\s\S]+$/);

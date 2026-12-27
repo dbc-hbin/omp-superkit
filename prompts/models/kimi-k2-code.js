@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { buildExecutionToolingSection } from "./execution-tooling.js";
-import { buildDynamicSystemPrompt } from "./shared-prompt.js";
+import { buildTunedPrompt } from "./shared-prompt.js";
 
 function buildKimiK2CodeTuning({ surface = "terminal", subagent }) {
   const confirmation = subagent ? "" : `${surface === "terminal" ? "The intent gate routing line is required every turn. " : ""}When the user has already chosen in plain words, acknowledge the choice and execute rather than re-litigating eliminated alternatives. `;
@@ -10,14 +9,5 @@ function buildKimiK2CodeTuning({ surface = "terminal", subagent }) {
 ${confirmation}Write lean - do not re-derive what you already established this turn.`;
 }
 export function buildKimiK2CodePrompt(options) {
-  return buildDynamicSystemPrompt({
-    routingEveryTurn: true,
-    ...options,
-    tuningSection: [
-      buildExecutionToolingSection({ toolNames: options.selectedTools, dialect: "kimi", subagent: options.subagent }),
-      buildKimiK2CodeTuning(options)
-    ].filter((section) => section.length > 0).join(`
-
-`)
-  });
+  return buildTunedPrompt({ routingEveryTurn: true, ...options }, "kimi", buildKimiK2CodeTuning(options));
 }

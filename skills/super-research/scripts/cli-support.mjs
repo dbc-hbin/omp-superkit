@@ -78,14 +78,17 @@ export function parseArgs(argv, { repeatable = [], booleans = [] } = {}) {
 	}
 }
 
-/** Read and parse a JSON file; a missing or malformed file is a CliError naming the path. */
-export function readJsonFile(path) {
-	let text
+export function readText(path) {
 	try {
-		text = readFileSync(path, "utf8")
+		return readFileSync(path, "utf8")
 	} catch (error) {
 		throw new CliError(`cannot read ${path}: ${error.code ?? error.message}`)
 	}
+}
+
+/** Read and parse a JSON file; a missing or malformed file is a CliError naming the path. */
+export function readJsonFile(path) {
+	const text = readText(path)
 	try {
 		return JSON.parse(text)
 	} catch (error) {

@@ -96,53 +96,11 @@ export function createCodexCodeModeChain() {
 	};
 }
 
-function rewriteText(value: unknown, replacement: PromptReplacement, region: RegExp): unknown {
-	if (typeof value !== "string") return value;
-	// Callback replacement keeps literal dollar sequences in preset text intact.
-	return value.replace(region, typeof replacement === "string" ? () => replacement : replacement);
-}
-
-function rewriteBlocks(value: unknown, replacement: PromptReplacement, typed: boolean, region: RegExp): unknown {
-	if (typeof value === "string") return rewriteText(value, replacement, region);
-	return rewriteArray(value, block => {
-		const object = payloadObject(block);
-		if (!object || (typed && object.type !== "text" && object.type !== "input_text")) return block;
-		return rewriteField(object, "text", text => rewriteText(text, replacement, region));
-	});
-}
-
-function rewriteMessages(value: unknown, replacement: PromptReplacement, region: RegExp): unknown {
-	return rewriteArray(value, message => {
-		const object = payloadObject(message);
-		if (!object || (object.role !== "system" && object.role !== "developer")) return message;
-		// Responses tool items may have unrelated fields; only message content is eligible.
-		if (object.type !== undefined && object.type !== "message") return message;
-		return rewriteField(object, "content", content => rewriteBlocks(content, replacement, true, region));
-	});
-}
-
-function rewriteGoogle(object: PayloadObject, replacement: PromptReplacement, region: RegExp): PayloadObject {
-	return rewriteField(object, "systemInstruction", instruction => {
-		if (typeof instruction === "string") return rewriteText(instruction, replacement, region);
-		const content = payloadObject(instruction);
-		if (!content) return instruction;
-		return rewriteField(content, "parts", parts => rewriteBlocks(parts, replacement, false, region));
-	});
-}
-
-function rewriteGitLabFlow(object: PayloadObject, replacement: PromptReplacement, region: RegExp): PayloadObject {
-	return rewriteField(object, "flowConfig", config => {
-		const flow = payloadObject(config);
-		if (!flow) return config;
-		return rewriteField(flow, "prompts", prompts => rewriteArray(prompts, prompt => {
-			const entry = payloadObject(prompt);
-			if (!entry) return prompt;
-			return rewriteField(entry, "prompt_template", template => {
-				const fields = payloadObject(template);
-				return fields ? rewriteField(fields, "system", text => rewriteText(text, replacement, region)) : template;
-			});
-		}));
-	});
+// Responses tool controls can also carry a developer role. They aren't messages.
+function instructionMessage(value: unknown) {
+	const entry = payloadObject(value);
+	return entry && (entry.role === "system" || entry.role === "developer") &&
+		(entry.type === undefined || entry.type === "message") ? entry : undefined;
 }
 
 /** Replace only complete extension-owned regions in known provider system-prompt paths.
@@ -154,21 +112,42 @@ export function rewritePresetPayload(payload: unknown, api: string, replacement:
 	const layout = root && requestLayout(root, api);
 	if (!root || !layout) return payload;
 	const { kind, body, path } = layout;
+	// Callback replacement keeps literal dollar sequences in preset text intact.
+	const replace = typeof replacement === "string" ? () => replacement : replacement;
+	const text = (value: unknown) => typeof value === "string" ? value.replace(region, replace) : value;
+	const blocks = (value: unknown) => {
+		if (typeof value === "string") return text(value);
+		const typed = kind !== "google" && kind !== "bedrock";
+		return rewriteArray(value, block => {
+			const item = payloadObject(block);
+			if (!item || (typed && item.type !== "text" && item.type !== "input_text")) return block;
+			return rewriteField(item, "text", text);
+		});
+	};
+	const messages = (value: unknown) => rewriteArray(value, message => {
+		const entry = instructionMessage(message);
+		return entry ? rewriteField(entry, "content", blocks) : message;
+	});
+	const field = (key: string, rewrite: (value: unknown) => unknown) => (value: unknown) => {
+		const object = payloadObject(value);
+		return object ? rewriteField(object, key, rewrite) : value;
+	};
 	let next;
 	switch (kind) {
-		case "responses":
-			next = rewriteField(rewriteField(body, "instructions", text => rewriteText(text, replacement, region)),
-				"input", input => rewriteMessages(input, replacement, region));
+		case "responses": next = rewriteField(rewriteField(body, "instructions", text), "input", messages); break;
+		case "chat": next = rewriteField(body, "messages", messages); break;
+		case "devin": next = rewriteField(body, "prompt", text); break;
+		case "cursor": next = rewriteField(body, "customSystemPrompt", text); break;
+		case "gitlab":
+			next = rewriteField(body, "flowConfig", field("prompts", prompts =>
+				rewriteArray(prompts, field("prompt_template", field("system", text)))));
 			break;
-		case "chat": next = rewriteField(body, "messages", messages => rewriteMessages(messages, replacement, region)); break;
-		case "devin": next = rewriteField(body, "prompt", text => rewriteText(text, replacement, region)); break;
-		case "cursor": next = rewriteField(body, "customSystemPrompt", text => rewriteText(text, replacement, region)); break;
-		case "gitlab": next = rewriteGitLabFlow(body, replacement, region); break;
-		case "google": next = rewriteGoogle(body, replacement, region); break;
+		case "google":
+			next = rewriteField(body, "systemInstruction", value =>
+				typeof value === "string" ? text(value) : field("parts", blocks)(value));
+			break;
 		case "anthropic":
-		case "bedrock":
-			next = rewriteField(body, "system", system => rewriteBlocks(system, replacement, kind === "anthropic", region));
-			break;
+		case "bedrock": next = rewriteField(body, "system", blocks); break;
 		case "kiro": return payload; // Kiro joins the system prompt and user text in the same field.
 	}
 	return path ? rewriteField(root, path, () => next) : next;
@@ -250,8 +229,8 @@ function syncChatMessages(value: unknown, guidance: string): unknown {
 	const items: readonly unknown[] = value;
 	const leading: PayloadObject[] = [];
 	for (const item of items) {
-		const entry = payloadObject(item);
-		if (!entry || (entry.role !== "system" && entry.role !== "developer") || (entry.type !== undefined && entry.type !== "message")) break;
+		const entry = instructionMessage(item);
+		if (!entry) break;
 		leading.push(entry);
 	}
 	if (!leading.length) return guidance ? [{ role: "system", content: guidance }, ...items] : value;
@@ -277,32 +256,27 @@ function syncResponsesInput(value: unknown, guidance: string): unknown {
 	const items: readonly unknown[] = value;
 	// Only touch the leading live instructions. Developer items in the middle
 	// of history (including additional_tools controls) are not the current slot.
-	let end = 0;
+	const first = payloadObject(items[0]);
+	let end = first?.type === "additional_tools" && first.role === "developer" ? 1 : 0;
 	let kept = false;
 	let next: unknown[] | undefined;
-	for (const item of items) {
-		const entry = payloadObject(item);
-		if (end === 0 && entry?.type === "additional_tools" && entry.role === "developer") {
-			end++;
-			continue;
-		}
-		if (!entry || (entry.role !== "system" && entry.role !== "developer") || (entry.type !== undefined && entry.type !== "message")) break;
+	for (; end < items.length; end++) {
+		const entry = instructionMessage(items[end]);
+		if (!entry) break;
 		const part = Array.isArray(entry.content) && entry.content.length === 1 ? payloadObject(entry.content[0]) : undefined;
 		const text = part?.type === "input_text" || part?.type === "text" ? part.text : entry.content;
-		if (typeof text === "string" && standaloneCodeMode.test(text)) {
-			if (!guidance || kept) {
-				next ??= items.slice(0, end);
-			} else {
-				kept = true;
-				if (text !== guidance) {
-					next = items.slice(0, end);
-					next.push({ ...entry, content: part ? [{ ...part, text: guidance }] : guidance });
-				}
-			}
-		} else {
-			next?.push(item);
+		if (typeof text !== "string" || !standaloneCodeMode.test(text)) {
+			next?.push(entry);
+			continue;
 		}
-		end++;
+		if (!guidance || kept) {
+			next ??= items.slice(0, end);
+			continue;
+		}
+		kept = true;
+		if (text === guidance) continue;
+		next = items.slice(0, end);
+		next.push({ ...entry, content: part ? [{ ...part, text: guidance }] : guidance });
 	}
 	if (guidance && !kept) return [...items.slice(0, end), responsesCodeModeItem(guidance), ...items.slice(end)];
 	return next ? next.concat(items.slice(end)) : value;

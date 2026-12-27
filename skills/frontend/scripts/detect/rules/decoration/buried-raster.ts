@@ -2,7 +2,7 @@ import type { PageRule } from "../../rule"
 import type { ElementSnapshot } from "../../types"
 import { ancestors, childrenOf, parentOf, shortSnippet, styleOf } from "../../core/page"
 import { colorsIn } from "../../core/color"
-import { splitTop } from "./support/appearance"
+import { splitTop } from "../../core/source"
 import { pendingRaster } from "./support/raster-state"
 export const buriedRaster: PageRule = {
 	meta: {

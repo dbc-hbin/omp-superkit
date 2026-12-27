@@ -23,12 +23,6 @@ export function superstackPrefix(text: string): string | undefined {
   return stackPrefix.exec(text)?.[0];
 }
 
-function savedChoice(ctx: SuperContext): boolean | undefined {
-  const state = ctx.sessionManager.getBranch().findLast(entry =>
-    entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data;
-  return typeof state === "boolean" ? state : undefined;
-}
-
 export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, defaultEnabled }: {
   readonly keyword?: (user: Message, latest: Message | undefined, ctx: SuperContext) => boolean;
   readonly defaultEnabled?: (ctx: SuperContext) => boolean;
@@ -86,10 +80,13 @@ export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, def
   const restore = (ctx: SuperContext) => {
     sessionId = ctx.sessionManager.getSessionId();
     blocked.clear();
+    branchChoice = undefined;
     for (const entry of ctx.sessionManager.getBranch()) {
-      if (entry.type === "custom" && entry.customType === blockedType && typeof entry.data === "string") blocked.add(entry.data);
+      if (entry.type !== "custom") continue;
+      if (entry.customType === blockedType && typeof entry.data === "string") blocked.add(entry.data);
+      if (entry.customType === stateType && typeof entry.data === "boolean") branchChoice = entry.data;
     }
-    branchChoice = ctx.agent.kind === "main" ? savedChoice(ctx) : skills.inherited(ctx);
+    if (ctx.agent.kind !== "main") branchChoice = skills.inherited(ctx);
     userDefault = branchChoice === undefined && (defaultEnabled?.(ctx) ?? false);
     pending = undefined;
     specialist = false;
@@ -151,17 +148,14 @@ export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, def
       const blocked = skills.input(text, ctx);
       if (blocked) return blocked;
       if (ctx.agent.kind !== "main") return;
-      const prefix = superstackPrefix(text);
       const native = nativePrefix.exec(text)?.[0];
-      if (!prefix && !native) return;
-      if (native) {
-        const args = text.slice(native.length).trim();
-        // Keep host native dispatch (including its exact body) when routing is disabled.
-        if (!disabled() && admitted() && (!args || args === "off")) return control(args, ctx);
-        return;
-      }
-      const args = text.slice(prefix?.length ?? 0).trim();
+      const prefix = native ?? superstackPrefix(text);
+      if (!prefix) return;
+      const args = text.slice(prefix.length).trim();
+      // Keep host native dispatch (including its exact body) when routing is disabled.
+      if (native && (disabled() || !admitted())) return;
       if (!args || args === "off") return control(args, ctx);
+      if (native) return;
       if (!disabled()) setEnabled(true, ctx);
       // Keep the original arguments, attribution, and attachments in the host's ordinary input path.
       return { text: text.replace(/^(\s*)\//, "$1") };

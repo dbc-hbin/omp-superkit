@@ -15,19 +15,8 @@ violations=0
 todo_marker='(TODO|FIXME|XXX)([[:space:]]|:)'
 todo_owner='(TODO|FIXME|XXX).*[(@[]'
 report() {
-    local file="$1"
-    local line="$2"
-    local rule="$3"
-    local detail="$4"
-    echo "::error file=${file},line=${line}::[${rule}] ${detail}" >&2
+    echo "::error file=$1,line=$2::[$3] $4" >&2
     violations=$((violations + 1))
-}
-
-is_test_file() {
-    case "$1" in
-        *_test.go) return 0 ;;
-    esac
-    return 1
 }
 
 # Go's columns are byte offsets, even in a multibyte locale.
@@ -78,15 +67,14 @@ for file in "${files[@]}"; do
         printf '%s: %s pure LOC\n' "$file" "$pure_loc"
     fi
 
-    in_test=0
-    if is_test_file "$file"; then
-        in_test=1
-    fi
+    production=0
+    library=0
+    [[ $file != *_test.go ]] && production=1
+    [[ $production = 1 && $is_main = false ]] && library=1
 
     line_no=0
-    while IFS= read -r raw_line || [ -n "$raw_line" ]; do
+    while IFS= read -r line || [ -n "$line" ]; do
         line_no=$((line_no + 1))
-        line="$raw_line"
 
         code_only="$line"
         comment="${info[$comment_index]-}"
@@ -99,79 +87,40 @@ for file in "${files[@]}"; do
             set_code_prefix "$line" "${offset_and_flag%%:*}"
         fi
 
-        # ── Rule: no `_ = err` (silent error swallow) ────────────────────
-        # The errcheck linter catches most of these but the `_ = err` form
-        # specifically slips through if used with named returns.
-        if [[ "$code_only" =~ ^[[:space:]]*_[[:space:]]*=[[:space:]]*err[[:space:]]*$ ]] ||
-           [[ "$code_only" =~ ^[[:space:]]*_[[:space:]]*=[[:space:]]*err[[:space:]]*[^a-zA-Z0-9_].*$ ]]; then
-            if [ "$in_test" -eq 0 ]; then
-                report "$file" "$line_no" "silent-err" "discarding err with '_ = err' — handle the error"
-            fi
+        # errcheck misses a discarded named return.
+        if [[ $production = 1 && $code_only =~ ^[[:space:]]*_[[:space:]]*=[[:space:]]*err($|[^a-zA-Z0-9_]) ]]; then
+            report "$file" "$line_no" "silent-err" "discarding err with '_ = err' — handle the error"
         fi
-
-        # ── Rule: no `panic(` in non-test, non-main code ─────────────────
-        # Allowed in package main, in tests, or with an explicit marker.
-        if [[ "$code_only" =~ [^a-zA-Z0-9_]panic\( ]] || [[ "$code_only" =~ ^[[:space:]]*panic\( ]]; then
-            if [ "$in_test" -eq 0 ] && [ "$is_main" = false ]; then
+        if [[ $library = 1 ]]; then
+            if [[ $code_only =~ (^|[^a-zA-Z0-9_])panic\( ]]; then
                 report "$file" "$line_no" "panic-in-lib" "panic outside main/test — return error instead"
             fi
-        fi
-
-        # ── Rule: no `log.Fatal` / `log.Panic` in library code ───────────
-        if [[ "$code_only" =~ log\.(Fatal|Panic)(f|ln)?\( ]]; then
-            if [ "$in_test" -eq 0 ] && [ "$is_main" = false ]; then
+            if [[ $code_only =~ log\.(Fatal|Panic)(f|ln)?\( ]]; then
                 report "$file" "$line_no" "log-fatal-in-lib" "log.Fatal/Panic outside main — return error"
             fi
         fi
-
-        # ── Rule: no init() functions ─────────────────────────────────
-        # init() ruins testability and creates hidden global state.
-        # Exception: //go:build constraint files and generated code.
-        if [[ "$code_only" =~ ^func[[:space:]]+init\(\)[[:space:]]*\{ ]]; then
+        if [[ $code_only =~ ^func[[:space:]]+init\(\)[[:space:]]*\{ ]]; then
             report "$file" "$line_no" "no-init-func" "init() ruins testability — use explicit constructor"
         fi
-
-        # ── Rule: no `time.Sleep` in non-test code ──────────────────────
-        if [[ "$code_only" =~ time\.Sleep\( ]]; then
-            if [ "$in_test" -eq 0 ]; then
-                report "$file" "$line_no" "time-sleep" "time.Sleep in production code — use ticker/timer with ctx"
-            fi
+        if [[ $production = 1 && $code_only =~ time\.Sleep\( ]]; then
+            report "$file" "$line_no" "time-sleep" "time.Sleep in production code — use ticker/timer with ctx"
         fi
-
-        # ── Rule: no `context.Background()` in library code ─────────────
-        if [[ "$code_only" =~ context\.Background\(\) ]]; then
-            if [ "$in_test" -eq 0 ] && [ "$is_main" = false ]; then
-                report "$file" "$line_no" "ctx-background-in-lib" "context.Background() outside main — propagate ctx as parameter"
-            fi
+        if [[ $library = 1 && $code_only =~ context\.Background\(\) ]]; then
+            report "$file" "$line_no" "ctx-background-in-lib" "context.Background() outside main — propagate ctx as parameter"
         fi
-
-        # ── Rule: no `interface{}` (use `any`, the alias from Go 1.18+) ──
-        if [[ "$code_only" =~ interface\{\} ]]; then
+        if [[ $code_only =~ interface\{\} ]]; then
             report "$file" "$line_no" "old-interface-empty" "use 'any' instead of 'interface{}' (Go 1.18+)"
         fi
-
-        # ── Rule: no bare `fmt.Println` for logging (use slog) ───────────
-        # Acceptable in package main (CLI output) and tests. Reject in libraries.
-        if [[ "$code_only" =~ fmt\.(Print|Println|Printf)\( ]]; then
-            if [ "$in_test" -eq 0 ] && [ "$is_main" = false ]; then
-                report "$file" "$line_no" "fmt-print-in-lib" "fmt.Print* in library — use slog for structured logs"
-            fi
+        if [[ $library = 1 && $code_only =~ fmt\.(Print|Println|Printf)\( ]]; then
+            report "$file" "$line_no" "fmt-print-in-lib" "fmt.Print* in library — use slog for structured logs"
         fi
 
-        # ── Rule: no `nolint` directive without reason ───────────────────
-        if [[ "$line" =~ //nolint(:|$| ) ]]; then
-            if ! [[ "$line" =~ //nolint:[a-zA-Z0-9_,-]+[[:space:]]+//[[:space:]]*[^[:space:]] ]]; then
-                report "$file" "$line_no" "nolint-no-reason" "//nolint requires a // reason after the linter list"
-            fi
+        # Match against the full line for rules that also apply to comments.
+        if [[ $line =~ //nolint(:|$| ) && ! $line =~ //nolint:[a-zA-Z0-9_,-]+[[:space:]]+//[[:space:]]*[^[:space:]] ]]; then
+            report "$file" "$line_no" "nolint-no-reason" "//nolint requires a // reason after the linter list"
         fi
-
-        # ── Rule: no TODO / FIXME without an issue link or owner ─────────
-        # Check the full line — TODOs live in comments, which $code_only has stripped.
-        # Bash regexes avoid two processes per line, which dominate runtime on Windows.
-        if [[ "$line" =~ $todo_marker ]]; then
-            if ! [[ "$line" =~ $todo_owner ]]; then
-                report "$file" "$line_no" "todo-no-owner" "TODO/FIXME requires (#issue) or @owner attribution"
-            fi
+        if [[ $line =~ $todo_marker && ! $line =~ $todo_owner ]]; then
+            report "$file" "$line_no" "todo-no-owner" "TODO/FIXME requires (#issue) or @owner attribution"
         fi
     done < "$file"
 done <<< "$source_info"

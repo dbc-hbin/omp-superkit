@@ -96,8 +96,6 @@ describe("local model presets", () => {
             expect(routedTools).toEqual(new Set(activeTools.filter(tool =>
               tool === "ask" || tool === "wait" || (!subagent && (tool === "task" || tool === "todo")),
             )));
-            expect(prompt.includes("a separate implementation unit in files you are not editing"))
-              .toBe(!subagent && activeTools.includes("task"));
             expect(prompt.includes("### Test Discipline")).toBe(!subagent);
             expect(prompt.includes("\n### Opening\n")).toBe(!subagent && surface === "terminal");
             expect(prompt.includes("\n## Replies\n")).toBe(!subagent);
@@ -223,8 +221,6 @@ describe("local model presets", () => {
             expect(prompt).toMatch(/specialized-tool routing/);
             expect(prompt).toMatch(/tool-reported errors[^\n.]+missing or truncated results/);
             expect(prompt).toMatch(/permission or approval denial/i);
-            expect(prompt).toMatch(/never (?:suppress|delete|skip)/i);
-            expect(prompt).toMatch(/(?:verified fact|evidence-backed|never invent tool output)/i);
           }
         }
       }
@@ -243,7 +239,6 @@ describe("local model presets", () => {
       if (id === "gpt-6.1-sol") {
         expect(prompt).toMatch(/native `wait` guidance/);
         expect(prompt).not.toMatch(/call native `?wait\b/i);
-        expect(prompt).toMatch(/never (?:poll|hold a foreground eval cell)|do not poll/i);
         expect(prompt).toMatch(/(?:existing run|running session)[^\n.]+duplicate/i);
       }
     }

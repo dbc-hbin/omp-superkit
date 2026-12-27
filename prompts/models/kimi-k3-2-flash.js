@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { buildExecutionToolingParagraph } from "./execution-tooling.js";
-import { buildDynamicSystemPrompt } from "./shared-prompt.js";
+import { buildTunedPrompt } from "./shared-prompt.js";
 
 const KIMI_K32_FLASH_TUNING = `## Scope
 
@@ -24,6 +23,5 @@ For routine answers, prefer a short paragraph or a few bullets.
 Expand only when correctness or the request requires it.`;
 
 export function buildKimiK32FlashPrompt(options) {
-  const tooling = buildExecutionToolingParagraph({ toolNames: options.selectedTools, dialect: "kimi", subagent: options.subagent });
-  return buildDynamicSystemPrompt({ ...options, tuningSection: tooling + KIMI_K32_FLASH_TUNING });
+  return buildTunedPrompt(options, "kimi", KIMI_K32_FLASH_TUNING);
 }

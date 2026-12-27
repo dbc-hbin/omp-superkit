@@ -1,5 +1,5 @@
-import { descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
+import { descendants, fontSizePx, styleOf } from "../../core/page"
+import { elementRule } from "../../rule"
 import type { ElementSnapshot, PageSnapshot, Rect } from "../../types"
 import { alpha, borders, bottom, bounds, chain, clipRect, clipsX, clipsY, intersects, length, painted, right, scrollsX, textLines } from "./support/geometry"
 import { shell } from "./support/clipping"
@@ -35,23 +35,21 @@ function harm(s: PageSnapshot, el: ElementSnapshot, box: Rect, text: Rect): bool
 	})
 }
 
-export const textOverflow: PageRule = {
-	meta: {
-		id: "text-overflow", name: "Content overflowing its container", category: "quality", severity: "warning", engine: "page",
-		description: "Text spills out of its box into a clip, another element, or the viewport edge.",
-		fixHint: "Allow wrapping, constrain the content width, or provide a deliberate horizontal scroll region.",
-	},
-	check: ({ snapshot }) => snapshot.elements.flatMap((el) => {
-		if (el.ownText === "" || /^(input|textarea|select|option|svg|path|script|style)$/.test(el.tag) || !painted(snapshot, el)) return []
+export const textOverflow = elementRule({
+	id: "text-overflow", name: "Content overflowing its container", severity: "warning",
+	description: "Text spills out of its box into a clip, another element, or the viewport edge.",
+	fixHint: "Allow wrapping, constrain the content width, or provide a deliberate horizontal scroll region.",
+	inspect(snapshot, el) {
+		if (el.ownText === "" || /^(input|textarea|select|option|svg|path|script|style)$/.test(el.tag) || !painted(snapshot, el)) return
 		const path = chain(snapshot, el)
-		if (path.some((n) => n.tag === "svg")) return []
-		if (openingWidth(snapshot, el)) return []
+		if (path.some((n) => n.tag === "svg")) return
+		if (openingWidth(snapshot, el)) return
 		const code = path.some((n) => ["pre", "code", "samp", "kbd"].includes(n.tag))
-		if (path.some((n) => scrollsX(n) && !(code && n !== el && shell(snapshot, n))) || path.some(truncates)) return []
+		if (path.some((n) => scrollsX(n) && !(code && n !== el && shell(snapshot, n))) || path.some(truncates)) return
 		const text = bounds(textLines(snapshot, el))
-		if (!text) return []
-		if (path.some((c) => clipsY(c) && (text.y >= bottom(clipRect(c)) || bottom(text) <= clipRect(c).y))) return []
-		if (path.some((c) => styleOf(c, "display") !== "inline" && clipsX(c) && (right(text) <= clipRect(c).x || text.x >= right(clipRect(c))))) return []
+		if (!text) return
+		if (path.some((c) => clipsY(c) && (text.y >= bottom(clipRect(c)) || bottom(text) <= clipRect(c).y))) return
+		if (path.some((c) => styleOf(c, "display") !== "inline" && clipsX(c) && (right(text) <= clipRect(c).x || text.x >= right(clipRect(c))))) return
 		const box = styleOf(el, "display") === "inline"
 			? path.slice(1).find((c) => c.scroll.clientWidth > 0 && styleOf(c, "display") !== "inline") ?? el
 			: el
@@ -66,7 +64,7 @@ export const textOverflow: PageRule = {
 		const pastContent = Math.max(right(text) - end + length(box, "padding-right"), start + length(box, "padding-left") - text.x)
 		const paintedSpill = !code && drawn && !clipsX(box) && delta < 16 &&
 			delta >= Math.max(fontSizePx(el) * 0.25, 2) && pastContent >= 15
-		if (!(delta >= 16 && harm(snapshot, el, box.rect, reach) || paintedSpill)) return []
-		return [{ element: el, message: `Text extends ${Math.round(delta)}px past its container.`, snippet: shortSnippet(el) }]
-	}),
-}
+		if (!(delta >= 16 && harm(snapshot, el, box.rect, reach) || paintedSpill)) return
+		return `Text extends ${Math.round(delta)}px past its container.`
+	},
+})

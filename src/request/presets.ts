@@ -1,5 +1,5 @@
 import { buildPreset, resolvePresetName } from "../../prompts/models/catalog.js";
-import { buildExecutionFooter, TODO_RULE } from "../../prompts/models/execution-tooling.js";
+import { buildExecutionFooter } from "../../prompts/models/execution-tooling.js";
 import { gpt62Body } from "../../prompts/models/gpt-6.2";
 import { gpt63Body } from "../../prompts/models/gpt-6.3";
 import { APP_UNRUN_CHECK_RULE, PROGRESS_REPORT, ROUTING_LINE } from "../../prompts/models/shared-prompt.js";
@@ -24,10 +24,9 @@ export function renderPreset(model: PresetModel, options: PresetOptions): { name
       surface === "terminal" && !subagent && ROUTING_LINE,
       name === "gpt-6.2" ? gpt62Body(options) : gpt63Body(options),
       !subagent && surface === "app" && APP_UNRUN_CHECK_RULE,
-      hasTodo && `Track multi-step outcomes in \`todo\`; move each the instant its state changes. A one-step ask or a question gets no list. ${TODO_RULE}`,
       !subagent && `Give one update when ${hasTodo ? `creating a multi-task list (${todoUpdate}), changing phases, ` : ""}revising the plan, hitting a blocker or delivering a change.${surface === "terminal" ? " The opening line is not an update." : ""} Tool use alone does not turn an answer into a change. ${PROGRESS_REPORT}`,
-      hasTask && "Handle short or tightly coupled work yourself and verify your own changes. Delegate independent tracks together only when parallel work finishes sooner: broad investigations or substantial edits. Keep each worker's edits in files neither you nor other workers will edit. Specify each output, allowed paths, stop condition and evidence.",
-      buildExecutionFooter({ ...options, inlineTodo: true }),
+      hasTask && "Require evidence from each `task`.",
+      buildExecutionFooter(options),
     ].filter(Boolean).join("\n\n");
     return { name, prompt };
   }

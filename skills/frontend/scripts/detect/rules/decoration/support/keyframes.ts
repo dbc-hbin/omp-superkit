@@ -1,3 +1,4 @@
+import { keyframesBody } from "../../../core/source"
 import type { PageSnapshot } from "../../../types"
 export type Frame = Readonly<Record<string, string>>
 export type KeyframeStep = { readonly key: string; readonly declarations: Frame }
@@ -9,15 +10,8 @@ export function keyframeSteps(s: PageSnapshot, name: string): readonly KeyframeS
 		for (const m of text.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)\s*\{/g)) {
 			if (m[1] !== name) continue
 			found = true
-			let end = (m.index ?? 0) + m[0].length,
-				depth = 1
-			const start = end
-			while (end < text.length && depth > 0) {
-				if (text[end] === "{") depth++
-				if (text[end] === "}") depth--
-				end++
-			}
-			for (const step of text.slice(start, end - 1).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+			const body = keyframesBody(text, m.index + m[0].length)
+			for (const step of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
 				const entries = (step[2] ?? "").split(";").flatMap((d) => {
 					const i = d.indexOf(":")
 					return i < 0 ? [] : [[d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()]]

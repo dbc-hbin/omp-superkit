@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs"
 import { extname } from "node:path"
 
+import { walkLines } from "./design-spec.mjs"
 import { cssFacts } from "./format-extract-css.mjs"
 import { parseHtml, proseText } from "./html-lite.mjs"
 
@@ -22,8 +23,6 @@ const SOURCE_ANCHOR = /\[(?:\uCD9C\uCC98|source(?:\s*\d+)?)\]/i
 const LINEAGE_TOKEN = /\b(?:MEASURED|ASSUMED|DERIVED)\b/
 const MD_FOOTNOTE = /\[\^[^\]\s]+\]/
 const HEADING_NUMBER = /^(\d{1,3}(?:\.\d{1,3})*)\.?(?=\s|$)/
-const FENCE = /^\s{0,3}(`{3,}|~{3,})/
-const MD_HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 /**
  * @typedef {{ hex: string, count: number, roles: string[] }} ExtractColor
  * @typedef {{
@@ -183,21 +182,11 @@ export function extractFromMarkdown(source, { origin } = {}) {
 	rejectPdf(source, origin)
 	const extract = baseExtract(source, origin)
 	const prose = []
-	let fence = null
-	for (const line of String(source).split(/\r?\n/)) {
-		const fenceMatch = FENCE.exec(line)
-		if (fence) {
-			if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length && line.trim() === fenceMatch[1]) fence = null
-			continue
-		}
-		if (fenceMatch) {
-			fence = fenceMatch[1]
-			continue
-		}
+	walkLines(String(source), (line, { fenced, heading }) => {
+		if (fenced) return
 		prose.push(line.replace(/`[^`]*`/g, ""))
-		const heading = MD_HEADING.exec(line)
-		if (heading && heading[1].length <= 2) extract.skeleton.push({ level: heading[1].length, text: heading[2] })
-	}
+		if (heading && heading.level <= 2) extract.skeleton.push(heading)
+	})
 	const text = prose.join("\n")
 	extract.citationStyle = citationFacts(text, MD_FOOTNOTE.test(text), false).style
 	extract.headingNumbering = classifyNumbering(extract.skeleton.filter((entry) => entry.level === 2).map((entry) => headingNumber(entry.text)))

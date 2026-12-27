@@ -39,36 +39,31 @@ export function codeModeGuidance(enabled: readonly ToolInfo[], preset?: string, 
 	const kernels = evalKernels(enabled.find(tool => tool.name === "eval")?.parameters);
 	if (!kernels) return "";
 	const { python, js } = kernels;
-	const bash = enabled.some(tool => tool.name === "bash");
-	const language = python && js
-		? 'Use language="js" by default for all bridge calls. Use language="py" only when the work needs a Python library, API, or existing Python kernel state.'
-		: `Use language="${js ? "js" : "py"}" for bridge calls.`;
+	const has = (name: string) => enabled.some(tool => tool.name === name);
+	const language = cached
+		? "Follow the current Eval schema. If both languages are available, prefer JavaScript unless Python libraries or existing Python state are needed."
+		: python && js
+			? 'Default to language="js" for bridge calls; use language="py" only for Python libraries, APIs or existing Python state.'
+			: `Use language="${js ? "js" : "py"}" for bridge calls.`;
 	const routing = preset?.startsWith("deepseek-")
 		? "Your first ordinary tool call MUST be eval, even for a single read or search. Reassess each later operation independently. Use eval for batches, repeated queries, large outputs and data processing."
-			+ (bash ? " Prefer an available eval kernel over inline Python or JavaScript in bash. For later simple commands, builds or tests with small output, call bash directly only if offered as a top-level tool." : "")
+			+ (has("bash") ? " Prefer an available eval kernel over inline Python or JavaScript in bash. For later simple commands, builds or tests with small output, call bash directly only if offered as a top-level tool." : "")
 		: "Use eval for ordinary tool calls from the first turn, even a single read or search.";
 	return [
 		"<omp-code-mode>",
-		...(cached ? ["Apply this block only when Eval is callable. Use only tools in its current catalog."] : []),
-		`${routing} Use await tool["name"](args) with advertised schemas. Batch independent reads, filter and compare in the kernel. Keep raw results there for follow-up; print only needed evidence with source locations, including errors, missing results and truncation.`,
-		cached
-			? "Use the language offered by the current Eval schema. If both are offered, prefer JavaScript unless Python libraries or existing Python state are needed."
-			: language,
-		...(js || cached ? [
-			"In JS eval, create a fresh signal per operation and pass it in the second argument. Use AbortController or AbortSignal.any() to cancel unnecessary work. Settle cancelled calls, preserve required evidence and never race mutations.",
-			...(enabled.some(tool => tool.name === "read")
-				? ['JS read returns .text, not .content. Example: const path="README.md:1-8:raw", r=await tool["read"]({path,i:"Reading project title"},{signal:AbortSignal.timeout(10000)}); print(path, r.text.match(/^# .+$/m)?.[0] ?? r.text);']
-				: ['JS example: await tool["name"](args, {signal: AbortSignal.timeout(10000)})']),
-		] : []),
-		...(bash
-			? ['Read mounted command help with await tool.bash({"command": "<name> --help"}) inside eval.'] : []),
-		...(enabled.some(tool => tool.name === "task") ? [
-			cached
-				? "Dispatch asynchronous workers through Eval only if its current catalog lists task. Run blocking workers only through an available top-level task."
-				: "Async workers: await tool.task(args) in eval. For usage accounting, run blocking workers only via top-level task. If unavailable, never substitute eval.",
-			...((python || cached) && process.platform === "win32" ? ["On Windows, finish the Python cell before passing kernel-defined tools to a worker via top-level task with `tools`. A running cell cannot serve those tools."] : []),
-		] : []),
-		"For Prewalk handoff, update the checklist via top-level todo if offered. Make the first authorized change via native edit/write or an outer bash write-class tool command, then resume eval.",
+		cached && "Only when Eval is callable; use its current catalog only.",
+		`${routing} Use await tool["name"](args) with advertised schemas. Batch independent reads. Filter, compare and retain raw results in-kernel; print only needed evidence with locations, including errors, omissions and truncation.`,
+		language,
+		(js || cached) && "JS: pass a fresh signal per operation in the second argument. Cancel unnecessary work via AbortController or AbortSignal.any(). Settle cancellations, preserve required evidence and never race mutations.",
+		(js || cached) && (has("read")
+			? 'JS read returns .text, not .content. Example: const path="README.md:1-8:raw", r=await tool["read"]({path,i:"Reading project title"},{signal:AbortSignal.timeout(10000)}); print(path, r.text.match(/^# .+$/m)?.[0] ?? r.text);'
+			: 'JS example: await tool["name"](args, {signal: AbortSignal.timeout(10000)})'),
+		has("bash") && 'Mounted command help in eval: await tool.bash({"command": "<name> --help"})',
+		has("task") && (cached
+			? "Async workers via Eval only if its current catalog lists task. Blocking workers only via an available top-level task."
+			: "Async workers: await tool.task(args) in eval. For usage accounting, blocking workers require top-level task; never substitute eval."),
+		has("task") && (python || cached) && process.platform === "win32" && "On Windows, finish the Python cell before passing kernel-defined tools to a worker via top-level task with `tools`. A running cell cannot serve those tools.",
+		"Prewalk handoff: update the checklist via top-level todo if offered. Make the first authorized change via native edit/write or outer bash write-class command, then resume eval.",
 		codeModeFooter,
-	].join("\n");
+	].filter(Boolean).join("\n");
 }

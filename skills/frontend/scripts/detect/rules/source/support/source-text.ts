@@ -1,8 +1,5 @@
-import { lineAt, positionAt } from "../../../core/source"
-import type { SourceHit } from "../../../rule"
-
-export const sourceExtensions = ["css", "scss", "sass", "less", "js", "jsx", "ts", "tsx", "mjs", "cjs", "vue", "svelte", "astro"]
 export const sheetExtensions = ["css", "scss", "sass", "less"]
+export const sourceExtensions = [...sheetExtensions, "js", "jsx", "ts", "tsx", "mjs", "cjs", "vue", "svelte", "astro"]
 const blank = (text: string): string => text.replace(/[^\n\r]/g, " ")
 
 export function stripComments(text: string, script: boolean): string {
@@ -20,26 +17,19 @@ export function stripComments(text: string, script: boolean): string {
 		if (ch === '"' || ch === "'" || (script && ch === "`")) {
 			quote = ch
 			out += ch
-		} else if (ch === "/" && next === "*") {
-			const end = text.indexOf("*/", i + 2)
-			const stop = end < 0 ? text.length : end + 2
-			out += blank(text.slice(i, stop))
-			i = stop - 1
-		} else if (ch === "/" && next === "/" && text[i - 1] !== ":") {
-			const end = text.indexOf("\n", i)
-			const stop = end < 0 ? text.length : end
-			out += blank(text.slice(i, stop))
-			i = stop - 1
-		} else if (text.startsWith("<!--", i)) {
-			const end = text.indexOf("-->", i + 4)
-			const stop = end < 0 ? text.length : end + 3
-			out += blank(text.slice(i, stop))
-			i = stop - 1
-		} else out += ch
+			continue
+		}
+		const close = ch === "/" && next === "*" ? "*/"
+			: ch === "/" && next === "/" && text[i - 1] !== ":" ? "\n"
+			: text.startsWith("<!--", i) ? "-->" : null
+		if (!close) {
+			out += ch
+			continue
+		}
+		const end = text.indexOf(close, i + (close === "-->" ? 4 : 2))
+		const stop = end < 0 ? text.length : end + close.length
+		out += blank(text.slice(i, stop))
+		i = stop - 1
 	}
 	return out
-}
-
-export function sourceHit(text: string, offset: number, message: string, snippet = lineAt(text, offset)): SourceHit {
-	return { ...positionAt(text, offset), message, snippet }
 }

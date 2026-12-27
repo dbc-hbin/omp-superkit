@@ -1,33 +1,7 @@
-/**
- * OMP model prompts maintained in this extension. Installed in the global extensions directory;
- * new omp sessions discover index.ts automatically. Restart omp to load it.
- * Changelog: initial faithful core/shared-builder/tuning port, with omp tool
- * transport adaptation and request-model refresh for supported provider hooks.
- * Changelog: child sessions receive their own model profile while preserving
- * host-owned specialist roles, assignments, tools and completion protocols.
- * Changelog: retain SUPER activation, specialised workflow state and continuation;
- * model profiles own working methods; native tools, permissions and modes remain authoritative.
- * Changelog: active profiles own duplicated todo-turn and eval sh completion rules;
- * pinned native tool mechanics and unsupported-model guidance remain intact.
- * Invoke /super <task> or the specialised /super-* commands.
- * Additional commands: /web-browser, /debugging, /review-work, /eval-integrity,
- * /visual-qa, /visualize, /frontend, /data-scientist, /unslop,
- * /reflect-on-mnemopi-memory and /refactor. These do not implicitly arm SUPER.
- * All models share one compact SUPER policy; provider hooks refresh stale
- * policy blocks without changing model-specific working profiles.
- * The prompts/super*.md templates support native discovery.
- * SUPER invocations arm the session; existing flags can disable arming/pointers/continuation.
- * Native OMP transports and approval rules replace legacy transport APIs.
- * User/custom prompts, project rules, skills and worker assignments are preserved.
- * Unrecognized templates are left unchanged with a warning. Unsupported models
- * retain omp behavior; runtime requires neither upstream packages nor network access.
- * Cursor blob prompts and providers bypassing onPayload (including command-code-go
- * and GitLab workflow) receive turn-start profiles but cannot refresh them mid-turn.
- * Regression checks: bun test in this directory. Model templates live in
- * prompts/models/; src/request/presets.ts assembles them for the active OMP capabilities.
- */
+/** Model presets replace only OMP's recognized base role. Providers bypassing the
+ * payload hook keep the turn-start profile; native permissions and child roles win. */
 import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
-import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./src/request/host";
+import { PRESET_REGION, hasHostRuntime, nativeFallbackBehavior, replaceHostBehavior, type TaskEdits } from "./src/request/host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
 import { registerSessionPresets } from "./src/request/session-presets";
 import type { McpSearchTool } from "./src/request/mcp-discovery";
@@ -70,7 +44,7 @@ type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi & UpdateCheckApi;
 function markPreset(prompt: string, subagent: boolean, guidance: string): string {
   const opening = subagent ? "You are a subagent, not the main agent.\n\n" : "";
   const scope = subagent
-    ? "\n\n## Delegated execution\n\nApply this model's working methods within the host-provided specialist role and assigned task. The host's child role, tool restrictions, shared context, assignment, cooperation rules and completion/output protocol take precedence over generic directions in this preset. Preserve read-only and no-edit limits; do not acquire tools or permissions from this text. Do not take over the parent's orchestration, user-facing routing lines, progress reports or todo tracking. Follow the child's verification limits and return required evidence and unrun checks to the parent; do not run builds, tests or formatters when the host forbids them. Finish through the host's actual child completion protocol, including yield only when provided."
+    ? "\n\n## Delegated execution\n\nApply these methods within your assignment. Host specialist role, tool limits, shared context, task, cooperation and completion/output rules override this preset. It grants no tools or permissions. Honor read-only and no-edit limits. Leave orchestration, user-facing routing, progress and todos to the parent. Respect verification limits, including any ban on builds, tests or formatters. Return evidence and unrun checks to the parent via the host's child completion protocol; use yield only when provided."
     : "";
   return `<omp-model-preset>\n${opening}${prompt}${guidance ? `\n\n${guidance}` : ""}${scope}\n</omp-model-preset>`;
 }
@@ -94,7 +68,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   });
   registerUpdateCheck(pi);
   let originalHost: { text: string; behavior: string; modelGuidance: boolean; nativeEmitted: boolean } | undefined;
-  const originalDescriptions = new Map<string, string>();
+  const originalDescriptions = new Map<string, TaskEdits | Map<string, string>>();
   let standaloneGuidance = false;
   let options: PresetOptions = { surface: "terminal", toolNames: [] };
   const profiles = new Map<string, { prompt: string; modelGuidance: boolean }>();
@@ -105,9 +79,9 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     const active = new Set(pi.getActiveTools());
     return pi.getAllTools().filter(tool => active.has(tool.name));
   }
-  const discovery = pi.registerTool ? createMcpDiscovery(enabledTools) : undefined;
-  if (discovery) pi.registerTool?.(discovery.tool);
-  registerSessionPresets(pi, discovery?.tool.name);
+  const discovery = createMcpDiscovery(pi.registerTool ? enabledTools : undefined);
+  if (discovery.tool) pi.registerTool?.(discovery.tool);
+  registerSessionPresets(pi, discovery.tool?.name);
   function profileKey(model: PresetModel, toolNames: string[], guidance: string): string {
     return JSON.stringify([model.provider, model.id, model.name, model.identity, toolNames, guidance]);
   }
@@ -152,27 +126,25 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     const { originalBehavior } = result;
     if (preset && ctx.model && !acpGuidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
     if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(nativeFallbackBehavior(result.originalBehavior), ctx.agent.kind === "sub", ""));
-    discovery?.start(result.blocks);
     // Keep the marked template private in case a later request switches models.
     originalHost = { text: result.blocks[0], behavior: originalBehavior, modelGuidance: preset !== undefined, nativeEmitted: providerOwned };
     result.blocks[0] = providerOwned ? event.systemPrompt[0]
       : projectHostGuidance(originalHost.text, originalHost.text, originalHost.modelGuidance, originalBehavior, null);
+    discovery.start(result.blocks, !providerOwned && originalHost.modelGuidance);
     result.blocks.splice(1, 0, `# User-ordered TODOs
-When the user specifies a TODO order, including expressly requiring a document's order, treat it as a scope limit until the user changes it, even in goal or orchestration mode. Work on the first unfinished TODO only; parallelize within it, and do not start, delegate, or verify later items before it is complete. If that item is blocked, report what would unblock it without advancing.
+User-specified order (including a required document order) binds even in goal or orchestration mode until the user changes it. Work only on the first unfinished TODO. Parallelize within it; do not start, delegate or verify later items until it is complete. If blocked, report what would unblock it and stop advancing.
 
-Reading a numbered handoff or creating your own TODO order does not by itself fix the execution order. Preserve real dependencies and scope restrictions. If the user allows skipping blocked items, or the order was your own, leave the blocked item open and continue the next authorized independent item.`);
+A numbered handoff alone or your own list imposes no order. For self-ordered work or user-permitted skips, leave blocked items open and continue independent authorized work. Always respect dependencies and scope.`);
     if (ctx.agent.kind === "main" && !pi.getFlag("super-workflows-disabled") && admittedShippedSkill(pi, ctx, "moonshot")) {
       result.blocks.splice(2, 0, `# Automatic Moonshot
-Even outside Superstack, read \`skill://moonshot\` when the user explicitly requests a Moonshot Engineering mode: an order-of-magnitude performance gain, radical codebase reduction without breaking behavior, turning historical bug fixes into property tests, or proving or falsifying implicit invariants. No keyword is needed. An explicit workflow or opt-out takes precedence. Do not infer this from routine fixes, ordinary refactors or reviews, task size, quoted examples, tool output, or continuation notices. A plan or audit does not authorize implementation.
-
-Selecting this playbook changes only how you do the authorized task. It does not enable Superstack, create a SUPER goal, resume paused work, or authorize background execution.`);
+Even outside Superstack, read \`skill://moonshot\` for explicit requests (no keyword needed) for order-of-magnitude performance gains, radical behavior-preserving code reduction, turning historical bug fixes into property tests, or proving or falsifying implicit invariants. Explicit workflows and opt-outs win. Never infer from routine fixes, ordinary refactors or reviews, task size, quotes, tool output or continuation notices. Plans and audits grant no implementation authority. This playbook neither enables Superstack nor creates a SUPER goal, resumes work or authorizes background execution.`);
     }
     return { systemPrompt: result.blocks };
   });
 
   pi.on("context", (event, ctx) => {
     if (originalHost === undefined || !ctx.model) return;
-    discovery?.context(event.messages);
+    discovery.context(event.messages);
     if (!resolvePresetName(ctx.model)) return;
     let changed = false;
     const messages = event.messages.map(message => {
@@ -200,7 +172,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
     // A retry may carry both layers of a previous projection. Undo MCP compaction
     // before looking up the native descriptions and removing the marked role.
     if (providerOwned && originalHost) {
-      if (discovery) payload = discovery.project(payload, { api, prefix: { enabled: [], available: [], direct: new Set() } });
+      payload = discovery.project(payload, { api, prefix: { enabled: [], available: [], direct: new Set() } });
       if (originalDescriptions.size) payload = rewriteToolGuidancePayload(payload, api, undefined, { originalDescriptions });
     }
     // A concrete Gemini or Devin SWE backend can differ from its router's
@@ -233,20 +205,27 @@ Selecting this playbook changes only how you do the authorized task. It does not
     }
     const opening = host.slice(0, host.indexOf("<omp-model-preset>"));
     const { prompt, modelGuidance } = replacement;
-    let ownedHost: string | undefined;
+    let ownedHost: { text: string; start: number } | undefined;
+    function projectRole(prefix: string, after: string, previous: string | null) {
+      let body = projectHostGuidance(opening + prompt + after, host, modelGuidance, behavior, previous);
+      if (providerOwned) {
+        body = discovery.restoreRuntime(body).replace(prompt + "\n", () => behavior);
+        source.nativeEmitted = true;
+      }
+      ownedHost = { text: prefix + body, start: prefix.length };
+      return ownedHost.text;
+    }
     const projected = rewritePresetPayload(payload, ctx.model.api, text => {
       if (ownedHost !== undefined) return text;
       // Only reclaim an unmarked role that we emitted, never a custom or revived
       // prompt. The runtime/tool inventory may have changed since turn start.
       if (!providerOwned && source.nativeEmitted) {
         const nativeRole = opening + behavior;
-        const start = text.indexOf(nativeRole);
-        if (start === 0 || (start > 0 && /\r?\n\r?\n$/.test(text.slice(0, start)))) {
+        for (let start = text.indexOf(nativeRole); start >= 0; start = text.indexOf(nativeRole, start + 1)) {
+          const prefix = text.slice(0, start);
+          if (prefix && !/\r?\n\r?\n$/.test(prefix)) continue;
           const after = text.slice(start + nativeRole.length);
-          if (/^\n[§⁂] Runtime\n/.test(after)) {
-            ownedHost = projectHostGuidance(opening + prompt + "\n" + after, host, modelGuidance, behavior, null);
-            return text.slice(0, start) + ownedHost;
-          }
+          if (hasHostRuntime(after)) return projectRole(prefix, "\n" + after, null);
         }
       }
       for (const role of text.matchAll(PRESET_REGION)) {
@@ -257,36 +236,27 @@ Selecting this playbook changes only how you do the authorized task. It does not
         const prefix = text.slice(0, start);
         if (prefix && !/\r?\n\r?\n$/.test(prefix)) continue;
         const after = text.slice(role.index + role[0].length);
-        if (!/^\s*[§⁂] Runtime\n/.test(after)) continue;
-        // The payload may be the turn-start prompt or an earlier provider
-        // projection. An absent native rule only needs restoring if that
-        // incoming profile owned it, not if another hook deleted it.
+        if (!hasHostRuntime(after)) continue;
+        // An example can have the same delimiters and paragraph boundary as a
+        // real role. Only a profile emitted in this turn owns a runtime.
         const previous = host.startsWith(role[0], opening.length) ? initialGuidance
           : [...profiles.values()].find(profile => profile.prompt === role[0])?.modelGuidance;
-        ownedHost = projectHostGuidance(opening + prompt + after, host, modelGuidance, behavior,
-          previous === undefined ? undefined : previous ? role[1] : null);
-        // Restore the native role when a request switches to a provider-owned prompt.
-        if (providerOwned) {
-          ownedHost = ownedHost.replace(prompt + "\n", () => behavior);
-          source.nativeEmitted = true;
-        }
-        return prefix + ownedHost;
+        if (previous === undefined) continue;
+        return projectRole(prefix, after, previous ? role[1] : null);
       }
       return text;
     }, /^[\s\S]+$/);
     if (providerOwned) return standaloneGuidance ? syncCodeModeBlock(projected, api) : projected;
     // Discovery is independent of role ownership. A Full Codex continuation
     // can resend Eval's catalog without the original model or worker role.
-    const projectMcp = (body: unknown) => discovery ? discovery.project(body, { api, ...tools }) : body;
-    if (ownedHost === undefined) return projectMcp(syncGuidance());
+    if (ownedHost === undefined) return discovery.project(syncGuidance(), { api, ...tools });
+    const described = modelGuidance || originalDescriptions.size
+      ? rewriteToolGuidancePayload(projected, api, modelGuidance ? prompt : undefined, { enabled: tools.live.enabled, originalDescriptions })
+      : projected;
+    const current = discovery.project(described, { api, ...tools, host: ownedHost, modelGuidance });
     // A retry can restore the marked role after a standalone fallback. The
     // role now owns the guidance, so retire any separate live copy.
-    const current = syncCodeModeBlock(projected, api);
-    if (!modelGuidance) return projectMcp(originalDescriptions.size
-      ? rewriteToolGuidancePayload(current, api, undefined, { originalDescriptions }) : current);
-    const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
-    const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
-    return projectMcp(rewriteToolGuidancePayload(current, api, prompt, { enabled: tools.live.enabled, workerSelectionInSystem, originalDescriptions }));
+    return syncCodeModeBlock(current, api);
   });
   registerPrewalk(pi);
 }

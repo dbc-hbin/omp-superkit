@@ -5,6 +5,7 @@
 // gates-static.mjs. Plain Node ESM, sibling imports only.
 
 import { fontFamilies, hexColors, normalizeHex, resolveVar } from "./css-lite.mjs"
+import { singleGate } from "./gates-common.mjs"
 import { decodeEntities, proseText } from "./html-lite.mjs"
 
 const ALWAYS_ALLOWED = new Set(["#ffffff", "#000000"])
@@ -144,31 +145,20 @@ function fontDeclarations(ctx) {
 }
 
 export const figureGates = [
-	{
-		codes: ["palette_off_token"],
-		skip: (ctx) => ctx.palette.size === 0,
-		run(ctx) {
-			const palette = new Set([...ctx.palette].map(normalizeHex))
-			const defects = []
-			for (const [color, { node, count }] of colorUses(ctx)) {
-				if (defects.length >= MAX_PALETTE) break
-				if (palette.has(color) || ALWAYS_ALLOWED.has(color)) continue
-				defects.push(ctx.defect("palette_off_token", node, `color ${color} is not in the design-spec palette (${count} use${count === 1 ? "" : "s"})`))
-			}
-			return defects
-		},
-	},
-	{
-		codes: ["chart_without_figure"],
-		run(ctx) {
-			return visuals(ctx)
-				.filter((node) => {
-					const figure = ctx.util.closest(node, isFigure(ctx))
-					return !figure || !hasCaption(ctx, figure)
-				})
-				.map((node) => ctx.defect("chart_without_figure", node, `${label(node)} has no figure container with a non-empty caption`))
-		},
-	},
+	singleGate("palette_off_token", (ctx, report) => {
+		const palette = new Set([...ctx.palette].map(normalizeHex))
+		for (const [color, { node, count }] of colorUses(ctx)) {
+			if (palette.has(color) || ALWAYS_ALLOWED.has(color)) continue
+			const reported = report(node, `color ${color} is not in the design-spec palette (${count} use${count === 1 ? "" : "s"})`)
+			if (reported >= MAX_PALETTE) break
+		}
+	}, (ctx) => ctx.palette.size === 0),
+	singleGate("chart_without_figure", (ctx, report) => {
+		for (const node of visuals(ctx)) {
+			const figure = ctx.util.closest(node, isFigure(ctx))
+			if (!figure || !hasCaption(ctx, figure)) report(node, `${label(node)} has no figure container with a non-empty caption`)
+		}
+	}),
 	{
 		codes: ["chart_svg_no_text", "chart_svg_missing_labels"],
 		run(ctx) {
@@ -187,38 +177,27 @@ export const figureGates = [
 			return defects
 		},
 	},
-	{
-		codes: ["report_without_visual"],
-		skip(ctx) {
-			return ctx.visualRequirement === "not_applicable" || ctx.visualRequirement === "blocked_capability"
-		},
-		run(ctx) {
-			if (visuals(ctx).some((node) => !hasZeroDimension(node) && !isDecorative(node))) return []
-			return [ctx.defect("report_without_visual", ctx.body, "the report has no chart, diagram, or figure image")]
-		},
-	},
-	{
-		codes: ["image_missing_alt"],
-		run(ctx) {
-			return visuals(ctx)
-				.filter((node) => node.tag === "img" && !String(node.attrs.alt ?? "").trim() && !isDecorative(node))
-				.map((node) => ctx.defect("image_missing_alt", node, `${label(node)} has no alt text`))
-		},
-	},
-	{
-		codes: ["korean_serif_font"],
-		run(ctx) {
-			const defects = []
-			const seen = new Set()
-			for (const { node, families } of fontDeclarations(ctx)) {
-				for (const family of families) {
-					const key = family.toLowerCase().replace(/[\s"'_-]/g, "")
-					if (!SERIF_FAMILY.test(key) || seen.has(key)) continue
-					seen.add(key)
-					defects.push(ctx.defect("korean_serif_font", node, `serif or brush Korean font family "${family}"`))
-				}
+	singleGate("report_without_visual", (ctx, report) => {
+		if (!visuals(ctx).some((node) => !hasZeroDimension(node) && !isDecorative(node))) {
+			report(ctx.body, "the report has no chart, diagram, or figure image")
+		}
+	}, (ctx) => ctx.visualRequirement === "not_applicable" || ctx.visualRequirement === "blocked_capability"),
+	singleGate("image_missing_alt", (ctx, report) => {
+		for (const node of visuals(ctx)) {
+			if (node.tag === "img" && !String(node.attrs.alt ?? "").trim() && !isDecorative(node)) {
+				report(node, `${label(node)} has no alt text`)
 			}
-			return defects
-		},
-	},
+		}
+	}),
+	singleGate("korean_serif_font", (ctx, report) => {
+		const seen = new Set()
+		for (const { node, families } of fontDeclarations(ctx)) {
+			for (const family of families) {
+				const key = family.toLowerCase().replace(/[\s"'_-]/g, "")
+				if (!SERIF_FAMILY.test(key) || seen.has(key)) continue
+				seen.add(key)
+				report(node, `serif or brush Korean font family "${family}"`)
+			}
+		}
+	}),
 ]

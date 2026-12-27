@@ -1,7 +1,8 @@
 import { blend, TRANSPARENT, type Rgba } from "../../../core/color"
 import { px, styleOf } from "../../../core/page"
 import type { ElementSnapshot, Rect } from "../../../types"
-import { gradientStops, splitLayers } from "./gradients"
+import { splitTop } from "../../../core/source"
+import { gradientStops } from "./gradients"
 
 function length(value: string, size: number): number | null {
 	if (value.endsWith("%")) return Number.parseFloat(value) * size / 100
@@ -16,7 +17,7 @@ function position(value: string, space: number): number | null {
 }
 
 function fraction(image: string, x: number, y: number, w: number, h: number): readonly [number, number] | null {
-	const head = splitLayers(image.slice(image.indexOf("(") + 1, -1))[0] ?? ""
+	const head = splitTop(image.slice(image.indexOf("(") + 1, -1))[0] ?? ""
 	if (image.startsWith("linear-gradient(")) {
 		let angle = Math.PI
 		const degrees = /^(-?[\d.]+)deg$/.exec(head)
@@ -91,15 +92,15 @@ function colorAt(image: string, x: number, y: number, w: number, h: number): Rgb
 
 /** Samples supported gradient tiles at the upstream text-box grid; null leaves the stop fallback in charge. */
 export function gradientSamples(el: ElementSnapshot, text: Rect): readonly Rgba[] | null {
-	const images = splitLayers(styleOf(el, "background-image"))
+	const images = splitTop(styleOf(el, "background-image"))
 	if (images.some((image) => !/^(?:linear|radial)-gradient\(/.test(image))) return null
 	const border = ["top", "right", "bottom", "left"].map((side) => px(styleOf(el, `border-${side}-width`)) ?? 0)
 	const w = el.rect.width - (border[1] ?? 0) - (border[3] ?? 0)
 	const h = el.rect.height - (border[0] ?? 0) - (border[2] ?? 0)
 	if (w <= 0 || h <= 0) return null
-	const sizes = splitLayers(styleOf(el, "background-size"))
-	const positions = splitLayers(styleOf(el, "background-position"))
-	const repeats = splitLayers(styleOf(el, "background-repeat"))
+	const sizes = splitTop(styleOf(el, "background-size"))
+	const positions = splitTop(styleOf(el, "background-position"))
+	const repeats = splitTop(styleOf(el, "background-repeat"))
 	const inset = Math.min(1, text.width / 4)
 	const xs = [inset, text.width / 6, text.width / 2, text.width * 5 / 6, text.width - inset]
 	const colors: Rgba[] = []

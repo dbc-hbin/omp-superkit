@@ -116,11 +116,11 @@ test("project and global context in block zero survive replacement", () => {
 test("routing guidance preserves host delegation conditions, fallback, and project text", () => {
   const directive = "Map unknown code via `task`, not reading file after file yourself.";
   const routing = adaptResearchRouting(directive);
-  expect(routing).not.toBe(directive);
-  for (const contract of ["`scout`", "`sonic`", "`reviewer`", "`security-reviewer`", "`solutionSpace`"]) {
+  expect(routing).toStartWith(directive + "\n\n");
+  for (const contract of ["`scout`", "`sonic`", "`reviewer`", "`security-reviewer`"]) {
     expect(routing).toContain(contract);
   }
-  expect(routing).not.toMatch(/`seance`|`sourceSession`/);
+  expect(routing).not.toMatch(/`seance`|`sourceSession`|`solutionSpace`|use `scout` for cited read-only research/);
   expect(routing).toContain("Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria.");
   expect(routing).toContain("Supply the diff, affected contracts and existing QA evidence.");
   expect(routing).toContain("Supply the scope and trust boundaries.");
@@ -128,7 +128,7 @@ test("routing guidance preserves host delegation conditions, fallback, and proje
   const taskDirective = "Read-only research MUST use `scout` only when files unknown.";
   const inputs = "# Inputs\n- `agent`: most specific.\n";
   const agents = "\n# Available Agents\nAgent descriptions and permission contracts";
-  expect(adaptResearchRouting(inputs + taskDirective + agents)).toBe(inputs + routing + agents);
+  expect(adaptResearchRouting(inputs + taskDirective + agents)).toBe(inputs + taskDirective + routing.slice(directive.length) + agents);
   const context = `<project-context>${directive}</project-context>`;
   const runtime = `<skills>${directive}</skills>`;
   const template = `${context}\n${base.replace("<skills>available skill</skills>", runtime).replace("Original fan-out preference", directive)}`;
@@ -269,12 +269,12 @@ test("native rules follow active profile coverage while permissions and fallback
   for (const covered of [
     "- Read relevant skills and rules first.",
     "- Reuse existing patterns; NEVER add a second convention.",
-    "- Update todos; skip trivial requests.",
   ]) expect(reduced).not.toContain(covered);
   expect(reduced).toContain("- Read relevant rules first.");
   expect(reduced).toContain(delivery);
   for (const retained of [
     "Matching skill → MUST read skill://<name> first.",
+    "- Update todos; skip trivial requests.",
     "- Exported symbol changes:",
     "- Tool failed or file changed underneath? Re-read first.",
     "- Ask before destructive commands",

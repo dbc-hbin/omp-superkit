@@ -1,3 +1,4 @@
+import { shortSnippet } from "./core/page"
 import type { DetectConfig, ElementSnapshot, PageSnapshot, RuleMeta, Severity, SourceFile } from "./types"
 
 export type PageHit = {
@@ -18,6 +19,21 @@ export type PageContext = {
 export type PageRule = {
 	readonly meta: RuleMeta & { readonly engine: "page" }
 	readonly check: (ctx: PageContext) => readonly PageHit[]
+}
+
+type ElementRule = Omit<RuleMeta, "category" | "engine"> & {
+	inspect(snapshot: PageSnapshot, element: ElementSnapshot): string | undefined
+}
+
+/** Rules that emit at most one message per element share traversal and evidence. */
+export function elementRule({ id, name, severity, description, fixHint, inspect }: ElementRule): PageRule {
+	return {
+		meta: { id, name, category: "quality", severity, engine: "page", description, fixHint },
+		check: ({ snapshot }) => snapshot.elements.flatMap(element => {
+			const message = inspect(snapshot, element)
+			return message === undefined ? [] : [{ element, message, snippet: shortSnippet(element) }]
+		}),
+	}
 }
 
 export type SourceHit = {

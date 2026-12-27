@@ -20,10 +20,9 @@ function hasBreakpoint(blocks: unknown): boolean {
 }
 
 function project(view: unknown, api: string, enabled: readonly ToolInfo[]): PromptTools {
-  const available = requestToolView(view, api, enabled);
-  const direct = mountedTools(enabled).length
-    ? requestToolView(view, api, enabled.filter(tool => tool.name !== "eval")) : [];
-  return { enabled, available, direct: new Set(direct.map(tool => tool.name)) };
+  const direct = new Set<string>();
+  const available = requestToolView(view, api, enabled, mountedTools(enabled).length ? direct : undefined);
+  return { enabled, available, direct };
 }
 
 // OMP can replay tool changes across turns without changing its cached head.

@@ -1,22 +1,20 @@
-import { childrenOf, descendants, fontSizePx, shortSnippet, styleOf } from "../../core/page"
-import type { PageRule } from "../../rule"
+import { childrenOf, descendants, fontSizePx, styleOf } from "../../core/page"
+import { elementRule } from "../../rule"
 import { fillDiffers } from "./support/cards"
 import { alpha, borders, bottom, bounds, chain, clipsY, intersects, length, outOfFlow, painted, right } from "./support/geometry"
 import { continuedFill, glyphBand, paddingBackdrop, paddingFill, paddingScale, uncut } from "./support/padding"
 
-export const crampedPadding: PageRule = {
-	meta: {
-		id: "cramped-padding", name: "Cramped padding", category: "quality", severity: "warning", engine: "page",
-		description: "Rendered text sits too close to a visible container boundary.",
-		fixHint: "Inset text from the painted boundary; use at least 8px beside body text and scale the space with its font size.",
-	},
-	check: ({ snapshot }) => snapshot.elements.flatMap((el) => {
-		if (!painted(snapshot, el) || styleOf(el, "display") === "inline" || el.rect.width <= 0 || el.rect.height <= 0) return []
+export const crampedPadding = elementRule({
+	id: "cramped-padding", name: "Cramped padding", severity: "warning",
+	description: "Rendered text sits too close to a visible container boundary.",
+	fixHint: "Inset text from the painted boundary; use at least 8px beside body text and scale the space with its font size.",
+	inspect(snapshot, el) {
+		if (!painted(snapshot, el) || styleOf(el, "display") === "inline" || el.rect.width <= 0 || el.rect.height <= 0) return
 		const drawn = borders(el)
 		const fill = paddingFill(snapshot, el) && !paddingBackdrop(snapshot, el)
 		const outline = length(el, "outline-width") > 0 && !["", "none"].includes(styleOf(el, "outline-style")) && alpha(el, "outline-color") > 0
 		const fullBleed = el.rect.width >= snapshot.document.clientWidth * 0.94
-		if (!fill && !drawn.some(Boolean) && !outline) return []
+		if (!fill && !drawn.some(Boolean) && !outline) return
 		const sides = ["top", "right", "bottom", "left"]
 		const inset = (r: typeof el.rect): readonly number[] => [
 			r.y - el.rect.y - length(el, "border-top-width"),
@@ -26,9 +24,9 @@ export const crampedPadding: PageRule = {
 		]
 		if (el.ownText.length > 20 && el.rect.width > 100 && el.rect.height > 30 &&
 			!(el.tag === "code" && !snapshot.elements.some((a) => a.tag === "pre" && [...descendants(snapshot, a)].includes(el)))) {
-			if (!fill && drawn.filter(Boolean).length < 2) return []
+			if (!fill && drawn.filter(Boolean).length < 2) return
 			const text = bounds(el.lineRects.filter((r) => intersects(r, el.rect)))
-			if (!text) return []
+			if (!text) return
 			const band = glyphBand(el, text)
 			const clipped = { x: Math.max(band.x, el.rect.x), y: Math.max(band.y, el.rect.y),
 				width: Math.min(right(band), right(el.rect)) - Math.max(band.x, el.rect.x),
@@ -41,9 +39,9 @@ export const crampedPadding: PageRule = {
 				return (drawn[i] || fill && (vertical || !fullBleed)) &&
 					length(el, `padding-${side}`) < threshold && (insets[i] ?? Infinity) < threshold
 			})
-			return bad ? [{ element: el, message: "The measured inset is too small for the text size.", snippet: shortSnippet(el) }] : []
+			return bad ? "The measured inset is too small for the text size." : undefined
 		}
-		if (el.ownText !== "" || outOfFlow(el) || /^(html|body|main|header|footer|nav|article|aside|button|a|label|summary|code|pre|input|textarea|select|form|figure|table|tbody|thead|tr|td|th)$/.test(el.tag)) return []
+		if (el.ownText !== "" || outOfFlow(el) || /^(html|body|main|header|footer|nav|article|aside|button|a|label|summary|code|pre|input|textarea|select|form|figure|table|tbody|thead|tr|td|th)$/.test(el.tag)) return
 		let kids = childrenOf(snapshot, el)
 		let unwrapped = false
 		for (let depth = 0; depth < 3; depth++) {
@@ -92,6 +90,6 @@ export const crampedPadding: PageRule = {
 			}
 			return unwrapped || !kids.some(insulated)
 		})
-		return flush ? [{ element: el, message: "Child text lands flush against a painted container edge.", snippet: shortSnippet(el) }] : []
-	}),
-}
+		return flush ? "Child text lands flush against a painted container edge." : undefined
+	},
+})

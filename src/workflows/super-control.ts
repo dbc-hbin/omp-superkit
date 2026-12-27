@@ -125,74 +125,55 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
       return null;
     }
   };
-  const canControl = (args: string, ctx: SuperContext, command: string) => {
-    if (ctx.agent.kind !== "main") return false;
-    if (args.trim()) {
-      ctx.ui.notify(`/${command} takes no arguments.`, "warning");
-      return false;
-    }
-    syncSession(ctx);
-    return true;
-  };
-
-  pi.registerCommand("stop-continuation", {
-    description: "Stop automatic SUPER continuation in this session without discarding its work",
+  for (const command of ["stop-continuation", "resume-continuation"] as const) pi.registerCommand(command, {
+    description: command === "stop-continuation"
+      ? "Stop automatic SUPER continuation in this session without discarding its work"
+      : "Explicitly resume eligible SUPER work owned by this session",
     handler: async (args, ctx) => {
-      if (!canControl(args, ctx, "stop-continuation")) return;
-      researchAuthorization = undefined;
-      const id = ctx.sessionManager.getSessionId();
-      if (!control?.stopped) await save(ctx, { sessionId: id, stopped: true });
-      if (sessionId !== id || id !== ctx.sessionManager.getSessionId()) return;
-      const goal = nativeGoal;
-      const modes = ctx.sessionModes;
-      const hostGoal = modes?.getState().goal;
-      if (hostGoal?.status !== "active" && goal?.status !== "active") {
-        ctx.ui.notify("SUPER continuation stopped for this session. Work and artifacts were kept.", "info");
+      if (ctx.agent.kind !== "main") return;
+      if (args.trim()) {
+        ctx.ui.notify(`/${command} takes no arguments.`, "warning");
         return;
       }
-      if (!modes || !isGoal(goal) || goal.status !== "active" || goal.id !== ownedGoalId ||
-        hostGoal?.status !== "active" || hostGoal.objective !== goal.objective) {
-        ctx.ui.notify(`SUPER continuation stopped for this session; the native goal was not paused. ${nativeHint(ctx, "pause")}`, "warning");
-        return;
-      }
-      const result = await modes.set({ mode: "goal", action: "pause" });
-      if (sessionId !== id || id !== ctx.sessionManager.getSessionId()) return;
-      if (!result.ok || !result.changed || result.state.goal.status !== "paused" || result.state.goal.objective !== goal.objective) {
-        const detail = result.ok ? "OMP did not confirm the pause." : result.message;
-        ctx.ui.notify(`SUPER continuation stopped for this session; native goal pause not confirmed: ${detail} ${nativeHint(ctx, "pause")}`, "warning");
-        return;
-      }
-      await save(ctx, { sessionId: id, stopped: true, pausedGoalId: goal.id });
-      ctx.ui.notify("SUPER continuation stopped for this session and its native goal was paused. Work and artifacts were kept.", "info");
-    },
-  });
-
-  pi.registerCommand("resume-continuation", {
-    description: "Explicitly resume eligible SUPER work owned by this session",
-    handler: async (args, ctx) => {
-      if (!canControl(args, ctx, "resume-continuation")) return;
-      if (pi.getFlag(disabledFlag)) {
+      syncSession(ctx);
+      const stop = command === "stop-continuation";
+      if (stop) researchAuthorization = undefined;
+      else if (pi.getFlag(disabledFlag)) {
         ctx.ui.notify(`SUPER continuation is disabled by --${disabledFlag}; no work was resumed.`, "warning");
         return;
       }
       const id = ctx.sessionManager.getSessionId();
+      const current = () => sessionId === id && id === ctx.sessionManager.getSessionId();
+      // A stop persists even if OMP cannot pause. Resume requires a confirmed pause by this session.
+      if (stop && !control?.stopped) await save(ctx, { sessionId: id, stopped: true });
+      if (stop && !current()) return;
       const goal = nativeGoal;
       const modes = ctx.sessionModes;
       const hostGoal = modes?.getState().goal;
-      if (modes && isGoal(goal) && goal.status === "paused" && goal.id === control?.pausedGoalId &&
-        hostGoal?.status === "paused" && hostGoal.objective === goal.objective) {
-        const result = await modes.set({ mode: "goal", action: "resume" });
-        if (sessionId !== id || id !== ctx.sessionManager.getSessionId()) return;
-        if (!result.ok || !result.changed || result.state.goal.status !== "active" || result.state.goal.objective !== goal.objective) {
-          const detail = result.ok ? "OMP did not confirm the resume." : result.message;
-          ctx.ui.notify(`SUPER continuation remains stopped; native goal resume not confirmed: ${detail} ${nativeHint(ctx, "resume")}`, "warning");
+      const from = stop ? "active" : "paused";
+      if (modes && isGoal(goal) && goal.status === from && goal.id === (stop ? ownedGoalId : control?.pausedGoalId) &&
+        hostGoal?.status === from && hostGoal.objective === goal.objective) {
+        const action = stop ? "pause" : "resume";
+        const result = await modes.set({ mode: "goal", action });
+        if (!current()) return;
+        if (!result.ok || !result.changed || result.state.goal.status !== (stop ? "paused" : "active") || result.state.goal.objective !== goal.objective) {
+          const detail = result.ok ? `OMP did not confirm the ${action}.` : result.message;
+          const state = stop ? "stopped for this session" : "remains stopped";
+          ctx.ui.notify(`SUPER continuation ${state}; native goal ${action} not confirmed: ${detail} ${nativeHint(ctx, action)}`, "warning");
           return;
         }
-        await save(ctx, { sessionId: id, stopped: false });
-        ctx.ui.notify("This session's native goal resumed. OMP controls its scheduling.", "info");
+        await save(ctx, stop ? { sessionId: id, stopped: true, pausedGoalId: goal.id } : { sessionId: id, stopped: false });
+        ctx.ui.notify(stop ? "SUPER continuation stopped for this session and its native goal was paused. Work and artifacts were kept."
+          : "This session's native goal resumed. OMP controls its scheduling.", "info");
         return;
       }
-      if (hostGoal?.status === "active" || goal?.status === "active") {
+      const active = hostGoal?.status === "active" || goal?.status === "active";
+      if (stop) {
+        if (active) ctx.ui.notify(`SUPER continuation stopped for this session; the native goal was not paused. ${nativeHint(ctx, "pause")}`, "warning");
+        else ctx.ui.notify("SUPER continuation stopped for this session. Work and artifacts were kept.", "info");
+        return;
+      }
+      if (active) {
         if (control?.stopped) await save(ctx, { sessionId: id, stopped: false });
         ctx.ui.notify("The active native goal was unchanged and no SUPER turn was queued.", "info");
         return;
@@ -206,8 +187,7 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
       const authorization = work && { cwd: ctx.cwd };
       researchAuthorization = authorization;
       if (control?.stopped) await save(ctx, { sessionId: id, stopped: false });
-      if (sessionId !== id || id !== ctx.sessionManager.getSessionId() ||
-        control?.stopped || researchAuthorization !== authorization) return;
+      if (!current() || control?.stopped || researchAuthorization !== authorization) return;
       if (!work) {
         const guidance = goal?.status === "paused" || hostGoal?.status === "paused" ? ` ${nativeHint(ctx, "resume")}` : "";
         ctx.ui.notify(`No eligible work was queued.${guidance}`, "info");

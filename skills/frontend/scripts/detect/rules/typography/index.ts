@@ -1,7 +1,6 @@
 import type { Rule } from "../../rule"
 import { allCapsBody } from "./all-caps-body"
-import { designSystemFont } from "./design-system-font"
-import { designSystemFontSize } from "./design-system-font-size"
+import { designSystemFont, designSystemFontSize } from "./design-system-font"
 import { justifiedText } from "./justified-text"
 import { lineLength } from "./line-length"
 import { tightLeading } from "./tight-leading"

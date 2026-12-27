@@ -2111,7 +2111,8 @@ async function checkExistingSuper(): Promise<void> {
     },
   }], { tools: ["task", "wait", "todo", "bash"] });
   const directRequest = requests[todoOffset];
-  assert(toolPrompt.includes("Never make a todo-only turn: emit todo in the same response as the next real tool call."));
+  assert(!toolPrompt.includes("Never make a todo-only turn:"));
+  assert(definition(directRequest, "todo").description.includes("`todo` NEVER takes a turn of its own:"));
   const { description: taskDescription, parameters: taskParameters } = definition(directRequest, "task");
   assert(taskDescription.includes("Supply authoritative inputs, numbered must-do steps, allowed write scope, forbidden deviations and concrete success criteria."));
   assert(taskDescription.includes("Supply the diff, affected contracts and existing QA evidence."));

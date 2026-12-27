@@ -33,16 +33,14 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
     .replace(/(?<!\w)'[^'\r\n]+'(?!\w)/g, "").replace(/\0+/g, " ").trim();
   if (input.literalTask) return "restricted";
   if (continuationIntent(text)) return;
-  let editing = false;
   let restricted = false;
-  let sequencedEdit = false;
   const planning = input.workflow === "super-plan" || input.workflow === "super-research";
   const tasks = text.split(boundary).map(part => {
     const sentence = part.trim();
     const opening = connector.exec(sentence);
     return { sentence: sentence.slice(opening?.[0].length).replace(lead, ""), sequenced: Boolean(opening?.groups?.next) };
   });
-  const fenced = tasks.some(({ sentence }) => noEdits.test(sentence));
+  if (tasks.some(({ sentence }) => noEdits.test(sentence))) return "restricted";
   for (const { sentence, sequenced } of tasks) {
     const request = sentence.replace(/^(?:do not|don['’]t|never)\s+(?:just|only)\s+[^,;]+[,;]\s*/i, "")
       .replace(/^[^.!?;]*?(?:하지\s*말고|않고)\s*/, "")
@@ -58,17 +56,12 @@ export function classifyRequest(input: ReturnType<typeof superRequest>) {
         const clause = part.replace(lead, "");
         if (negative.test(clause)) continue;
         const kind = parts.length === 1 ? head : clauseKind(clause);
-        if (kind === "edit" && !fenced) {
-          editing = true;
-          sequencedEdit ||= step > 0 || index > 0 || sequenced;
-        }
+        if (kind === "edit" && (!planning || step > 0 || index > 0 || sequenced)) return "implementation";
         restricted ||= kind === "document" || readOnly.test(clause) ||
           kind === "advice" && !/^(?:what|which|whether|when|where|why)\b/i.test(clause);
       }
     }
   }
-  if (fenced || planning && !sequencedEdit) return "restricted";
-  if (editing) return "implementation";
-  if (restricted) return "restricted";
+  if (planning || restricted) return "restricted";
   if (input.workflow === "super-run" || input.workflow === "refactor") return "implementation";
 }

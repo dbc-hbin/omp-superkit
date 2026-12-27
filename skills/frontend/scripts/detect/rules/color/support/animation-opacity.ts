@@ -1,5 +1,5 @@
 import { ancestors, styleOf } from "../../../core/page"
-import { cssBlocks } from "../../../core/source"
+import { keyframesBody } from "../../../core/source"
 import type { ElementSnapshot, PageSnapshot } from "../../../types"
 import { opacity } from "./gradients"
 
@@ -7,18 +7,12 @@ function opacityFrames(snapshot: PageSnapshot, name: string): readonly { readonl
 	const frames: { at: number; opacity: number }[] = []
 	for (const css of snapshot.cssText) {
 		const marker = new RegExp(`@(?:-webkit-)?keyframes\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`).exec(css)
-		if (!marker || marker.index === undefined) continue
-		const open = marker.index + marker[0].length - 1
-		let depth = 1
-		let end = open + 1
-		for (; end < css.length && depth > 0; end++) {
-			if (css[end] === "{") depth++
-			if (css[end] === "}") depth--
-		}
-		for (const block of cssBlocks(css.slice(open + 1, end - 1))) {
-			const value = /(?:^|;)\s*opacity\s*:\s*([\d.]+)/.exec(block.body)
+		if (!marker) continue
+		const body = keyframesBody(css, marker.index + marker[0].length).replace(/\/\*[\s\S]*?\*\//g, (c) => " ".repeat(c.length))
+		for (const block of body.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+			const value = /(?:^|;)\s*opacity\s*:\s*([\d.]+)/.exec(block[2] ?? "")
 			if (!value) continue
-			for (const selector of block.selector.split(",")) {
+			for (const selector of (block[1] ?? "").trim().split(",")) {
 				const at = selector.trim() === "to" ? 100 : selector.trim() === "from" ? 0 : Number.parseFloat(selector)
 				if (Number.isFinite(at)) frames.push({ at, opacity: Number(value[1]) })
 			}
@@ -32,7 +26,7 @@ function settled(snapshot: PageSnapshot, node: ElementSnapshot): number {
 	const names = styleOf(node, "animation-name").split(",").map((n) => n.trim())
 	const entries = names.flatMap((name, index) => {
 		const frames = !name || name === "none" ? [] : opacityFrames(snapshot, name)
-		return frames.length ? [{ name, index, frames }] : []
+		return frames.length ? [{ index, frames }] : []
 	})
 	const at = (property: string, index: number, missing: string): string => {
 		const list = styleOf(node, property).split(",").map((n) => n.trim())

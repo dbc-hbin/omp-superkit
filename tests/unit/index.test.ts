@@ -130,7 +130,7 @@ test("unsupported models preserve native policy and tools at turn start and afte
         expect(result.tools).toEqual(nativeTools);
       } else {
         expect(message.content.slice(message.content.indexOf("\n§ Tool Policy\n"))).not.toBe(nativeRegion);
-        expect(message.content).toMatch(/Never make a todo-only turn: (?:send|emit) todo in the same response as the next real tool call\./);
+        expect(message.content).not.toMatch(/todo-only turn|todo in the same response/);
         // The prompt steers usage; helper documentation stays in the native tool.
         expect(message.content).not.toContain("Use `sh()`");
         expect(result.tools).toEqual(nativeTools.map(tool => ({
@@ -139,14 +139,12 @@ test("unsupported models preserve native policy and tools at turn start and afte
             ...tool.function,
             description: tool.function.name === "eval"
               ? tool.function.description.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver.")
-              : tool.function.name === "todo"
-                ? tool.function.description.replace("`todo` NEVER takes a turn of its own: emit it in the same response as your next real tool call (parallel tool calls), ", "").replace(" A response whose only call is `todo` wastes a full model round trip.", "")
-                : tool.function.description,
+              : tool.function.description,
           },
         })));
       }
     }
-    // The current tool-dependent profile, not stale preset text or tool descriptions, owns coverage.
+    // A tool change must not rewrite native todo mechanics.
     ctx.model.id = "gpt-6.1-terra";
     activeTools = ["bash"];
     const missingCoverage: unknown = Reflect.apply(request, undefined, [{ payload }, ctx]);
@@ -155,9 +153,7 @@ test("unsupported models preserve native policy and tools at turn start and afte
       ...tool,
       function: {
         ...tool.function,
-        description: tool.function.description
-          .replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver.")
-          .replace(" (parallel tool calls)", ""),
+        description: tool.function.description.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver."),
       },
     })));
   }

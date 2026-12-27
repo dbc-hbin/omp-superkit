@@ -41,10 +41,9 @@ export async function detectPage(target: RenderTarget, options: DetectPageOption
 		]
 		for (const pass of passes) {
 			const snapshot = await renderer.render({ target, ...pass })
-			const rules = pass.contentStress
-				? (options.rules ?? ALL_RULES).filter(rule => rule.meta.id === "viewport-reflow")
-				: options.rules
-			findings.push(...lintSnapshot(snapshot, { ...options, rules }))
+			findings.push(...lintSnapshot(snapshot, pass.contentStress
+				? { ...options, rules: (options.rules ?? ALL_RULES).filter(rule => rule.meta.id === "viewport-reflow") }
+				: options))
 		}
 		return sortFindings(dedupe(findings))
 	} finally {

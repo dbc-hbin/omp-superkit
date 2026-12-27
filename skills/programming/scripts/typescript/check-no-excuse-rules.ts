@@ -81,14 +81,6 @@ type RuleId =
   | "empty-catch"
   | "catch-without-narrowing"
 
-type Violation = {
-  readonly ruleId: RuleId
-  readonly filePath: string
-  readonly line: number
-  readonly column: number
-  readonly message: string
-}
-
 const INCLUDED_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"])
 const IGNORED_DIRECTORIES = new Set([
   ".git", ".next", ".nuxt", ".turbo", ".yarn",
@@ -99,11 +91,8 @@ const OPT_OUT_RE = /\/\/\s*no-excuse-ok:\s*any/
 const CATCH_OK_RE = /\/\/\s*no-excuse-ok:\s*catch/
 
 function isIncludedFile(filePath: string): boolean {
-  return INCLUDED_EXTENSIONS.has(path.extname(filePath).toLowerCase())
-}
-
-function isDeclarationFile(filePath: string): boolean {
-  return filePath.endsWith(".d.ts") || filePath.endsWith(".d.mts") || filePath.endsWith(".d.cts")
+  return INCLUDED_EXTENSIONS.has(path.extname(filePath).toLowerCase()) &&
+    !filePath.endsWith(".d.ts") && !filePath.endsWith(".d.mts") && !filePath.endsWith(".d.cts")
 }
 
 function discoverFiles(inputs: string[]): string[] {
@@ -115,14 +104,14 @@ function discoverFiles(inputs: string[]): string[] {
       process.exit(2)
     }
     if (fs.statSync(resolved).isFile()) {
-      if (isIncludedFile(resolved) && !isDeclarationFile(resolved)) files.push(resolved)
+      if (isIncludedFile(resolved)) files.push(resolved)
       continue
     }
     const walk = (dir: string): void => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
           if (!IGNORED_DIRECTORIES.has(entry.name)) walk(path.join(dir, entry.name))
-        } else if (isIncludedFile(entry.name) && !isDeclarationFile(entry.name)) {
+        } else if (isIncludedFile(entry.name)) {
           files.push(path.join(dir, entry.name))
         }
       }
@@ -139,7 +128,7 @@ function getLineText(sourceFile: tsTypes.SourceFile, line: number): string {
   return sourceFile.text.slice(start, end)
 }
 
-async function checkFiles(filePaths: readonly string[]): Promise<Violation[]> {
+async function checkFiles(filePaths: readonly string[]): Promise<string[]> {
   const compiler = new typescript.api.API({ cwd: process.cwd() })
   try {
     const snapshot = await compiler.updateSnapshot({ openFiles: [...filePaths] })
@@ -161,18 +150,19 @@ async function checkFiles(filePaths: readonly string[]): Promise<Violation[]> {
   }
 }
 
-function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile, handled: ReadonlySet<number>): Violation[] {
+function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile, handled: ReadonlySet<number>): string[] {
   const source = fs.readFileSync(filePath, "utf-8")
-  const violations: Violation[] = []
+  const violations: string[] = []
 
-  function report(node: tsTypes.Node, ruleId: RuleId, message: string): void {
-    const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-    violations.push({ ruleId, filePath, line: line + 1, column: character + 1, message })
+  function report(at: tsTypes.Node | number, ruleId: RuleId, message: string): void {
+    const position = typeof at === "number" ? at : at.getStart(sourceFile)
+    const { line, character } = sourceFile.getLineAndCharacterOfPosition(position)
+    violations.push(`${filePath}:${line + 1}:${character + 1}: [${ruleId}] ${message}`)
   }
 
-  function lineHasOptOut(node: tsTypes.Node): boolean {
+  function lineHasOptOut(node: tsTypes.Node, pattern: RegExp): boolean {
     const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-    return OPT_OUT_RE.test(getLineText(sourceFile, line))
+    return pattern.test(getLineText(sourceFile, line))
   }
 
   function visit(node: tsTypes.Node): void {
@@ -208,56 +198,38 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile, handled: 
       }
     }
 
-    // ── export let / export var ──
-    if (ts.isVariableStatement(node)) {
-      const hasExport = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
-      if (hasExport) {
-        const flags = node.declarationList.flags
-        if (!(flags & ts.NodeFlags.Const)) {
-          report(node, "no-mutable-export", "`export let/var`: use `export const`")
-        }
+    if (
+      ts.isVariableStatement(node) &&
+      !(node.declarationList.flags & ts.NodeFlags.Const) &&
+      node.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      report(node, "no-mutable-export", "`export let/var`: use `export const`")
+    }
+
+    if (node.kind === ts.SyntaxKind.AnyKeyword && !lineHasOptOut(node, OPT_OUT_RE)) {
+      const parent = node.parent
+      if (parent && (
+        ts.isParameterDeclaration(parent) ||
+        ts.isVariableDeclaration(parent) ||
+        ts.isPropertyDeclaration(parent) ||
+        ts.isPropertySignatureDeclaration(parent)
+      )) {
+        report(node, "no-any-annotation", "`: any` annotation: use `unknown` and narrow")
+      } else if (parent && (
+        ts.isFunctionDeclaration(parent) ||
+        ts.isMethodDeclaration(parent) ||
+        ts.isArrowFunction(parent) ||
+        ts.isFunctionExpression(parent)
+      )) {
+        report(node, "no-explicit-any-return", "`(): any` return: use a specific type")
       }
     }
 
-    // ── : any in annotations ──
-    if (ts.isTypeReferenceNode(node) || node.kind === ts.SyntaxKind.AnyKeyword) {
-      if (node.kind === ts.SyntaxKind.AnyKeyword && !lineHasOptOut(node)) {
-        const parent = node.parent
-        // Skip `as any` — already caught by no-any-assertion
-        if (parent && ts.isAsExpression(parent)) {
-          // already handled
-        } else if (parent && (
-          ts.isParameterDeclaration(parent) ||
-          ts.isVariableDeclaration(parent) ||
-          ts.isPropertyDeclaration(parent) ||
-          ts.isPropertySignatureDeclaration(parent)
-        )) {
-          report(node, "no-any-annotation", "`: any` annotation: use `unknown` and narrow")
-        } else if (parent && (
-          ts.isFunctionDeclaration(parent) ||
-          ts.isMethodDeclaration(parent) ||
-          ts.isArrowFunction(parent) ||
-          ts.isFunctionExpression(parent)
-        )) {
-          report(node, "no-explicit-any-return", "`(): any` return: use a specific type")
-        }
-      }
-    }
-
-    // ── empty catch / catch without narrowing ──
-    if (ts.isCatchClause(node)) {
-      const catchLine = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line
-      const catchLineText = getLineText(sourceFile, catchLine)
-      if (!CATCH_OK_RE.test(catchLineText)) {
-        const body = node.block
-        const stmts = body.statements
-
-        if (stmts.length === 0) {
-          // Empty catch — swallows everything silently
-          report(node, "empty-catch", "empty `catch` block: handle, re-throw, or remove the try/catch")
-        } else if (node.variableDeclaration && !handled.has(node.pos)) {
-          report(node, "catch-without-narrowing", "Narrow the caught value, use an SDK error helper, or re-throw")
-        }
+    if (ts.isCatchClause(node) && !lineHasOptOut(node, CATCH_OK_RE)) {
+      if (node.block.statements.length === 0) {
+        report(node, "empty-catch", "empty `catch` block: handle, re-throw, or remove the try/catch")
+      } else if (node.variableDeclaration && !handled.has(node.pos)) {
+        report(node, "catch-without-narrowing", "Narrow the caught value, use an SDK error helper, or re-throw")
       }
     }
 
@@ -266,27 +238,12 @@ function analyzeFile(filePath: string, sourceFile: tsTypes.SourceFile, handled: 
 
   visit(sourceFile)
 
-  // ── @ts-ignore / @ts-expect-error in comments ──
-  // Scan all comments via regex for reliability
-  const commentRegex = /\/\/\s*@ts-(ignore|expect-error)/g
-  let match: RegExpExecArray | null
-  while ((match = commentRegex.exec(source)) !== null) {
-    const { line, character } = sourceFile.getLineAndCharacterOfPosition(match.index)
+  for (const match of source.matchAll(/\/\/\s*@ts-(ignore|expect-error)/g)) {
     const kind = match[1]
-    violations.push({
-      ruleId: kind === "ignore" ? "no-ts-ignore" : "no-ts-expect-error",
-      filePath,
-      line: line + 1,
-      column: character + 1,
-      message: `\`@ts-${kind}\`: fix the underlying type`,
-    })
+    report(match.index, kind === "ignore" ? "no-ts-ignore" : "no-ts-expect-error", `\`@ts-${kind}\`: fix the underlying type`)
   }
 
   return violations
-}
-
-function formatViolation(v: Violation): string {
-  return `${v.filePath}:${v.line}:${v.column}: [${v.ruleId}] ${v.message}`
 }
 
 async function main(): Promise<void> {
@@ -309,9 +266,7 @@ async function main(): Promise<void> {
     return
   }
 
-  for (const v of violations) {
-    console.error(formatViolation(v))
-  }
+  for (const violation of violations) console.error(violation)
   console.error(`\n${violations.length} violation(s) in ${files.length} file(s).`)
   process.exit(1)
 }

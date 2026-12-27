@@ -81,13 +81,12 @@ type Loop = {
   wait: boolean;
 };
 
-function asyncRecoveryDetails(message: Message): Message | undefined {
-  if (message.role === "custom" && message.customType === asyncRecoveryType &&
-    message.display === false && message.attribution === "agent") return record(message.details);
+function isAgentDirective(message: Message): boolean {
+  return message.role === "custom" && message.attribution === "agent" && message.display === false;
 }
 
 function continuationKind(message: Message): "native" | "recovery" | undefined {
-  if (message.role !== "custom" || message.attribution !== "agent" || message.display !== false) return;
+  if (!isAgentDirective(message)) return;
   if (message.customType === "goal-continuation") return "native";
   if (message.customType === "session-stop-continuation" && message.content === recovery) return "recovery";
 }
@@ -236,37 +235,28 @@ export function registerGoalContinuation(pi: SuperApi, activeOwnedGoal: (ctx: Su
       removeGate();
       removeGate = host.installGate(ctx, gateRecovery);
     }
-    const index = wake ? messages.findLastIndex(message => asyncRecoveryDetails(message)?.attempt === wake.attempt) : -1;
+    const index = wake ? messages.findLastIndex(message => isAgentDirective(message) &&
+      message.customType === asyncRecoveryType && record(message.details)?.attempt === wake.attempt) : -1;
     const beforeReply = messages.findLastIndex(message => message.role === "assistant");
-    let carry = false;
+    // A fresh attempt is always tagged. The gate stops it only if no other input awaits a reply.
+    let carry = index > beforeReply;
     let alone = true;
-    if (wake && index >= 0) {
-      // What else in the request may await a reply. Before the attempt, a row journaled without
-      // a turn cannot be told apart from a job result OMP journaled before retrying its request,
-      // so only OMP's advisor cards, which never start a turn, are passive there. Any other row
-      // makes the wake withdraw without stopping the request. Summaries and records are history.
-      const others = messages.filter((message, position) => position > beforeReply && position !== index &&
+    if (carry) {
+      // Only advisor cards before the attempt are known to be passive: a journaled job result
+      // may still need a reply. Summaries and records are history.
+      alone = !messages.some((message, position) => position > beforeReply && position !== index &&
         message.excludeFromContext !== true && message.customType !== asyncRecoveryType &&
         !["branchSummary", "compactionSummary", "bashExecution", "pythonExecution", "fileMention"].includes(String(message.role)) &&
         !(position < index && message.role === "custom" && message.customType === "advisor"));
-      if (index > beforeReply) {
-        // A fresh attempt is always tagged, refused or not, so its gate stops it when it is the
-        // request's only input and withdraws it otherwise.
-        carry = true;
-        alone = others.length === 0;
-      } else if (wake.delivered && !wake.refused) {
-        // Later requests carry a delivered instruction only within its own tool loop: only tool
-        // calls and their results follow it. Any other row, including a host reminder OMP
-        // appends without an input event, starts other work.
-        const after = messages.slice(index + 1);
-        carry = after.at(-1)?.role === "toolResult" &&
-          after.every(message => message.role === "toolResult" || (message.role === "assistant" && message.stopReason === "toolUse"));
-      }
+    } else if (index >= 0 && wake?.delivered && !wake.refused) {
+      // Later requests carry the instruction only within its tool loop. Any other row,
+      // including a reminder added without an input event, starts other work.
+      const after = messages.slice(index + 1);
+      carry = after.at(-1)?.role === "toolResult" &&
+        after.every(message => message.role === "toolResult" || (message.role === "assistant" && message.stopReason === "toolUse"));
     }
-    let changed = false;
     const projected = messages.flatMap((message, position) => {
       if (carry && wake && position === index) {
-        changed = true;
         // Still inert: only the main request's model-call gate swaps in the instruction, so
         // side requests (`/btw`), which run context hooks but no gate, never carry it. A separate
         // block marks other input, so text redaction cannot make the two cases byte-identical.
@@ -277,14 +267,10 @@ export function registerGoalContinuation(pi: SuperApi, activeOwnedGoal: (ctx: Su
       }
       // Remove historical one-shot instructions by their purpose. Only a
       // current, admitted attempt may carry this instruction into a request.
-      if (message.role === "custom" && message.display === false && message.attribution === "agent" &&
-        (message.customType === asyncRecoveryType || messageText(message) === asyncRecovery)) {
-        changed = true;
-        return [];
-      }
+      if (isAgentDirective(message) && (message.customType === asyncRecoveryType || messageText(message) === asyncRecovery)) return [];
       return [message];
     });
-    if (changed) return { messages: projected };
+    if (carry || projected.length !== messages.length) return { messages: projected };
   });
   pi.on("agent_end", ({ messages, awaitingAsyncWork }, ctx) => {
     // An attempt neither delivered nor refused stays pending for the session: OMP may still hold

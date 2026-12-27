@@ -1,10 +1,10 @@
 // report-tools-commands.mjs - one function per report-tools subcommand. Each returns
 // { json | text, summary?, exitCode } and never exits the process; report-tools.mjs dispatches.
 
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
-import { CliError, parseArgs, readJsonFile, sessionDirFrom, writeJsonAtomic } from "./cli-support.mjs"
+import { CliError, parseArgs, readJsonFile, readText, sessionDirFrom, writeJsonAtomic } from "./cli-support.mjs"
 import { REPAIR_DEFAULTS } from "./contracts.mjs"
 import { parseLineageMode, parsePalette, renderDesignSpec } from "./design-spec.mjs"
 import { verifyFidelity } from "./fidelity-receipts.mjs"
@@ -26,14 +26,6 @@ function visualRequirement(args, source) {
 	return /(?:\b\d+(?:\.\d+)?\s*%?|\b(?:trend|comparison|architecture|process|timeline|dependency|flow|structure|distribution|rate|count|ratio)\b)/i.test(prose)
 		? "required"
 		: "not_applicable"
-}
-
-function readText(path) {
-	try {
-		return readFileSync(path, "utf8")
-	} catch (error) {
-		throw new CliError(`cannot read ${path}: ${error.code ?? error.message}`)
-	}
 }
 
 function nowFrom(flags) {
@@ -58,8 +50,7 @@ export function runCheck(argv) {
 		visualRequirement: visualRequirement(args, source),
 		baseDir: dirname(resolve(reportPath)),
 	})
-	const defects = [...result.defects]
-	const gatesRun = [...result.gatesRun]
+	const { defects, gatesRun } = result
 	let layout = "not_run"
 	if (args.flags.layout !== undefined) {
 		const layoutResult = checkLayout(readJsonFile(args.flags.layout))
@@ -143,14 +134,10 @@ function recordRepair({ file, manifest, format }, state, decision) {
 	outcome.writeManifest(file, outcome.reviseManifest(manifest, { repair, residualDefects, deliverables }))
 }
 
-function manifestPath(flags) {
-	return join(sessionDirFrom(flags), outcome.MANIFEST_FILENAME)
-}
-
 export function runOutcome(argv) {
 	const [sub, ...rest] = argv
 	const args = parseArgs(rest, { booleans: ["json"] })
-	const file = sub === "state" ? null : manifestPath(args.flags)
+	const file = sub === "state" ? null : join(sessionDirFrom(args.flags), outcome.MANIFEST_FILENAME)
 	switch (sub) {
 		case "init": {
 			const promised = args.required("promised").split(",").map((s) => s.trim()).filter(Boolean)

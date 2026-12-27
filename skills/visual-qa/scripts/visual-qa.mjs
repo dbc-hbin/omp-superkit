@@ -91,24 +91,11 @@ function diffImages(reference, actual) {
 }
 
 // packages/shared-skills/skills/visual-qa/scripts/png-decode.ts
-import { Buffer as Buffer2 } from "node:buffer";
 import { inflateSync } from "node:zlib";
 
 // packages/shared-skills/skills/visual-qa/scripts/png-crc.ts
 import { Buffer } from "node:buffer";
 var PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-function buildCrcTable() {
-  const table = new Uint32Array(256);
-  for (let n = 0;n < 256; n++) {
-    let c = n;
-    for (let k = 0;k < 8; k++) {
-      c = (c & 1) === 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-}
-var CRC_TABLE = buildCrcTable();
 
 // packages/shared-skills/skills/visual-qa/scripts/png-decode.ts
 class PngDecodeError extends Error {
@@ -129,33 +116,20 @@ function readChunks(buffer) {
   }
   return chunks;
 }
-function channelsForColorType(colorType) {
-  switch (colorType) {
-    case 0:
-      return 1;
-    case 2:
-      return 3;
-    case 4:
-      return 2;
-    case 6:
-      return 4;
-    default:
-      throw new PngDecodeError(`unsupported color type ${colorType}`);
-  }
-}
 function parseHeader(data) {
   if (data.length < 13) {
     throw new PngDecodeError("invalid IHDR chunk length");
   }
   if (data[12] > 1) throw new PngDecodeError(`unsupported interlace method ${data[12]}`);
-  const colorType = data[9] ?? 0;
+  const colorType = data[9];
+  const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[colorType];
+  if (!channels) throw new PngDecodeError(`unsupported color type ${colorType}`);
   return {
     width: data.readUInt32BE(0),
     height: data.readUInt32BE(4),
-    bitDepth: data[8] ?? 0,
+    bitDepth: data[8],
     interlaced: data[12] === 1,
-    colorType,
-    channels: channelsForColorType(colorType)
+    channels
   };
 }
 function paeth(a, b, c) {
@@ -170,7 +144,7 @@ function paeth(a, b, c) {
   return c;
 }
 function unfilterRow(filterType, row, prev, bpp) {
-  const out = Buffer2.alloc(row.length);
+  const out = Buffer.alloc(row.length);
   for (let i = 0;i < row.length; i++) {
     const raw = row[i] ?? 0;
     const a = i >= bpp ? out[i - bpp] ?? 0 : 0;
@@ -208,7 +182,7 @@ function decodePixels(idat, { width, height, channels: bpp, interlaced }) {
   if (inflated.length < height * (width * bpp + 1)) {
     throw new PngDecodeError("truncated image data");
   }
-  const pixels = Buffer2.alloc(width * height * bpp);
+  const pixels = Buffer.alloc(width * height * bpp);
   let offset = 0;
   for (const [left, top, dx, dy] of interlaced ? adam7 : [[0, 0, 1, 1]]) {
     if (left >= width) continue;
@@ -277,14 +251,13 @@ function decodePng(buffer) {
   if (idatChunks.length === 0) {
     throw new PngDecodeError("missing IDAT chunk");
   }
-  const idat = Buffer2.concat(idatChunks.map((chunk) => chunk.data));
+  const idat = Buffer.concat(idatChunks.map((chunk) => chunk.data));
   const pixels = decodePixels(idat, header);
   const normalized = normalizeToRgba(pixels, header, chunks.find(chunk => chunk.type === "tRNS")?.data);
   return {
     width: header.width,
     height: header.height,
     rgba: normalized.rgba,
-    hasAlphaChannel: header.colorType === 4 || header.colorType === 6,
     hasTransparentPixels: normalized.hasTransparent
   };
 }
@@ -346,27 +319,8 @@ function inRanges(codePoint, ranges) {
   return false;
 }
 function charWidth(codePoint) {
-  if (codePoint === 0)
-    return 0;
-  if (codePoint < 32)
-    return 0;
-  if (codePoint >= 127 && codePoint <= 159)
-    return 0;
-  if (inRanges(codePoint, ZERO_WIDTH_RANGES))
-    return 0;
-  if (inRanges(codePoint, WIDE_RANGES))
-    return 2;
-  return 1;
-}
-function stringWidth(text) {
-  let total = 0;
-  for (const char of text) {
-    const codePoint = char.codePointAt(0);
-    if (codePoint === undefined)
-      continue;
-    total += charWidth(codePoint);
-  }
-  return total;
+  if (codePoint < 32 || (codePoint >= 127 && codePoint <= 159) || inRanges(codePoint, ZERO_WIDTH_RANGES)) return 0;
+  return inRanges(codePoint, WIDE_RANGES) ? 2 : 1;
 }
 
 // packages/shared-skills/skills/visual-qa/scripts/tui-grid.ts
@@ -378,29 +332,6 @@ function splitLines(text) {
   if (lines.length > 1 && lines[lines.length - 1] === "")
     lines.pop();
   return lines;
-}
-function isFrameLine(plain) {
-  for (const char of plain) {
-    const codePoint = char.codePointAt(0);
-    if (codePoint !== undefined && codePoint >= BOX_DRAWING_START && codePoint <= BOX_DRAWING_END) {
-      return true;
-    }
-  }
-  return false;
-}
-function wideStartColumns(plain) {
-  const columns = [];
-  let column = 0;
-  for (const char of plain) {
-    const codePoint = char.codePointAt(0);
-    if (codePoint === undefined)
-      continue;
-    const width = charWidth(codePoint);
-    if (width === 2)
-      columns.push(column);
-    column += width;
-  }
-  return columns;
 }
 function summarize(lineCount, maxWidth, expectedColumns, overflowCount, borderMisaligned, containsAnsi) {
   const parts = [`${lineCount} line(s)`, `max width ${maxWidth}/${expectedColumns}`];
@@ -419,17 +350,19 @@ function checkTui(text, expectedColumns) {
   const wideColumns = new Set;
   const frameWidths = new Set;
   for (let index = 0;index < lines.length; index++) {
-    const plain = stripAnsi(lines[index] ?? "");
-    const width = stringWidth(plain);
+    let width = 0;
+    let frame = false;
+    for (const char of stripAnsi(lines[index])) {
+      const point = char.codePointAt(0);
+      if (point >= BOX_DRAWING_START && point <= BOX_DRAWING_END) frame = true;
+      const columns = charWidth(point);
+      if (columns === 2 && wideColumns.size < MAX_WIDE_COLUMNS) wideColumns.add(width);
+      width += columns;
+    }
+    if (frame) frameWidths.add(width);
     lineWidths.push(width);
     if (expectedColumns > 0 && width > expectedColumns) {
       overflowLines.push({ line: index + 1, width });
-    }
-    if (isFrameLine(plain))
-      frameWidths.add(width);
-    for (const column of wideStartColumns(plain)) {
-      if (wideColumns.size < MAX_WIDE_COLUMNS)
-        wideColumns.add(column);
     }
   }
   const maxWidth = lineWidths.reduce((max, width) => width > max ? width : max, 0);
@@ -468,20 +401,13 @@ function runImageDiff(args) {
 function parseColumns(args) {
   for (let index = 0;index < args.length; index++) {
     const arg = args[index] ?? "";
-    if (arg === COLS_FLAG) {
-      const parsed = Number(args[index + 1]);
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        throw new CliError(`${COLS_FLAG} requires a positive integer`);
-      }
-      return parsed;
+    if (arg !== COLS_FLAG && !arg.startsWith(`${COLS_FLAG}=`)) continue;
+    const value = arg === COLS_FLAG ? args[index + 1] : arg.slice(COLS_FLAG.length + 1);
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      throw new CliError(`${COLS_FLAG} requires a positive integer`);
     }
-    if (arg.startsWith(`${COLS_FLAG}=`)) {
-      const parsed = Number(arg.slice(COLS_FLAG.length + 1));
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        throw new CliError(`${COLS_FLAG} requires a positive integer`);
-      }
-      return parsed;
-    }
+    return parsed;
   }
   return DEFAULT_COLUMNS;
 }

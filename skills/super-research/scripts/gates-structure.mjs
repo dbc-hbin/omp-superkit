@@ -7,6 +7,7 @@
 import { join, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
+import { headings, singleGate } from "./gates-common.mjs"
 import { proseText } from "./html-lite.mjs"
 
 const MIN_SECTION_PROSE = 120
@@ -16,10 +17,6 @@ const DEFINITION_LINE = /^\[(S|Source\s*)(\d+)\]/i
 const MIN_DEFINITIONS = 3
 const NOT_RELATIVE = /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/i
 const trimAscii = (value) => value.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, "")
-
-function headingNodes(ctx, tags) {
-	return ctx.elements.map(({ node }) => node).filter((node) => tags.includes(node.tag))
-}
 
 // Commas inside a URL (including a data URI) belong to the URL. A trailing
 // comma ends a candidate; otherwise skip its descriptors up to the separator.
@@ -94,63 +91,41 @@ function assetProblem(fs, file) {
 }
 
 export const structureGates = [
-	{
-		codes: ["section_without_citation"],
-		run(ctx) {
-			const defects = []
-			for (const section of ctx.sections) {
-				if (UNCHECKED_KINDS.has(section.kind)) continue
-				const prose = section.prose.join(" ").replace(/\s+/g, " ").trim()
-				if (prose.length < MIN_SECTION_PROSE || section.anchors > 0 || ctx.util.citationMarker.test(prose)) continue
-				const title = proseText(section.heading)
-				defects.push(ctx.defect("section_without_citation", section.heading, `section "${title}" has ${prose.length} prose characters and no citation marker or anchor`))
-			}
-			return defects
-		},
-	},
-	{
-		codes: ["missing_closing_section"],
-		run(ctx) {
-			if (headingNodes(ctx, ["h2", "h3"]).some((node) => ctx.isClosing(proseText(node)))) return []
-			return [ctx.defect("missing_closing_section", ctx.body, "no h2/h3 heading names how the report was made (method / how)")]
-		},
-	},
-	{
-		codes: ["missing_citation_section"],
-		run(ctx) {
-			if (ctx.sections.some((section) => section.kind === "sources")) return []
-			const ids = new Set()
-			for (const { node } of ctx.elements) {
-				if (!DEFINITION_TAGS.has(node.tag)) continue
-				const match = DEFINITION_LINE.exec(proseText(node))
-				if (match) ids.add(`${match[1].trim().toLowerCase()}${match[2]}`)
-			}
-			if (ids.size >= MIN_DEFINITIONS) return []
-			return [ctx.defect("missing_citation_section", ctx.body, `no references/sources h2 and ${ids.size} [S<n>] definition line(s) (< ${MIN_DEFINITIONS})`)]
-		},
-	},
-	{
-		codes: ["broken_asset_reference"],
-		skip: (ctx) => !ctx.baseDir,
-		run(ctx) {
-			const directory = assetDirectory(ctx)
-			if (!directory) return []
-			const defects = []
-			for (const { node, url } of assetReferences(ctx)) {
-				const problem = assetProblem(ctx.fs, localPath(directory, url))
-				if (problem) defects.push(ctx.defect("broken_asset_reference", node, `<${node.tag}> asset "${url}" ${problem}`))
-			}
-			return defects
-		},
-	},
-	{
-		codes: ["missing_required_section"],
-		skip: (ctx) => ctx.requireSections.length === 0,
-		run(ctx) {
-			const titles = headingNodes(ctx, ["h1", "h2", "h3", "h4", "h5", "h6"]).map((node) => proseText(node))
-			return ctx.requireSections
-				.filter((re) => !titles.some((title) => re.test(title)))
-				.map((re) => ctx.defect("missing_required_section", ctx.body, `no heading matches the required section ${re}`))
-		},
-	},
+	singleGate("section_without_citation", (ctx, report) => {
+		for (const section of ctx.sections) {
+			if (UNCHECKED_KINDS.has(section.kind)) continue
+			const prose = section.prose.join(" ").replace(/\s+/g, " ").trim()
+			if (prose.length < MIN_SECTION_PROSE || section.anchors > 0 || ctx.util.citationMarker.test(prose)) continue
+			const title = proseText(section.heading)
+			report(section.heading, `section "${title}" has ${prose.length} prose characters and no citation marker or anchor`)
+		}
+	}),
+	singleGate("missing_closing_section", (ctx, report) => {
+		if (headings(ctx, 2, 3).some((node) => ctx.isClosing(proseText(node)))) return
+		report(ctx.body, "no h2/h3 heading names how the report was made (method / how)")
+	}),
+	singleGate("missing_citation_section", (ctx, report) => {
+		if (ctx.sections.some((section) => section.kind === "sources")) return
+		const ids = new Set()
+		for (const { node } of ctx.elements) {
+			if (!DEFINITION_TAGS.has(node.tag)) continue
+			const match = DEFINITION_LINE.exec(proseText(node))
+			if (match) ids.add(`${match[1].trim().toLowerCase()}${match[2]}`)
+		}
+		if (ids.size < MIN_DEFINITIONS) report(ctx.body, `no references/sources h2 and ${ids.size} [S<n>] definition line(s) (< ${MIN_DEFINITIONS})`)
+	}),
+	singleGate("broken_asset_reference", (ctx, report) => {
+		const directory = assetDirectory(ctx)
+		if (!directory) return
+		for (const { node, url } of assetReferences(ctx)) {
+			const problem = assetProblem(ctx.fs, localPath(directory, url))
+			if (problem) report(node, `<${node.tag}> asset "${url}" ${problem}`)
+		}
+	}, (ctx) => !ctx.baseDir),
+	singleGate("missing_required_section", (ctx, report) => {
+		const titles = headings(ctx, 1, 6).map((node) => proseText(node))
+		for (const re of ctx.requireSections) {
+			if (!titles.some((title) => re.test(title))) report(ctx.body, `no heading matches the required section ${re}`)
+		}
+	}, (ctx) => ctx.requireSections.length === 0),
 ]

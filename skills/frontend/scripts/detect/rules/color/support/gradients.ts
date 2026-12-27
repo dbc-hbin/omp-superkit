@@ -1,30 +1,15 @@
 import { parseColor, WHITE, type Rgba } from "../../../core/color"
 import { ancestors, styleOf } from "../../../core/page"
 import type { ElementSnapshot, PageSnapshot } from "../../../types"
-
-export function splitLayers(value: string): readonly string[] {
-	const parts: string[] = []
-	let depth = 0
-	let start = 0
-	for (let i = 0; i < value.length; i++) {
-		if (value[i] === "(") depth++
-		if (value[i] === ")") depth--
-		if (value[i] === "," && depth === 0) {
-			parts.push(value.slice(start, i).trim())
-			start = i + 1
-		}
-	}
-	parts.push(value.slice(start).trim())
-	return parts.filter(Boolean)
-}
+import { splitTop } from "../../../core/source"
 
 export type Stop = { readonly color: Rgba; readonly position: number | null; readonly raw: string }
 
 export function gradientStops(value: string): readonly Stop[] {
 	const out: Stop[] = []
-	for (const layer of splitLayers(value)) {
+	for (const layer of splitTop(value)) {
 		if (!/gradient\(/i.test(layer)) continue
-		for (const raw of splitLayers(layer.slice(layer.indexOf("(") + 1, -1))) {
+		for (const raw of splitTop(layer.slice(layer.indexOf("(") + 1, -1))) {
 			const match = /^(rgba?|color|oklab|oklch)\([^()]*\)|^#[0-9a-f]{3,8}\b|^transparent\b|^(white|black)\b/i.exec(raw)
 			if (!match) continue
 			const literal = match[0].toLowerCase()

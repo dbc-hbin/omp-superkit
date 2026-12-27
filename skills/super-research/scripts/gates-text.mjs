@@ -3,6 +3,7 @@
 // Each gate is { codes, run(ctx) -> Defect[] } over the context built by gates-static.mjs.
 // Plain Node ESM, sibling imports only.
 
+import { headings, singleGate } from "./gates-common.mjs"
 import { proseText } from "./html-lite.mjs"
 
 const HANGUL = /[\uAC00-\uD7A3]/g
@@ -85,10 +86,6 @@ function badEnDash(text) {
 
 const stripNumbering = (text) => text.replace(HEADING_NUMBER, "").trim()
 
-function headings(ctx, max) {
-	return ctx.elements.filter(({ node }) => /^h[1-6]$/.test(node.tag) && Number(node.tag[1]) <= max).map(({ node }) => node)
-}
-
 /** Citation markers need no stripping: an element carrying one is skipped before this runs. */
 function claimIn(text) {
 	let rest = text
@@ -112,26 +109,18 @@ function numberCandidates(ctx) {
 }
 
 export const textGates = [
-	{
-		codes: ["korean_no_keep_all"],
-		run(ctx) {
-			const syllables = ctx.texts.reduce((sum, entry) => sum + (entry.node.text.match(HANGUL)?.length ?? 0), 0)
-			if (syllables < MIN_HANGUL) return []
-			if ([...ctx.styleBlocks, ...ctx.styleAttrs].some((entry) => KEEP_ALL.test(entry.css))) return []
-			return [ctx.defect("korean_no_keep_all", ctx.body, `${syllables} Hangul syllables in prose and no "word-break: keep-all" in any style block or style attribute`)]
-		},
-	},
-	{
-		codes: ["emoji_in_prose"],
-		run(ctx) {
-			const defects = []
-			for (const { owner, text } of ownerTexts(ctx, () => true)) {
-				const emoji = firstEmoji(text)
-				if (emoji) defects.push(ctx.defect("emoji_in_prose", owner, `emoji "${emoji}" in <${owner.tag}>: "${snippet(text, text.indexOf(emoji))}"`))
-			}
-			return defects
-		},
-	},
+	singleGate("korean_no_keep_all", (ctx, report) => {
+		const syllables = ctx.texts.reduce((sum, entry) => sum + (entry.node.text.match(HANGUL)?.length ?? 0), 0)
+		if (syllables < MIN_HANGUL) return
+		if ([...ctx.styleBlocks, ...ctx.styleAttrs].some((entry) => KEEP_ALL.test(entry.css))) return
+		report(ctx.body, `${syllables} Hangul syllables in prose and no "word-break: keep-all" in any style block or style attribute`)
+	}),
+	singleGate("emoji_in_prose", (ctx, report) => {
+		for (const { owner, text } of ownerTexts(ctx, () => true)) {
+			const emoji = firstEmoji(text)
+			if (emoji) report(owner, `emoji "${emoji}" in <${owner.tag}>: "${snippet(text, text.indexOf(emoji))}"`)
+		}
+	}),
 	{
 		codes: ["em_dash_in_prose", "en_dash_in_prose"],
 		run(ctx) {
@@ -146,45 +135,31 @@ export const textGates = [
 			return defects
 		},
 	},
-	{
-		codes: ["heading_too_long"],
-		run(ctx) {
-			const defects = []
-			for (const node of headings(ctx, 4)) {
-				const text = stripNumbering(proseText(node))
-				const hangul = /[\uAC00-\uD7A3]/.test(text)
-				const size = hangul ? [...text].length : text.split(/\s+/).filter(Boolean).length
-				if (size > (hangul ? MAX_HEADING_HANGUL : MAX_HEADING_WORDS)) {
-					defects.push(ctx.defect("heading_too_long", node, `<${node.tag}> "${text}" is ${size} ${hangul ? "characters (> 26)" : "words (> 12)"}`))
-				}
+	singleGate("heading_too_long", (ctx, report) => {
+		for (const node of headings(ctx, 1, 4)) {
+			const text = stripNumbering(proseText(node))
+			const hangul = /[\uAC00-\uD7A3]/.test(text)
+			const size = hangul ? [...text].length : text.split(/\s+/).filter(Boolean).length
+			if (size > (hangul ? MAX_HEADING_HANGUL : MAX_HEADING_WORDS)) {
+				report(node, `<${node.tag}> "${text}" is ${size} ${hangul ? "characters (> 26)" : "words (> 12)"}`)
 			}
-			return defects
-		},
-	},
-	{
-		codes: ["heading_generic"],
-		run(ctx) {
-			const defects = []
-			for (const node of headings(ctx, 3)) {
-				const text = stripNumbering(proseText(node))
-				if (GENERIC.has(text.toLowerCase().replace(/[.:]+$/, ""))) defects.push(ctx.defect("heading_generic", node, `generic <${node.tag}> "${text}"`))
-			}
-			return defects
-		},
-	},
-	{
-		codes: ["unsourced_number"],
-		run(ctx) {
-			const defects = []
-			for (const { node } of numberCandidates(ctx)) {
-				if (defects.length >= MAX_UNSOURCED) break
-				const text = proseText(node)
-				if (LINEAGE_TOKEN.test(text) || ctx.util.hasCitation(node)) continue
-				if (node.attrs["data-lineage"] !== undefined || ctx.util.descendants(node).some((child) => child.attrs["data-lineage"] !== undefined)) continue
-				const claim = claimIn(text)
-				if (claim) defects.push(ctx.defect("unsourced_number", node, `number "${claim}" without a lineage tag or citation: "${snippet(text, text.indexOf(claim))}"`))
-			}
-			return defects
-		},
-	},
+		}
+	}),
+	singleGate("heading_generic", (ctx, report) => {
+		for (const node of headings(ctx, 1, 3)) {
+			const text = stripNumbering(proseText(node))
+			if (GENERIC.has(text.toLowerCase().replace(/[.:]+$/, ""))) report(node, `generic <${node.tag}> "${text}"`)
+		}
+	}),
+	singleGate("unsourced_number", (ctx, report) => {
+		for (const { node } of numberCandidates(ctx)) {
+			const text = proseText(node)
+			if (LINEAGE_TOKEN.test(text) || ctx.util.hasCitation(node)) continue
+			if (node.attrs["data-lineage"] !== undefined || ctx.util.descendants(node).some((child) => child.attrs["data-lineage"] !== undefined)) continue
+			const claim = claimIn(text)
+			if (!claim) continue
+			const count = report(node, `number "${claim}" without a lineage tag or citation: "${snippet(text, text.indexOf(claim))}"`)
+			if (count >= MAX_UNSOURCED) break
+		}
+	}),
 ]

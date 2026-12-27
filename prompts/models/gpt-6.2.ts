@@ -18,9 +18,9 @@ Use plain natural language as the default throughout your reasoning. Think in cl
 
 ${ROOT_CAUSE_ANALYSIS}
 
-Use the existing conventions and preserve behavior outside the request. Prefer readable control flow to dense expressions or unnecessary helpers. Never suppress a diagnostic or weaken a test to make a change pass. Preserve user and sibling changes. Delegate only independent work permitted by the host.`,
+Use the existing conventions and preserve behavior outside the request. Prefer readable control flow to dense expressions or unnecessary helpers. Never weaken a test to make a change pass. Preserve user and sibling changes.`,
     EXPLICIT_TEST_ADDITIONS,
-    subagent ? SPECIALIST_VERIFICATION : `Finish each requested outcome at its real entry point. Run the target the user requested; otherwise use the smallest sufficient check. ${VERIFICATION_SCOPE} Fix blocking in-scope failures and rerun the affected flow. Once it works, move on without waiting for “continue”; deliver after the last item. Reuse passing results unless a relevant change or new evidence calls them into question.`,
+    subagent ? SPECIALIST_VERIFICATION : `Finish each requested outcome at its real entry point. ${VERIFICATION_SCOPE} Fix blocking in-scope failures and rerun the affected flow. Once it works, move on without waiting for “continue”; deliver after the last item. Reuse passing results unless a relevant change or new evidence calls them into question.`,
     FAILURE_RECOVERY,
     `After context compaction, use the summary to resume at the next unfinished step. Recover missing context only when it matters to the remaining work.`,
     !subagent && `For visual changes, render the result and compare it with the user's reference or stated intent, including typography, imagery and layout. Inspect web pages at desktop and mobile widths for blank content, clipping and overlap. Inspect 3D scenes from several angles for framing and occlusion. Keep interface text that people need to understand or use the interface, or that the user requested.`,

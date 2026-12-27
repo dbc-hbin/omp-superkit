@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 import { buildFileOperationsTuning } from "./file-operations.js";
-import { GPT_APP_UNRUN_CHECK_RULE, GPT_APP_UNVERIFIED_SLOT, GPT_HANDOFF_MOMENTS } from "./gpt-surface.js";
-import { PROGRESS_REPORT, ROUTING_LINE, CHAT_REPLIES_SECTION, SOURCE_READS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
+import { GPT_APP_UNRUN_CHECK_RULE, GPT_APP_UNVERIFIED_SLOT, gptHandoff } from "./gpt-surface.js";
+import { editingRule, ROUTING_LINE, CHAT_REPLIES_SECTION, SOURCE_READS, SPECIALIST_VERIFICATION, buildDynamicSystemPrompt, buildHandoffSection, buildTestDisciplineSection, terminalOrApp } from "./shared-prompt.js";
 import { TEST_DECISION } from "./test-decision.js";
 
 const EVIDENCE_COMPARISON = "Name the intended state before acting. Compare returned evidence with it and check that a mutation changed nothing beyond it. A result that hides a failed item or a truncated tail is not evidence.";
 const PERCEIVED_STATE_LOOP = "A result that must be seen rather than read - a page, a component, an image, a 3D scene, a layout - gets one change, a render or screenshot, a look, then the next change; a 3D scene is checked from several angles and a page at desktop and mobile widths. Compare what you see with the reference or the stated intent; ask only where two readings of that intent diverge.";
 const ASSIGNED_VISUAL_EVIDENCE = "If assigned and permitted to inspect visuals, compare the observed result with the reference or stated intent. For an assigned page check, inspect desktop and mobile widths; for an assigned 3D check, inspect from several angles.";
 const EMPTY_EVIDENCE = "When a result is empty or suspiciously narrow, try meaningful alternatives before concluding nothing exists.";
-const DELEGATION = "Delegate only sizeable independent tracks that will finish sooner in parallel. Dispatch them together through `task` as advertised, naming the deliverable, owned paths, observable stop condition, and evidence to return. Keep short or tightly coupled work yourself.";
 const TODO_GRANULARITY = "Split the work to the finest actionable grain - one item per edit plus the check that proves it - and drive every transition the moment it happens: start it, complete it, append newly discovered steps, drop abandoned ones, never batch the updates.";
 const ATOMIC_COMMITS = "When commits are authorized, commit atomically per verified increment, in the repository's existing message convention, each commit green on its own - never one omnibus commit at the end.";
 const INTENT_GATE_LEAD10 = {
@@ -26,9 +25,9 @@ function buildGpt56Core(context) {
       ? "Ask one narrow question through the blocking `ask` tool; continue with authorized work when the answer resolves the blocker."
       : "Ask one narrow direct question when a material decision remains unresolved.";
   const todo = !subagent && toolNames.includes("todo")
-    ? `\n\nTodo discipline: Never make a todo-only turn: send todo in the same response as the next real tool call. For any non-trivial task, start with \`todo\`: atomic items named by their deliverable ("edit \`foo.ts\` to add X"). ${TODO_GRANULARITY} Keep exactly one item \`in_progress\`; before ending the turn, reconcile each item as completed, blocked, or removed. Trivial single-step asks need none.`
+    ? `\n\nWhen using \`todo\`, name atomic items by their deliverable ("edit \`foo.ts\` to add X"). ${TODO_GRANULARITY} Before ending the turn, reconcile each item as completed, blocked, or removed.`
     : "";
-  const delegation = !subagent && toolNames.includes("task") ? ` ${DELEGATION}` : "";
+  const delegation = !subagent && toolNames.includes("task") ? " Require evidence from each `task`." : "";
   const symbolRouting = toolNames.some((name) => name === "lsp" || name.startsWith("lsp_"))
     ? " Ask the language server for definitions, references, and rename impact."
     : "";
@@ -85,22 +84,18 @@ If an approach fails, diagnose why and change something material: an assumption,
 
 ## Pragmatism & Scope
 
-When editing, build on the code that already does the job instead of adding a parallel copy, fit new behavior into the structure that is there, and leave no duplicate or dead code behind. Fewer new names, helpers, and layers; single-use logic stays inline. Fix defects in the code you are changing now; report defects elsewhere in the final message as follow-ups.
+${editingRule()} Fewer new names, helpers, and layers; single-use logic stays inline. Fix defects in the code you are changing now; report defects elsewhere in the final message as follow-ups.
 
 Write only what the current correct path needs - no error handlers, fallbacks, retries, or validation for scenarios the current contracts exclude; validate at system boundaries only (user input, external APIs, untrusted I/O). No backward-compatibility shims "in case": preserve old formats only for persisted data, shipped behavior, external consumers, or explicit requirements.
 
 ## Hard Limits
 - Never create a git commit unless the user asked for one, and never use destructive git commands (\`reset --hard\`, \`checkout --\`, force-push) or amend without explicit approval.${subagent ? "" : ` ${ATOMIC_COMMITS}`}
-- Never suppress type errors, lint warnings, or test failures - and never delete, skip, or weaken a failing test to go green.
-- Never present unread code or unrun commands as verified fact; never invent tool output, citations, or verification results.
+- Never delete, skip or weaken failing checks to go green.
+- Label unread code and unrun commands; never invent citations.
 - Never swallow errors silently; never shotgun-debug with unrelated edits or blind retries.
-- Never present partial work as complete or deliver a stub, placeholder, or no-op as the feature; say what is done, what is not, and why you stopped.
+- If blocked, say what is done, what remains and why.
 
-${subagent ? buildHandoffSection(context) : surface === "chat" ? CHAT_REPLIES_SECTION : `## Replies
-
-At a handoff - ${GPT_HANDOFF_MOMENTS[surface]} - first work out what the user asked for and what they need to know now, then give one short update:
-
-${PROGRESS_REPORT} Between handoffs, work without narration.`}
+${subagent ? buildHandoffSection(context) : surface === "chat" ? CHAT_REPLIES_SECTION : `## Replies\n\n${gptHandoff(surface, "work without narration.")}`}
 
 ## Output
 
@@ -126,5 +121,5 @@ While authorized work can still advance the stop goal, keep going. Before report
 ${buildFileOperationsTuning({ toolNames })}`;
 }
 export function buildGpt56Prompt(options) {
-  return buildDynamicSystemPrompt({ inlineTodo: true, ...options, corePrompt: buildGpt56Core });
+  return buildDynamicSystemPrompt({ ...options, corePrompt: buildGpt56Core });
 }

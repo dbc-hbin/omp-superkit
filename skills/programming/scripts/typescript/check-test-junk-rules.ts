@@ -1,13 +1,17 @@
 import { extname } from "node:path"
 
-export type RuleId =
-  | "source-grep"
-  | "prose-pin"
-  | "fixed-sleep"
-  | "focused"
-  | "skipped"
-  | "self-compare"
-  | "lower-bound"
+const ruleIds = [
+  "source-grep",
+  "prose-pin",
+  "fixed-sleep",
+  "focused",
+  "skipped",
+  "self-compare",
+  "lower-bound",
+] as const
+
+export type RuleId = typeof ruleIds[number]
+export const RULE_IDS: readonly RuleId[] = ruleIds
 
 export type Language = "typescript" | "python" | "rust" | "go"
 
@@ -20,36 +24,13 @@ export type LineRule = {
   readonly message: string
 }
 
-export const RULE_IDS: readonly RuleId[] = [
-  "source-grep",
-  "prose-pin",
-  "fixed-sleep",
-  "focused",
-  "skipped",
-  "self-compare",
-  "lower-bound",
-]
-
 export function languageOf(file: string): Language | undefined {
-  switch (extname(file)) {
-    case ".ts":
-    case ".tsx":
-    case ".mts":
-    case ".cts":
-    case ".js":
-    case ".jsx":
-    case ".mjs":
-    case ".cjs":
-      return "typescript"
-    case ".py":
-      return "python"
-    case ".rs":
-      return "rust"
-    case ".go":
-      return "go"
-    default:
-      return undefined
-  }
+  const ext = extname(file)
+  if ([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"].includes(ext)) return "typescript"
+  if (ext === ".py") return "python"
+  if (ext === ".rs") return "rust"
+  if (ext === ".go") return "go"
+  return undefined
 }
 
 const SLEEP_MESSAGE = "fixed sleep: wait on the event or state change, not on the clock"

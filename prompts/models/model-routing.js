@@ -1,32 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import {
-  extractClaudeModel,
-  extractGpt5Version,
-  extractKimiK3Version,
-  isDeepseekV41FlashModel,
-  isDeepseekV4Flash0731Model,
-  isDeepseekV4FlashModel,
-  isDeepseekV4ProModel,
-  isGlm52Model,
-  isGpt62Model,
-  isGpt63AstraModel,
-  isGpt6FamilyModel,
-  isGrok45Model,
-  isGrok46Model,
-  isGrok47Model,
-  isKimiK26Model,
-  isKimiK27Model,
-  isKimiK28Model,
-  resolveSWEPreset,
-  usesGlm53Preset,
-} from "./model-matchers.js";
+import { extractGpt5Version, resolveModelAlias } from "./model-matchers.js";
 
-const CLAUDE_PRESET_VERSIONS = new Set([
-  "fable-5-2", "fable-5-1", "fable-5",
-  "opus-5-6", "opus-5-5", "opus-5",
-  "sonnet-5-6", "sonnet-5-5", "haiku-5-5",
-]);
 export const GEMINI_ARGON_PRESET = "gemini-4-argon";
 const GEMINI_NAME = /gemini/i;
 
@@ -36,61 +11,6 @@ function hasGeminiModelId(id) {
   if (id === undefined) return false;
   const namespace = /^(?:\[[\w.-]+\]\s*)?(?:[\w.-]+[/:@]\s*)*[\w.-]+\/\s*/;
   return GEMINI_NAME.test(id.trim().replace(namespace, ""));
-}
-
-function claudePresetName(identity) {
-  if (!identity) return;
-  const { family, major, minor } = identity;
-  const base = `${family}-${major}`;
-  const exact = `${base}-${minor}`;
-  if (minor !== undefined && CLAUDE_PRESET_VERSIONS.has(exact)) return `claude-${exact}`;
-  if (CLAUDE_PRESET_VERSIONS.has(base)) return `claude-${base}`;
-}
-
-// First match wins: the 0731 snapshot and the official 4.1 alias both
-// overlap the generic DeepSeek V4 Flash matcher.
-// Retired IDs still match null so conflicting metadata cannot select a preset.
-const FAMILY_PRESETS = [
-  { matches: isKimiK28Model, preset: "kimi-k2-8" },
-  { matches: isKimiK27Model, preset: "kimi-k2-7" },
-  { matches: isKimiK26Model, preset: null },
-  { matches: usesGlm53Preset, preset: "glm-5.3" },
-  { matches: isGlm52Model, preset: null },
-  { matches: isDeepseekV4Flash0731Model, preset: "deepseek-v4-flash-0731" },
-  { matches: isDeepseekV41FlashModel, preset: "deepseek-v4-1-flash" },
-  { matches: isDeepseekV4FlashModel, preset: "deepseek-v4-flash" },
-  { matches: isDeepseekV4ProModel, preset: "deepseek-v4-pro" },
-  { matches: isGrok47Model, preset: "grok-4.7" },
-  { matches: isGrok46Model, preset: "grok-4.6" },
-  { matches: isGrok45Model, preset: null },
-];
-
-// undefined is unrecognized; null is recognized but must not fall back to metadata.
-function resolveModelAlias(model, claudeCorroboration) {
-  const swe = resolveSWEPreset(model.id);
-  if (swe !== undefined) return swe;
-  const claude = extractClaudeModel(model.id, { provider: model.provider, corroboration: claudeCorroboration });
-  if (claude !== undefined) return claudePresetName(claude) ?? null;
-  if (isGpt62Model(model)) {
-    return "gpt-6.2";
-  }
-  if (isGpt63AstraModel(model)) {
-    return "gpt-6.3-astra";
-  }
-  if (isGpt6FamilyModel(model)) {
-    return "gpt-6-astra";
-  }
-  const gpt5Version = extractGpt5Version(model.id);
-  if (gpt5Version !== undefined) {
-    return gpt5Version;
-  }
-  const kimiK3Version = extractKimiK3Version(model.id);
-  if (kimiK3Version !== undefined) {
-    return kimiK3Version;
-  }
-  for (const { matches, preset } of FAMILY_PRESETS) {
-    if (matches(model)) return preset;
-  }
 }
 
 // Unlike an unrecognized model, this route also opts out of tool and Eval guidance.

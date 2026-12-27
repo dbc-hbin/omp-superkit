@@ -1,6 +1,7 @@
 import type { PageRule } from "../../rule"
 import { shortSnippet, styleOf } from "../../core/page"
-import { corners, length, splitTop, visible } from "./support/appearance"
+import { splitTop } from "../../core/source"
+import { corners, length, visible } from "./support/appearance"
 export const designSystemRadius: PageRule = {
 	meta: {
 		id: "design-system-radius",

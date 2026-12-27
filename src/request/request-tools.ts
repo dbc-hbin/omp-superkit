@@ -1,5 +1,5 @@
 import { evalCatalog, type ToolInfo } from "./code-mode";
-import { adaptResearchRouting } from "./host";
+import { adaptResearchRouting, TaskEdits } from "./host";
 import { adaptToolGuidance } from "./host-guidance";
 
 type PayloadObject = Record<string, unknown>;
@@ -176,7 +176,7 @@ function wireTools(layout: RequestLayout): WireTool[] {
 	return tools;
 }
 
-const guidanceNames = new Set(["task", "todo", "eval", "bash", "goal"]);
+const guidanceNames = ["task", "eval", "goal"];
 const googleAliases = new Map([["invoke_subagent", "task"], ["run_command", "bash"]]);
 
 function wireNames(layout: RequestLayout, api: string, tools: readonly WireTool[], enabled: readonly ToolInfo[]) {
@@ -287,8 +287,8 @@ function devinToolSchema(value: unknown): PayloadObject | undefined {
 	}
 }
 
-/** Intersect the live roster with the current request, taking eval's runtime schema from the wire. */
-export function requestToolView(payload: unknown, api: string, enabled: readonly ToolInfo[]): ToolInfo[] {
+/** Intersect the live roster with the wire. MCP needs the direct names before Eval adds its catalog. */
+export function requestToolView(payload: unknown, api: string, enabled: readonly ToolInfo[], directNames?: Set<string>): ToolInfo[] {
 	const root = payloadObject(payload);
 	const layout = root && requestLayout(root, api);
 	if (!layout) return [];
@@ -315,17 +315,17 @@ export function requestToolView(payload: unknown, api: string, enabled: readonly
 		!enabled.some(tool => tool.name === "apply_patch");
 	return enabled.flatMap(tool => {
 		if (tool.name === "eval") return parameters ? [{ ...tool, parameters }] : [];
-		if (tool.name === "edit" && patchAlias) return [{ name: "apply_patch" }];
-		if (direct.has(tool.name) || catalog?.includes(tool.name)) return [tool];
-		return [];
+		const name = tool.name === "edit" && patchAlias ? "apply_patch" : tool.name;
+		if (!direct.has(name)) return catalog?.includes(tool.name) ? [tool] : [];
+		directNames?.add(name);
+		return [name === tool.name ? tool : { name }];
 	});
 }
 
 /** An absent profile restores only descriptions projected by this turn, never schemas or custom text. */
 export function rewriteToolGuidancePayload(payload: unknown, api: string, profile: string | undefined, options: {
 	readonly enabled?: readonly ToolInfo[];
-	readonly workerSelectionInSystem?: boolean;
-	readonly originalDescriptions?: Map<string, string>;
+	readonly originalDescriptions?: Map<string, TaskEdits | Map<string, string>>;
 } = {}): unknown {
 	const root = payloadObject(payload);
 	const layout = root && requestLayout(root, api);
@@ -335,15 +335,22 @@ export function rewriteToolGuidancePayload(payload: unknown, api: string, profil
 	const { originalDescriptions } = options;
 	const next = visitTools(layout, definition => {
 		if (typeof definition.description !== "string") return definition;
+		const previous = originalDescriptions?.get(definition.name);
 		const name = resolve?.(definition.name);
-		if (name !== undefined && !guidanceNames.has(name)) return definition;
-		const prefix = definition.name + "\0";
-		const original = originalDescriptions?.get(prefix + definition.description) ?? definition.description;
-		let description = original;
-		if (profile !== undefined && name !== undefined) {
-			description = name === "task" ? adaptResearchRouting(original, options.workerSelectionInSystem)
-				: adaptToolGuidance(name, original, profile);
-			if (description !== original) originalDescriptions?.set(prefix + description, original);
+		if (name !== undefined && !guidanceNames.includes(name)) return definition;
+		let description = definition.description;
+		if (name === "task" || (name === undefined && previous instanceof TaskEdits)) {
+			const edits = previous instanceof TaskEdits ? previous : new TaskEdits();
+			description = adaptResearchRouting(description, edits, profile !== undefined);
+			if (description !== definition.description) originalDescriptions?.set(definition.name, edits);
+		} else if (previous instanceof Map || name !== undefined) {
+			const originals = previous instanceof Map ? previous : new Map<string, string>();
+			const original = originals.get(description) ?? description;
+			description = name === undefined ? original : adaptToolGuidance(name, original);
+			if (description !== original) {
+				originals.set(description, original);
+				originalDescriptions?.set(definition.name, originals);
+			}
 		}
 		return description === definition.description ? definition : { ...definition, description };
 	});

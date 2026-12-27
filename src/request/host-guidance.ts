@@ -1,4 +1,4 @@
-import { PRESET_OPENING, PRESET_REGION, taskWorkerSelection } from "./host";
+import { PRESET_OPENING, PRESET_REGION } from "./host";
 
 // Change only defaults we still recognize in the live block. When undoing a
 // removal, use the following native line as an anchor, not as replacement text.
@@ -76,20 +76,8 @@ export function projectHostGuidance(text: string, source: string, modelGuidance:
         : body.match(/^- Path from an import or config\? [^\n]+/m)?.[0];
       policy = projectSection(policy, nativePolicy, section, modelGuidance, rule);
     }
-    // Delegation contains host-selected permissions and gates, not just preferences.
-    // Keep those gates first, then expose the same worker selection as the
-    // task tool even when the model dispatches through Eval.
-    const selection = `\n\n${taskWorkerSelection}\n`;
     const inline = embed && `\n# Inline HTML\n${embed.trimStart()}\n`;
     if (!modelGuidance && inline) policy = policy.replace(inline, "");
-    const delegation = /\n# Delegation(?=\n|$)[\s\S]*?(?=\n# |$)/;
-    const original = nativePolicy.match(delegation)?.[0];
-    if (original) policy = policy.replace(delegation, section => {
-      const preference = "\nDelegation preferred. Once design settles, SHOULD fan substantial work to `task`; multi-file changes, refactors, features, tests, investigations strong candidates. Judge small single-file/interactive work.";
-      if (!modelGuidance) section = section.replace(selection, "");
-      const gates = projectRule(section, original, preference, "", modelGuidance);
-      return modelGuidance && !gates.includes(taskWorkerSelection) ? gates + selection : gates;
-    });
     if (modelGuidance && inline && !policy.includes(inline)) policy += inline;
     return policy;
   });
@@ -115,15 +103,8 @@ export function projectHostGuidance(text: string, source: string, modelGuidance:
         const reuse = (profile: string) => profile.includes("Use the existing conventions and preserve behavior outside the request.")
           || (/\b(?:[Bb]uild|built) on the code that already does the job(?: instead of (?:adding )?|, not )a parallel copy/.test(profile)
             && /(?:fit new behavior|fitted) into the structure that is there/.test(profile));
-        const todos = (profile: string) => /Todo discipline:[^\n]*(?:update the list when scope shifts|drive every transition the moment it happens)[^\n]*Trivial single-step asks need (?:no todo list|none)\./.test(profile)
-          || (profile.includes("move each the instant its state changes") && profile.includes("A one-step ask or a question gets no list."));
-        for (const [rule, covers] of [
-          ["\n- Reuse existing patterns; NEVER add a second convention.", reuse],
-          ["\n- Update todos; skip trivial requests.", todos],
-        ] as const) {
-          before = projectRule(before, original, rule, "", modelGuidance && covers(region[1]), previousProfile === undefined ? undefined : covers(previousProfile ?? ""));
-        }
-        return before;
+        return projectRule(before, original, "\n- Reuse existing patterns; NEVER add a second convention.", "",
+          modelGuidance && reuse(region[1]), previousProfile === undefined ? undefined : reuse(previousProfile ?? ""));
       });
     });
   }
@@ -140,27 +121,14 @@ export function projectHostGuidance(text: string, source: string, modelGuidance:
   return result;
 }
 
-/** Native mechanics remain authoritative; only the active profile can own duplicate requirements. */
-export function adaptToolGuidance(name: string, text: string, profile: string): string {
+/** Never rewrite native execution mechanics or user-authored descriptions. */
+export function adaptToolGuidance(name: string, text: string): string {
   if (name === "goal" && text.startsWith("Manage active goal-mode objective.")) {
     return text.replace("- `pause`: stops continuation while blocked on the user.",
       "- `pause`: only for an explicit whole-goal stop or an evidenced external blocker that leaves no authorized work. Continue through questions, corrections and partial failures. Do not use `ask` to confirm a pause; report the specific blocker and what would unblock it.");
   }
   if (name === "eval" && text.startsWith("One cell per call;")) {
     return text.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver.");
-  }
-  if (name === "bash" && text.startsWith("Persistent bash ")) {
-    const shell = profile.includes("Each bash call starts in the session working directory.")
-      ? text.replace(/^(Persistent bash [^\r\n]+\r?\n)Each call starts in the session cwd with /, "$1Runs with ") : text;
-    if (!profile.includes("follow the native `wait` guidance") || !profile.includes("Do not poll, sleep, or repeatedly read status while waiting.")) return shell;
-    return shell.replace(/^Need a job's outcome\? Use `wait`, not `sleep; tail` or `while pgrep`\. (?=A build lock\? Run the build; let it wait on the lock\.$)/m, "");
-  }
-  if (name === "todo" && text.startsWith("`todo` NEVER takes a turn of its own:")) {
-    text = text.replace(" (parallel tool calls)", "");
-    if (/Never make a todo-only turn: (?:(?:send|emit) todo in the same response as the next real tool call|pair the update with the next real action)\.|Pair todo updates with the next real action, not a todo-only turn\./.test(profile)) {
-      text = text.replace(/^`todo` NEVER takes a turn of its own: emit it in the same response as your next real tool call, (`init` beside the first read or action, `done`\/`start` beside the next action or check\.) A response whose only call is `todo` wastes a full model round trip\.(?=\n|$)/, "$1");
-    }
-    return text;
   }
   return text;
 }
