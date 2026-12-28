@@ -18,8 +18,7 @@ concurrency:
 
 jobs:
   release-startup:
-    # Avoid ARM64 queue delays on pushes and PRs. Keep daily and manual coverage on Apple Silicon.
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'macos-15-intel' || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
