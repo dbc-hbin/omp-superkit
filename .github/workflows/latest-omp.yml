@@ -12,12 +12,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   release-startup:
-    runs-on: macos-15
+    # Avoid ARM64 queue delays on pushes and PRs. Keep daily and manual coverage on Apple Silicon.
+    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
@@ -27,4 +32,4 @@ jobs:
       - name: Verify startup against the latest stable OMP release
         run: bun run test:host:release
       - name: Verify all host scenarios against stock OMP
-        run: bun run test:host
+        run: bun run test:host --parallel

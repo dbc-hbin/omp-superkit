@@ -17,6 +17,11 @@ const checks: readonly (readonly string[])[] = [
   ["tests/code-mode-task-host-check.ts"],
 ];
 const args = process.argv.slice(2);
+// The Superstack suite takes about as long as the other scenarios combined.
+// Keep focused invocations and local runs serial unless explicitly requested.
+const groups = args.length === 1 && args[0] === "--parallel"
+  ? [checks.slice(0, 1), checks.slice(1)]
+  : [args.length ? [args] : checks];
 
 await withLatestStockOmp(async binary => {
   const env = {
@@ -24,13 +29,18 @@ await withLatestStockOmp(async binary => {
     PATH: [dirname(binary), process.env.PATH].filter(Boolean).join(delimiter),
     SUPERKIT_SUPER_GOAL_OMP: binary,
   };
-  for (const check of args.length ? [args] : checks) {
-    console.log(`Checking ${check.join(" ")}`);
-    const child = Bun.spawn([process.execPath, ...check], { env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-    const code = await child.exited;
-    if (code !== 0) {
-      process.exitCode = code;
-      console.error(`Failed: ${check.join(" ")} (exit ${code})`);
+  const results = await Promise.allSettled(groups.map(async group => {
+    for (const check of group) {
+      console.log(`Checking ${check.join(" ")}`);
+      const child = Bun.spawn([process.execPath, ...check], { env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+      const code = await child.exited;
+      if (code !== 0) {
+        process.exitCode = code;
+        console.error(`Failed: ${check.join(" ")} (exit ${code})`);
+      }
     }
-  }
+  }));
+  // Keep the verified binary alive until both groups finish, even on a spawn error.
+  const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+  if (errors.length) throw new AggregateError(errors, "Host checks could not run");
 });

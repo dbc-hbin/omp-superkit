@@ -1,13 +1,13 @@
-import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { designOriginals, repositoryRoot, thirdPartyMaterializeMap, upstreamNames } from "../../upstream/frontend-refs-manifest.mjs";
 import { FrontendMaterializationError, materializeFrontendRefs } from "../../upstream/materialize-frontend-refs.mjs";
 import { lockPath, lockedSources, readSourceLocks } from "../../upstream/frontend-source-pins.mjs";
 
-// Each case runs about 30 real Git processes; Windows process startup alone exceeds Bun's 5s default.
+// Git process startup on Windows can exceed Bun's 5s default.
 setDefaultTimeout(30_000);
 
 const roots = [];
@@ -26,30 +26,52 @@ function put(root, path, content) {
   writeFileSync(file, content);
 }
 
-// Real Git repositories exercise source pinning and initialization, without network or production writes.
-function fixture({ omit, contents = new Map() } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "frontend-materializer-"));
-  roots.push(root);
-  git(root, "init", "--quiet");
+function pinSource(root, name, pins) {
+  const module = join(root, "upstream", "skills", name);
+  git(module, "add", ".");
+  git(module, "commit", "--quiet", "-m", "Fixture source");
+  const head = git(module, "rev-parse", "HEAD");
+  if (Object.hasOwn(lockedSources, name)) pins[name] = head;
+  else git(root, "update-index", "--add", "--cacheinfo", `160000,${head},upstream/skills/${name}`);
+}
+
+// Build real Git repositories once. Each case gets private files, indexes and refs.
+const template = mkdtempSync(join(tmpdir(), "frontend-template-"));
+afterAll(() => rmSync(template, { recursive: true, force: true }));
+beforeAll(() => {
+  git(template, "init", "--quiet");
   for (const name of upstreamNames) {
-    const module = join(root, "upstream", "skills", name);
+    const module = join(template, "upstream", "skills", name);
     mkdirSync(module, { recursive: true });
     git(module, "init", "--quiet");
   }
   for (const { upstream, source } of Object.values(thirdPartyMaterializeMap())) {
     const key = `${upstream}/${source}`;
-    if (key !== omit) put(root, `upstream/skills/${key}`, contents.get(key) ?? Buffer.from(`${key}\r\n\0\xff`, "latin1"));
+    put(template, `upstream/skills/${key}`, Buffer.from(`${key}\r\n\0\xff`, "latin1"));
   }
   const pins = {};
-  for (const name of upstreamNames) {
-    const module = join(root, "upstream", "skills", name);
-    git(module, "add", ".");
-    git(module, "commit", "--quiet", "-m", "Fixture source");
-    const head = git(module, "rev-parse", "HEAD");
-    if (Object.hasOwn(lockedSources, name)) pins[name] = head;
-    else git(root, "update-index", "--add", "--cacheinfo", `160000,${head},upstream/skills/${name}`);
+  for (const name of upstreamNames) pinSource(template, name, pins);
+  put(template, lockPath, JSON.stringify(pins));
+});
+
+function fixture({ omit, contents = new Map() } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "frontend-materializer-"));
+  roots.push(root);
+  cpSync(template, root, { recursive: true });
+  const changed = new Set();
+  for (const [key, content] of contents) {
+    put(root, `upstream/skills/${key}`, content);
+    changed.add(key.split("/")[0]);
   }
-  put(root, lockPath, JSON.stringify(pins));
+  if (omit) {
+    rmSync(join(root, "upstream", "skills", omit));
+    changed.add(omit.split("/")[0]);
+  }
+  if (changed.size) {
+    const pins = readSourceLocks(root);
+    for (const name of changed) pinSource(root, name, pins);
+    put(root, lockPath, JSON.stringify(pins));
+  }
   return { root, targetRoot: join(root, "deployment", "skills", "frontend") };
 }
 
