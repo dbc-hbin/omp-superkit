@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
 import { mkdir, open, readFile, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { version as installedVersion } from "../package.json";
+import { repository, updateCheckout } from "./update-checkout";
 
-const repository = "https://github.com/dbc-hbin/omp-superkit";
+const root = resolve(import.meta.dir, "..");
 const latestRelease = "https://api.github.com/repos/dbc-hbin/omp-superkit/releases/latest";
 const stableTag = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -11,10 +13,17 @@ interface Context {
   readonly cwd: string;
   readonly mode: string;
   readonly agent: { readonly kind: "main" | "sub" };
-  readonly ui: { notify(message: string, level: "info"): void };
+  readonly ui: {
+    notify(message: string, level: "info" | "warning"): void;
+    confirm(title: string, message: string, options?: { readonly signal: AbortSignal }): Promise<boolean>;
+  };
 }
 export interface UpdateCheckApi {
   on(event: "session_start" | "session_shutdown", handler: (event: unknown, ctx: Context) => void): void;
+  registerCommand(name: string, options: {
+    readonly description: string;
+    handler(args: string, ctx: Context): Promise<void>;
+  }): void;
 }
 
 function isStableTag(tag: unknown): tag is string {
@@ -69,20 +78,77 @@ export async function checkForRelease(cacheDir: string, signal: AbortSignal, req
   return `omp-superkit update: ${installedVersion} → ${version}\n${repository}/releases/tag/${encodeURIComponent(tag)}`;
 }
 
-async function notifyOnStartup(ctx: Context, signal: AbortSignal): Promise<void> {
+async function updateMode(cwd: string) {
   const [{ lookup }, { findScopedSettings }] = await Promise.all([
     import("@oh-my-pi/pi-coding-agent/config/registry"),
     import("@oh-my-pi/pi-coding-agent/config/settings"),
   ]);
-  const scope = findScopedSettings(ctx.cwd);
-  if (!scope || lookup("startup.checkUpdate")?.get(scope) !== true || lookup("models.offline")?.get(scope) === true) return;
+  const scope = findScopedSettings(cwd);
+  if (!scope || lookup("models.offline")?.get(scope) === true) return "offline";
+  return lookup("startup.checkUpdate")?.get(scope) === true ? "automatic" : "manual";
+}
+
+async function notifyOnStartup(ctx: Context, signal: AbortSignal): Promise<void> {
+  if (await updateMode(ctx.cwd) !== "automatic") return;
   const cache = process.env.XDG_CACHE_HOME || (process.platform === "win32" && process.env.LOCALAPPDATA) || join(homedir(), ".cache");
   const notice = await checkForRelease(join(cache, "omp-superkit", "releases"), signal);
-  if (notice && !signal.aborted) ctx.ui.notify(notice, "info");
+  if (notice && !signal.aborted) {
+    const hint = existsSync(join(root, ".git")) ? "\nRun /superkit-update to update this checkout." : "";
+    ctx.ui.notify(notice + hint, "info");
+  }
+}
+
+async function update(ctx: Context, signal: AbortSignal): Promise<void> {
+  const { ui } = ctx;
+  if (!existsSync(join(root, ".git"))) {
+    ui.notify(`Not a Git checkout: ${root}\nDownload the release ZIP at ${repository}/releases/latest`, "warning");
+    return;
+  }
+  if (await updateMode(ctx.cwd) === "offline") {
+    ui.notify("Superkit cannot check for updates while OMP is offline.", "warning");
+    return;
+  }
+  const tag = await fetchLatestTag(AbortSignal.any([signal, AbortSignal.timeout(10_000)]), fetch);
+  signal.throwIfAborted();
+  if (!tag) {
+    ui.notify(`Could not find a stable Superkit release. Check ${repository}/releases/latest`, "warning");
+    return;
+  }
+  if (Bun.semver.order(tag.replace(/^v/, ""), installedVersion) <= 0) {
+    ui.notify(`Superkit ${installedVersion} is up to date.`, "info");
+    return;
+  }
+  const confirmed = await ui.confirm(`Update Superkit ${installedVersion} → ${tag}?`,
+    `${root}\nCheck out the release in detached HEAD mode and rebuild frontend references. Restart OMP afterwards.`, { signal });
+  if (!confirmed || signal.aborted) return;
+  ui.notify(`Updating Superkit to ${tag} and rebuilding frontend references…`, "info");
+  await updateCheckout(root, { current: installedVersion, tag }, signal);
+  if (!signal.aborted) ui.notify(`Updated Superkit to ${tag}. Restart OMP to use it.`, "info");
 }
 
 export function registerUpdateCheck(pi: UpdateCheckApi): void {
   let session: AbortController | undefined;
+  let pending: Promise<void> | undefined;
+  pi.registerCommand("superkit-update", {
+    description: "Update this Superkit Git checkout to the latest stable release",
+    handler: async (args, ctx) => {
+      if (args.trim()) return ctx.ui.notify("/superkit-update takes no arguments.", "warning");
+      const signal = session?.signal;
+      if (ctx.mode !== "tui" || ctx.agent.kind !== "main" || !signal || signal.aborted) {
+        return ctx.ui.notify("Run /superkit-update in the main interactive OMP session.", "warning");
+      }
+      if (pending) return ctx.ui.notify("A Superkit update is already in progress.", "warning");
+      pending = update(ctx, signal).catch((error: unknown) => {
+        if (!(error instanceof Error)) throw error;
+        if (!signal.aborted) ctx.ui.notify(`Superkit update failed: ${error.message}`, "warning");
+      });
+      try {
+        await pending;
+      } finally {
+        pending = undefined;
+      }
+    },
+  });
   pi.on("session_start", (_event, ctx) => {
     if (session || ctx.mode !== "tui" || ctx.agent.kind !== "main") return;
     session = new AbortController();
@@ -90,5 +156,9 @@ export function registerUpdateCheck(pi: UpdateCheckApi): void {
     // A best-effort notice must neither delay startup nor warn about offline or unwritable caches.
     void notifyOnStartup(ctx, signal).catch(() => undefined);
   });
-  pi.on("session_shutdown", () => session?.abort());
+  pi.on("session_shutdown", async () => {
+    session?.abort();
+    session = undefined;
+    await pending;
+  });
 }

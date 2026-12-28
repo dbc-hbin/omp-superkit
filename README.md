@@ -93,7 +93,12 @@ Use [Agent evals](skills/agent-evals/SKILL.md) for evaluation and [Hillclimb](sk
 
 ## Updates and development
 
-After updating the checkout, fetch the pinned frontend sources, regenerate the references, and restart OMP. Use a Git checkout, not a source archive.
+For a Git installation, run `/superkit-update` in the main interactive OMP session. You don't need `bun link`. Changes to tracked files block the update. Confirm the path to the Superkit checkout OMP loaded and the latest stable version. The command checks out the release tag in detached HEAD mode and rebuilds the frontend references. Restart OMP when it finishes.
+
+If you installed Superkit from a ZIP, download the [latest release ZIP](https://github.com/dbc-hbin/omp-superkit/releases/latest) instead.
+
+To update manually, update your Git checkout, then run these commands to fetch the pinned frontend sources and rebuild the references. Restart OMP afterward.
+
 The [frontend upstream workflow](.github/workflows/frontend-upstreams.yml) checks the upstream default branches daily and publishes updated pins only after the reference build and its focused tests pass. Local builds use the recorded pins without fetching.
 
 ```sh

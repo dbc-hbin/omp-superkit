@@ -93,7 +93,12 @@ Superkit 为支持的主会话和子会话提供模型专用提示词。如果 O
 
 ## 更新与开发
 
-更新仓库后，获取固定版本的前端源文件，重新生成参考资料，再重启 OMP。请使用 Git 工作副本，不要使用源码压缩包。
+如果通过 Git 安装，请在 OMP 的交互式主会话中运行 `/superkit-update`。无需运行 `bun link`。如果 Git 跟踪的文件有改动，更新会停止。核对 OMP 加载的 Superkit 工作副本路径和最新稳定版本号后，确认更新。命令会检出发布标签，进入分离头指针状态（detached HEAD），并重新生成前端参考资料。完成后重启 OMP。
+
+如果通过 ZIP 安装，请改为下载[最新发布的 ZIP 包](https://github.com/dbc-hbin/omp-superkit/releases/latest)。
+
+如需手动更新，请先更新 Git 工作副本，再运行以下命令获取固定版本的前端源文件并重新生成参考资料。完成后重启 OMP。
+
 [前端上游工作流](.github/workflows/frontend-upstreams.yml)每天检查各上游的默认分支。只有参考资料构建和相关测试通过后，才会提交更新。本地构建使用已记录的提交，不访问远程仓库。
 
 ```sh
