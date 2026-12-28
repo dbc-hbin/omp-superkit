@@ -12,7 +12,7 @@ Use an ambitious engineering target to question architecture, remove work that e
 
 - **Explicit intent only.** Use `/skill:moonshot` or a request that clearly names one of the four engineering modes below. Do not route routine bug fixes, small features, ordinary refactors or reviews here. Combine modes only when the user explicitly requests it.
 - **Plan before sweeping edits.** For destructive cuts or architectural rewrites, present the measured baseline, bottlenecks or removal candidates, and staged verification plan before editing. A request to execute immediately does not require a second approval for the same scope. Ask if a consequential plan choice or destructive action is not already authorized. An audit or plan-only request stops at the evidence and recommendation.
-- **Use the bar to guide the search.** The bar sets the direction even when it is out of reach. Report verified bounds with their scope and assumptions. Use them to rule out approaches, not to end the search while another candidate remains. Keep measured results separate from estimates.
+- **Use the bar to guide the search.** Report verified bounds with their scope and assumptions. Within budget, use them to rule out approaches, not to end the search while another viable candidate remains. Keep measured results separate from estimates.
 - This skill does not enable Superstack, create or resume a native goal, start unattended work, or grant tools, installs, spending, commits, or publication.
 
 ## Select the mode
@@ -46,42 +46,59 @@ In Modes 1 and 2 only, use [Agent evals](../agent-evals/SKILL.md#choose-one-path
 2. **Classify every scoped invariant.** Use **Proved** only with a concrete type, exhaustive, algebraic, state-machine, or formal argument and exact code references. Use **Falsified** with a reproducible input, call sequence, or failing test. Use **Unverified** when an external guarantee or missing observation prevents either verdict; name the evidence that would settle it.
 3. **Recommend hardening.** Turn fragile assumptions into explicit types, boundary checks, or properties. Implement hardening only when requested; a counterexample is not permission to fix the product.
 
-## Delegate a bounded slice
+## Choose the search strategy (lead only)
 
-When a materially independent investigation can help, use the native [`moonshot-task` agent](../../agents/moonshot-task.md) if available and permitted. The lead owns the target, integration and final verification. A worker's result alone is not proof.
+- **Modes 1 and 2: default to Standard.** Compete on the same problem under one reproducible check. Use Light for a lower-cost run or when only one orthodox and one structural hypothesis are worth comparing. Use Solo for a single viable approach or when fair competition is unavailable. Reserve Heavy for explicitly requested breadth.
+- **Modes 3 and 4:** parallelize independent scopes by path, history or invariant, not competing solutions to the same problem. Use Solo for each slice.
 
-### Send the full bar every time
+Honor explicit presets and user and host limits. Counts are ceilings, not quotas or authorization. Reduce the lineup rather than duplicate hypotheses. Solo is one bounded attempt by the lead or one worker. The lead owns the budget, integration and final verification. Stop after the first round if the full target is verified.
 
-- Put the user's literal bar in every assignment, such as `100x lower p99` or `half of src/ deleted`. A slice narrows the scope, never the target. Do not lower the bar to what the last result made look feasible.
-- Ask for the ceiling of the slice against that bar. A worker that only reports a safe 2x has answered a smaller question than the one it was given.
-- Give the mode, exact path or historical range, current verified baseline, preserved behavior, allowed tools and writes, and options already refuted. Leave the method open.
-- Use owned or disjoint write scopes for experiments. Omit model overrides so the worker uses the operator's SLOW role.
+| Preset | Orthodox | Moonshot | Max rounds |
+|---|---:|---:|---:|
+| Solo | 0 | 1 | 1 |
+| Light | 1 | 1 | 1 |
+| Standard | 2 | 1 | 2 |
+| Heavy | 2 | 2 | 3 |
 
-For example, a Mode 1 slice through the native `task` tool looks like this:
+### Brief independent tracks
+
+Freeze the user's literal target, verified baseline, workload, evaluation command, correctness and resource constraints before dispatch. A slice narrows scope, never the target. A separate criterion for keeping a partial improvement is **not** success. Never invent permission to ship less.
+
+- **Shared context:** give the mode, full target, starting state, measured bottlenecks, hard constraints, unchanged checks and tool limits. Keep provisional thresholds and rival scores out. Never withhold a user requirement.
+- **Orthodox** (ordinary task, omit `agent`): assign each a distinct high-probability hypothesis within the current design. Give any intermediate acceptance criterion and relevant comparisons privately. Request the change, evidence, risks and separable gains.
+- **Moonshot** ([`moonshot-task`](../../agents/moonshot-task.md), no model override): ask which work or assumption can be eliminated and what ceiling that unlocks. Leave the method open. Give refuted options, not peers' scores or a fallback target.
+
+Send independently ready tracks together in one native `task` batch. Specify each track's paths or history, write boundary and stop condition. Use read-only hypotheses for audits, disjoint ownership for separate edits and host-approved isolated checkouts for competing edits. Never time interfering runs. If competition is unavailable, report the limitation; don't simulate parallel results.
+
+For example, Standard with three isolated checkouts already assigned:
 
 ```json
 {
-  "context": "# Goal\nCut p99 latency of POST /search on bench/search.ts from 840 ms to 8.4 ms (100x) on the same workload.\n# Contract\nPreserve response bodies for tests/fixtures/search/*.json. Writes only under the worker's own checkout. No installs, commits or publication.",
+  "context": "# Goal\nMode 1. Cut POST /search p99 from 840 ms to 8.4 ms (100x). Ranking dominates.\n# Contract\nEdit only src/search/rank.ts in your checkout. Stop after one prototype or a proved limit. Preserve tests/fixtures/search/*.json responses. Report bun bench/search.ts before/after and fixture comparisons. No installs or commits.",
   "tasks": [{
+    "name": "RankBatch",
+    "solutionSpace": "How to batch existing score lookups without changing ordering.",
+    "task": "Orthodox: batch lookups. A verified 2x is useful for integration, not success. Return the diff, risks and separable gains."
+  }, {
+    "name": "RankLayout",
+    "solutionSpace": "How to reduce allocation and copying in the existing ranking pipeline.",
+    "task": "Orthodox: improve the layout of ranking buffers. A verified 2x is useful for integration, not success. Return the diff, risks and separable gains."
+  }, {
     "agent": "moonshot-task",
     "name": "SearchRankCeiling",
-    "solutionSpace": "Open: which structural change to ranking offers the largest verified gain toward the 100x bar, given the constraints.",
-    "task": "# Target\nMode 1. Scope: src/search/rank.ts and its callers. Verified baseline: 840 ms p99, ranking 610 ms of it. Refuted: memoizing scoreDoc (no gain, inputs never repeat).\n# Change\nFind the limiter, rank structural options against the full 100x bar, and prototype the strongest one in your scope.\n# Acceptance\nReturn the Moonshot worker report with bench/search.ts before and after on the same workload."
+    "solutionSpace": "Open: which ranking work can disappear entirely?",
+    "task": "Rank structural options against 100x. Memoization failed because inputs never repeat. Return the Moonshot worker report."
   }]
 }
 ```
 
-### Turn each report into the next assignment
+### Verify and decide (lead only)
 
-The worker returns the four headings of the [output contract](#output-contract) plus **Next ambition**. Merge the first four into your own report. Use **Next ambition** to choose the next assignment:
+1. **Reproduce.** Check diffs for weakened evaluation or lost behavior. Rerun decisive checks at the real entry point before accepting any claim. For competing tracks, show one compact table per round: baseline and each candidate, measured delta, correctness, resource limits, reusable mechanism and verdict. Mark missing or unverified results. Reject constraint violations regardless of speed.
+2. **Combine competing results only when useful.** Skip synthesis on verified success. Otherwise use [Arena's base selection and graft steps](../arena/SKILL.md#phase-d-pick-a-base) on comparable candidates. Pick a compliant base, including the unchanged baseline if needed. Inspect **Transferable breakthroughs** even from rejected attempts. Isolate promising mechanisms from the cause of failure. Treat the combination as a new candidate: rerun the unchanged checks against both base and baseline, including interactions and resource limits. Never add up gains or adopt an unverified combination.
+3. **Continue or stop.** Apply [Hillclimb's attempt rules](../hillclimb/SKILL.md#run-and-decide-one-attempt-at-a-time) for successive measurements. Use **Next ambition** and your own evidence; `none` ends only that worker's search. Retire refuted paths. In a remaining round, give stabilization to an orthodox track and a distinct structural leap to Moonshot. Keep the original bar and constraints, update the verified starting state, and preserve independent briefs.
 
-1. Rerun the decisive check from **Outcome and proof** at the real entry point. Adopt only what you reproduce.
-2. Measure the remaining gap from the verified result to the original bar, not from the worker's estimate.
-3. Choose the best remaining structural candidate. Use **Next ambition** and your own findings; a worker's `none` only means that worker found no candidate. Send the original bar, the new verified baseline, and the options refuted so far. If the slice needs scope or permission you lack, ask the user for it.
-
-### When to stop the search
-
-Respect user limits and each experiment's stopping rule. Otherwise continue while a structural candidate remains in scope, even if the bar looks unreachable. Under **Outcome and proof**, report the best verified result, the gap to the original bar and why the search stopped.
+Verify any authorized integration in the destination. Stop on verified success, exhausted viable hypotheses, cancellation, a blocker or the agreed limit. Do not reset the cap by relabeling a retry. If short, report the best verified result, gap and stop reason under **Outcome and proof**. Ask before expanding scope, budget or adopting a partial result outside existing authority.
 
 ## Output contract
 
