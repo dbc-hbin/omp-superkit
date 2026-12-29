@@ -1,6 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -365,4 +365,38 @@ test("an inspected rendered derivative is bound to the source receipt but not re
   expect(succeed("outcome", "verify").editions).toEqual([
     { format: "latex", path: derivative, fidelity: "attested_derivative", from: report, inspection },
   ]);
+});
+
+// Windows refuses to replace a file while any other handle has it open, even briefly for a scan.
+const holdTarget = new URL("../fixtures/hold-rename-target.mjs", import.meta.url).href;
+const cliWithHeldTarget = (hold: "transient" | "persistent", dir: string, ...args: string[]) =>
+  spawnSync("node", ["--import", holdTarget, cliPath, ...args, "--session-dir", dir], {
+    encoding: "utf8", env: { ...process.env, HOLD_RENAME_TARGET: hold },
+  });
+
+test.skipIf(process.platform !== "win32")("replaces the outcome and the receipt once a transient holder lets go", () => {
+  const { bind, dir, succeed, write } = dossier();
+  const report = write("post.txt", "We could not establish a causal relationship.\n");
+  succeed("outcome", "init", "--promised", "post");
+  const bindings = bind([]);
+  succeed("fact", "verify", report, "--bindings", bindings);
+
+  const gate = cliWithHeldTarget("transient", dir, "outcome", "gate", "static", "pass");
+  const receipt = cliWithHeldTarget("transient", dir, "fact", "verify", report, "--bindings", bindings);
+
+  expect([gate.status, receipt.status], gate.stderr + receipt.stderr).toEqual([0, 0]);
+  expect(JSON.parse(readFileSync(join(dir, "outcome.json"), "utf8")).gates.static).toBe("pass");
+});
+
+test.skipIf(process.platform !== "win32")("reports a target that stays locked and keeps the previous outcome", () => {
+  const { dir, succeed } = dossier();
+  succeed("outcome", "init", "--promised", "post");
+  const before = readFileSync(join(dir, "outcome.json"), "utf8");
+
+  const result = cliWithHeldTarget("persistent", dir, "outcome", "gate", "static", "pass");
+
+  expect(result.status).toBe(2);
+  expect(result.stderr).toContain("EPERM");
+  expect(readFileSync(join(dir, "outcome.json"), "utf8")).toBe(before);
+  expect(readdirSync(dir)).toEqual(["outcome.json"]);
 });

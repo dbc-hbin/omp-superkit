@@ -96,11 +96,33 @@ export function readJsonFile(path) {
 	}
 }
 
+const REPLACE_TIMEOUT_MS = 5000
+const REPLACE_RETRY_MS = 20
+
+/**
+ * Rename temp over path. Windows refuses while any process has path open (EPERM) or temp open
+ * without delete sharing (EBUSY). The system can hold a just-written file for about a second, so wait
+ * it out. A lasting denial looks the same and surfaces unchanged after the timeout.
+ */
+export function replaceFile(temp, path) {
+	const deadline = performance.now() + REPLACE_TIMEOUT_MS
+	for (;;) {
+		try {
+			renameSync(temp, path)
+			return
+		} catch (error) {
+			const held = process.platform === "win32" && (error.code === "EPERM" || error.code === "EBUSY")
+			if (!held || performance.now() >= deadline) throw error
+		}
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, REPLACE_RETRY_MS)
+	}
+}
+
 /** Write JSON through a sibling temp file + rename, so a crash never leaves a half-written file. */
 export function writeJsonAtomic(path, value) {
 	const temp = join(dirname(path), `.${basename(path)}.${process.pid}.${Date.now()}.tmp`)
 	writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`)
-	renameSync(temp, path)
+	replaceFile(temp, path)
 }
 
 /** Print a result: JSON on stdout, one summary line on stderr. */

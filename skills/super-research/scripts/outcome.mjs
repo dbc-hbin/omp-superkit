@@ -6,6 +6,7 @@ import * as nodeFs from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 
+import { replaceFile } from "./cli-support.mjs"
 import { DELIVERABLE_FORMATS, DELIVERABLE_STATUSES, GATE_NAMES, GATE_STATUSES, LANES } from "./contracts.mjs"
 import { MANIFEST_CODES, SCHEMA_VERSION, validateOutcomeManifest } from "./contracts.mjs"
 import { verifyFidelity } from "./fidelity-receipts.mjs"
@@ -250,7 +251,7 @@ export function writeManifest(file, manifest, { createOnly = false } = {}) {
 		if (createOnly) {
 			nodeFs.linkSync(temp, file)
 			nodeFs.unlinkSync(temp)
-		} else nodeFs.renameSync(temp, file)
+		} else replaceFile(temp, file)
 	} catch (error) {
 		nodeFs.rmSync(temp, { force: true })
 		throw error
