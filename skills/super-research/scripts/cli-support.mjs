@@ -1,7 +1,7 @@
 // cli-support.mjs - argument parsing, typed usage errors, exit-code mapping, and JSON file IO
 // shared by every report-tools subcommand. node: builtins only.
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs"
+import { linkSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 
 /** A usage or input error: always exit code 2. */
@@ -18,7 +18,7 @@ export function sessionDirFrom(flags) {
 	return resolve(dir)
 }
 
-const IO_CODES = new Set(["ENOENT", "EACCES", "EISDIR", "ENOTDIR", "EPERM"])
+const IO_CODES = new Set(["ENOENT", "EACCES", "EBUSY", "EISDIR", "ENOTDIR", "EPERM"])
 
 /** 0 pass, 1 semantic failure (result.exitCode), 2 usage or IO error. */
 export function exitCodeFor(resultOrError) {
@@ -96,11 +96,45 @@ export function readJsonFile(path) {
 	}
 }
 
-/** Write JSON through a sibling temp file + rename, so a crash never leaves a half-written file. */
-export function writeJsonAtomic(path, value) {
+const REPLACE_TIMEOUT_MS = 5000
+const REPLACE_RETRY_MS = 20
+
+/**
+ * Rename temp over path. Windows refuses while any process has path open (EPERM) or temp open
+ * without delete sharing (EBUSY). The system can hold a just-written file for about a second, so wait
+ * it out. A lasting denial looks the same and surfaces unchanged after the timeout.
+ */
+function replaceFile(temp, path) {
+	const deadline = performance.now() + REPLACE_TIMEOUT_MS
+	for (;;) {
+		try {
+			renameSync(temp, path)
+			return
+		} catch (error) {
+			const held = process.platform === "win32" && (error.code === "EPERM" || error.code === "EBUSY")
+			if (!held || performance.now() >= deadline) throw error
+		}
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, REPLACE_RETRY_MS)
+	}
+}
+
+/** Publish complete JSON from a sibling temp file. A hard link makes creation exclusive. */
+export function writeJsonAtomic(path, value, { createOnly = false, indent = 2 } = {}) {
 	const temp = join(dirname(path), `.${basename(path)}.${process.pid}.${Date.now()}.tmp`)
-	writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`)
-	renameSync(temp, path)
+	try {
+		writeFileSync(temp, `${JSON.stringify(value, null, indent)}\n`)
+		if (createOnly) {
+			linkSync(temp, path)
+			unlinkSync(temp)
+		} else replaceFile(temp, path)
+	} catch (error) {
+		try {
+			rmSync(temp, { force: true })
+		} catch (cleanupError) {
+			error.message += `; temporary file cleanup failed: ${cleanupError.message}`
+		}
+		throw error
+	}
 }
 
 /** Print a result: JSON on stdout, one summary line on stderr. */
