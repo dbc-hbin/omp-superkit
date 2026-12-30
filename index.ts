@@ -23,7 +23,7 @@ import { registerSuperstackKeyword } from "./src/workflows/superstack-keyword";
 import { registerUpdateCheck, type UpdateCheckApi } from "./src/update-check";
 
 interface PromptContext extends SuperContext {
-  model?: PresetModel & { api: string; baseUrl?: string };
+  model?: PresetModel & { api: string; baseUrl?: string; transport?: string };
   mode: "tui" | "rpc" | "json" | "print";
   ui: { notify(message: string, level: "warning"): void };
 }
@@ -107,14 +107,13 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     const preset = ctx.model ? renderPreset(ctx.model, options) : undefined;
     // Only the base role is replaced. OMP appends the child's specialist role,
     // assignment and completion contract in later blocks, which remain intact.
-    // The ACP-based Antigravity CLI passes the session prompt and live tool
-    // roster to its own bridge; it does not invoke the provider-payload hook.
-    const acpGuidance = ctx.model?.api === "antigravity-acp" && preset?.name === GEMINI_ARGON_PRESET
-      ? codeModeGuidance(enabledTools()) : "";
-    const prompt = preset && acpGuidance
-      ? `${preset.prompt}\n\nUse the following guidance only when the current request exposes a callable Eval tool. Without Eval, use the advertised native routes.`
-      : preset?.prompt ?? "";
-    const marked = markPreset(prompt, ctx.agent.kind === "sub", acpGuidance);
+    // The ACP-based Antigravity CLI and pi-native gateways receive the session
+    // prompt and tool roster without invoking the provider-payload hook.
+    const bypassesHook = !providerOwned && (ctx.model?.transport === "pi-native" ||
+      (ctx.model?.api === "antigravity-acp" && preset?.name === GEMINI_ARGON_PRESET));
+    const codeMode = bypassesHook ? codeModeGuidance(enabledTools(), preset?.name) : "";
+    const guidance = codeMode && `Use the following guidance only when the current request exposes a callable Eval tool. Without Eval, use the advertised native routes.\n\n${codeMode}`;
+    const marked = markPreset(preset?.prompt ?? "", ctx.agent.kind === "sub", guidance);
     const result = replaceHostBehavior(event.systemPrompt, marked);
     if (!result) {
       if (!providerOwned && !warned) {
@@ -124,8 +123,8 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
       return;
     }
     const { originalBehavior } = result;
-    if (preset && ctx.model && !acpGuidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
-    if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(nativeFallbackBehavior(result.originalBehavior), ctx.agent.kind === "sub", ""));
+    if (preset && ctx.model && !guidance) profiles.set(profileKey(ctx.model, options.toolNames, ""), { prompt: marked, modelGuidance: true });
+    if (!preset) result.blocks[0] = result.blocks[0].replace(marked, () => markPreset(nativeFallbackBehavior(result.originalBehavior), ctx.agent.kind === "sub", guidance));
     // Keep the marked template private in case a later request switches models.
     originalHost = { text: result.blocks[0], behavior: originalBehavior, modelGuidance: preset !== undefined, nativeEmitted: providerOwned };
     result.blocks[0] = providerOwned ? event.systemPrompt[0]

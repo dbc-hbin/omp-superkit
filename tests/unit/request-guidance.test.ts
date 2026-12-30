@@ -153,6 +153,22 @@ test("ACP Antigravity receives Gemini's turn-start Eval guidance only with an ac
     .toHaveProperty("request.systemInstruction.parts.0.text", expect.not.stringContaining(codeMarker));
 });
 
+test.each(["claude-sonnet-5-5", "unrecognized-model"])("a pi-native gateway gives %s turn-start Eval guidance because it bypasses the payload hook", id => {
+  const direct = { id, api: "anthropic-messages" };
+  const model = { ...direct, transport: "pi-native" };
+  const active = session(native, { model });
+  const restricted = session(native, { model, active: ["task"] });
+  const providerHookBacked = session(native, { model: direct });
+  expect(active.blocks[0].split(codeMarker)).toHaveLength(2);
+  expect(restricted.blocks[0]).not.toContain(codeMarker);
+  expect(providerHookBacked.blocks[0]).not.toContain(codeMarker);
+  expect(active.blocks.slice(1)).toEqual(restricted.blocks.slice(1));
+  // Falling back to a direct transport replaces the turn-start copy with live guidance.
+  const input = { system: active.blocks[0], messages: [], tools };
+  expect((active.request(input, direct) as typeof input).system.split(codeMarker)).toHaveLength(2);
+  expect(active.request({ ...input, tools: [] }, direct)).toHaveProperty("system", expect.not.stringContaining(codeMarker));
+});
+
 test("a provider prefix survives the role refresh in coalesced Responses instructions", () => {
   const s = session(native);
   const model = { id: "grok-4.7", api: "factory-droid-agent" };
