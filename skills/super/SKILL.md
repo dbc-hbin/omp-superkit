@@ -16,7 +16,7 @@ Plain SUPER selects no specialised workflow. `/super-plan` alone never authorize
 
 Use the existing OMP goal, including paused or budget-limited goals. Only the interactive plain SUPER route starts a native goal; specialised commands never do, even with pointers disabled. RPC and programmatic clients must use the native goal API. Do not create a second goal, notepad or ledger.
 
-Keep the goal active through corrections, questions, partial failures and pending jobs. Request a pause only for an explicit whole-goal stop or an observed external prerequisite blocking all remaining authorized work. Do not ask permission to pause. After a denied pause, continue authorized work.
+Keep the goal active through corrections, questions, partial failures and pending jobs. While it is active, do not call `ask` or `goal` with `op: "pause"`; the runtime blocks unwarranted calls, so attempting them wastes tokens. Use reversible defaults within granted authority, continue authorized work, and report open questions and blockers in text. Exceptions: the user explicitly stops the whole goal (pause) or solicits a question (`ask`), or an observed external prerequisite blocks all remaining authorized work (`ask` only if the answer removes it).
 
 `/stop-continuation` suspends automatic SUPER continuation without discarding state. Only explicit user direction resumes paused work. Follow-ups, reminders and job results are not `/resume-continuation`.
 
