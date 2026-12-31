@@ -114,8 +114,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     // prompt and tool roster without invoking the provider-payload hook.
     const bypassesHook = !providerOwned && (ctx.model?.transport === "pi-native" ||
       (ctx.model?.api === "antigravity-acp" && preset?.name === GEMINI_ARGON_PRESET));
-    const codeMode = bypassesHook ? codeModeGuidance(enabledTools(), preset?.name) : "";
-    const guidance = codeMode && `Use the following guidance only when the current request exposes a callable Eval tool. Without Eval, use the advertised native routes.\n\n${codeMode}`;
+    const guidance = bypassesHook ? codeModeGuidance(enabledTools()) : "";
     const marked = markPreset(preset?.prompt ?? "", ctx.agent.kind === "sub", guidance);
     const result = replaceHostBehavior(event.systemPrompt, marked);
     if (!result) {
@@ -193,7 +192,7 @@ Even outside Superstack, read \`skill://moonshot\` for explicit requests (no key
       ? { provider: ctx.model.provider, id } : ctx.model;
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
     const tools = promptTools.forRequest(chain?.toolView ?? payload, ctx.model, providerOwned ? [] : enabledTools());
-    const guidance = codeModeGuidance(tools.instructions, resolvePresetName(model), tools.cached);
+    const guidance = codeModeGuidance(tools.instructions, tools.cached);
     chain?.observe(guidance);
     const syncGuidance = () => {
       if (guidance) standaloneGuidance = true;
