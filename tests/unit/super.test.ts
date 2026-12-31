@@ -166,13 +166,13 @@ describe("native SUPER Plan admission", () => {
 });
 
 describe("Native SUPER session behavior", () => {
-  function activeGoalHost() {
-    const host = new Host();
-    host.context.sessionModes = {
-      getState: () => ({ goal: { status: "active", objective: "Finish both parts" } }),
-      set: async () => ({ ok: false, code: "unexpected", message: "Recovery must not change the goal state." }),
-    };
-    return host;
+  async function activeGoalHost() {
+    const fixture = await asyncGoalHost();
+    const { jobs, modes, submitInTerminal, start } = fixture;
+    jobs.running.length = 0;
+    submitInTerminal(modes.goal.objective);
+    start("goal-A");
+    return fixture;
   }
 
   const finalReply = { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "The goal is unfinished." }] };
@@ -185,12 +185,13 @@ describe("Native SUPER session behavior", () => {
     const result = host.emit("session_stop", {
       messages, stop_hook_active: recovering, signal: new AbortController().signal,
     });
-    if (typeof result === "object" && result !== null && "continue" in result && result.continue === true &&
-      "additionalContext" in result && typeof result.additionalContext === "string") return result.additionalContext;
+    const willContinue = typeof result === "object" && result !== null && "continue" in result && result.continue === true;
+    host.emit("agent_end", { messages, willContinue });
+    if (willContinue && "additionalContext" in result && typeof result.additionalContext === "string") return result.additionalContext;
   }
 
-  test("a tool-free native goal turn queues recovery without looping on a second tool-free reply", () => {
-    const host = activeGoalHost();
+  test("a tool-free native goal turn queues recovery without looping on a second tool-free reply", async () => {
+    const { host, prepare, gate } = await activeGoalHost();
     const oldResult = toolResult("old", "Earlier proof");
     const ordinary = { role: "user", attribution: "user", timestamp: 1 };
     host.emit("agent_start");
@@ -211,19 +212,28 @@ describe("Native SUPER session behavior", () => {
     expect(context).toBeDefined();
     const recovery = { ...nativeAdmission(4), customType: "session-stop-continuation", content: context };
     host.emit("agent_start");
+    gate(prepare([admission, finalReply, recovery]));
     host.emit("message_start", { message: recovery });
     expect(endTurn(host, [admission, finalReply, recovery, finalReply], true)).toBeUndefined();
   });
 
-  test("only the repeated native trace needs a recovery, not new tool results", () => {
-    const host = activeGoalHost();
+  test("only the repeated native trace needs a recovery, not new tool results", async () => {
+    const { host } = await activeGoalHost();
     const settle = (timestamp: number, finding: string) => {
       const admission = nativeAdmission(timestamp);
       const id = `call-${timestamp}`;
-      const lookup = { role: "assistant", content: [{ type: "toolCall", id, name: "read", arguments: { path: "handoff.md" } }] };
+      const input = { path: "handoff.md" };
+      const lookup = { role: "assistant", content: [{ type: "toolCall", id, name: "read", arguments: input }] };
       host.emit("agent_start");
       host.emit("message_start", { message: admission });
-      return endTurn(host, [admission, lookup, toolResult(id, finding), finalReply]);
+      host.emit("tool_execution_start", { toolName: "read", toolCallId: id, args: input });
+      const result = {
+        ...toolResult(id, finding),
+        details: { readTarget: input, displayContent: { text: finding, startLine: 1 } },
+      };
+      host.emit("message_start", { message: result });
+      host.emit("message_end", { message: result });
+      return endTurn(host, [admission, lookup, result, finalReply]);
     };
     expect(settle(1, "Needs verification")).toBeUndefined();
     expect(settle(2, "Verified")).toBeUndefined();
@@ -282,7 +292,10 @@ describe("Native SUPER session behavior", () => {
     const finish = (currentTools: readonly Record<string, unknown>[] = [], awaitingAsyncWork = true,
       earlier: readonly Record<string, unknown>[] = []) => {
       const reply = { ...finalReply, timestamp: ++stamp };
-      for (const message of [...currentTools, reply]) host.emit("message_end", { message });
+      for (const message of [...currentTools, reply]) {
+        host.emit("message_start", { message });
+        host.emit("message_end", { message });
+      }
       host.emit("agent_end", { messages: [...earlier, ...currentTools, reply], awaitingAsyncWork });
     };
     const stop = (currentTools?: readonly Record<string, unknown>[], awaitingAsyncWork?: boolean) => {

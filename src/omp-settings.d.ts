@@ -34,6 +34,9 @@ declare module "@oh-my-pi/pi-coding-agent/registry/agent-registry" {
     readonly model?: { id: string; provider?: string };
     subscribe?(listener: (event: { type: string }) => void): () => void;
     extensionRunner?: EditPresetRunner;
+    readonly asyncJobManager?: {
+      getRunningJobs(filter: { ownerId?: string }): readonly { toolCallId?: string }[];
+    };
     obfuscator?: { obfuscate(text: string): string };
     // Remote session handles expose no agent loop gate.
     agent?: { addBeforeModelCall?(gate: (context: { readonly messages: Record<string, unknown>[] }) =>
@@ -59,6 +62,10 @@ declare module "@oh-my-pi/pi-coding-agent/modes/runtime-init" {
 declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {
   export function containsMagicKeyword(text: string, word: string): boolean;
   export function magicKeywordRanges(text: string, words: readonly string[]): readonly { readonly from: number; readonly to: number }[];
+}
+
+declare module "@oh-my-pi/pi-coding-agent/config/keybindings/matchers" {
+  export function listKeyId(id: string): string;
 }
 
 declare module "@oh-my-pi/pi-tui/driver/input/decoder" {

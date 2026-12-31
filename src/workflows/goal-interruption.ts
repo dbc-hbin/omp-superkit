@@ -1,5 +1,5 @@
 import type { SuperApi, SuperContext, SuperSessionEntry } from "./super";
-import { goalEvidence } from "./goal-evidence";
+import { branchView, goalEvidence, isRecord } from "./goal-evidence";
 
 const keepGoing = "Goal not interrupted. Continue the remaining authorized work; do not wait on the user or drop/complete the goal instead. Retry only on new instructions or new blocker evidence; cite the decisive line from the result.";
 const wrongAction = "This particular action was refused. Follow the user's existing instruction; do not retry this action or ask permission to pause.";
@@ -11,15 +11,14 @@ function witnesses(branch: readonly SuperSessionEntry[], createdAt: number, key:
   let user = "", userTime = 0;
   let explanation = "";
   const observations = new Set<string>();
-  let denied: { pending: boolean; actionOnly: boolean } | undefined;
-  const newReadings = new Set<string>();
+  // The set preserves first occurrence order, so a denial only needs a boundary.
+  let denied: { pending: boolean; actionOnly: boolean; boundary: number } | undefined;
   for (const entry of branch) {
-    if (entry.type === "custom" && entry.customType === denialType && typeof entry.data === "object" &&
-      entry.data !== null && "key" in entry.data && entry.data.key === key && "scope" in entry.data &&
-      (entry.data.scope === "goal" || entry.data.scope === action)) {
-      denied = { pending: "pending" in entry.data && entry.data.pending === true, actionOnly: entry.data.scope === action };
+    const { data } = entry;
+    if (entry.type === "custom" && entry.customType === denialType && isRecord(data) &&
+      data.key === key && (data.scope === "goal" || data.scope === action)) {
+      denied = { pending: data.pending === true, actionOnly: data.scope === action, boundary: observations.size };
       explanation = "";
-      newReadings.clear();
       continue;
     }
     const message = goalEvidence(entry);
@@ -29,31 +28,28 @@ function witnesses(branch: readonly SuperSessionEntry[], createdAt: number, key:
       userTime = message.time;
       denied = undefined;
       explanation = "";
-      newReadings.clear();
     } else if (message.kind === "observation") {
-      const text = message.text.trim();
-      if (!text || observations.has(text)) continue;
-      observations.add(text);
-      if (denied) newReadings.add(text);
+      observations.add(message.text);
     } else if (message.text.trim()) {
       explanation = message.text;
     }
   }
-  return { user, userTime, observations, denied, newReadings, explanation };
+  return { user, userTime, observations, denied, explanation };
 }
 
 type Witnesses = ReturnType<typeof witnesses>;
 
 function citedNewFacts(evidence: Witnesses, proposedQuestion: unknown): string[] {
-  if (!evidence.newReadings.size) return [];
+  const { denied, observations } = evidence;
+  if (!denied || observations.size === denied.boundary) return [];
   const question = typeof proposedQuestion === "string" ? proposedQuestion.replace(/<[^>]+>/g, " ") : "";
   const rationale = `${evidence.explanation}\n${question}`;
   if (!rationale.trim()) return [];
-  const previous = [...evidence.observations].filter(text => !evidence.newReadings.has(text));
+  const previous = observations.values().take(denied.boundary).toArray();
   const quotes = [...rationale.matchAll(/`([^`\n]+)`|"([^"\n]+)"|“([^”\n]+)”/gu)].map(match => (match[1] ?? match[2] ?? match[3]).trim());
   const isNew = (fact: string) => /[\p{L}\p{N}]/u.test(fact) && !previous.some(text => text.includes(fact));
   const facts = new Set<string>();
-  for (const reading of evidence.newReadings) {
+  for (const reading of observations.values().drop(denied.boundary)) {
     for (const quote of quotes) if (isNew(quote) && reading.includes(quote)) facts.add(quote);
     for (const row of reading.split(/\r?\n/)) {
       const line = row.trim();
@@ -91,7 +87,7 @@ Return JSON only. Assess the whole goal before judging the proposed action:
   }
   if (verdict.decision !== "blocked" || !("unblock" in verdict) || typeof verdict.unblock !== "string" ||
     !verdict.unblock.trim() || ("answersBlocker" in verdict && typeof verdict.answersBlocker !== "boolean")) return "unavailable";
-  if (!(evidence.user.includes(quote) || [...evidence.observations].some(text => text.includes(quote)))) return "deny-goal";
+  if (!(evidence.user.includes(quote) || evidence.observations.values().some(text => text.includes(quote)))) return "deny-goal";
   if (freshFacts && !freshFacts.some(fact => fact.includes(quote) || quote.includes(fact))) return "deny-goal";
   if (pending) return "wait-for-job";
   return action === "pause" || ("answersBlocker" in verdict && verdict.answersBlocker === true) ? "allow" : "deny-action";
@@ -106,7 +102,7 @@ export function createInterruptionGuard(pi: Pick<SuperApi, "appendEntry">) {
     const session = ctx.sessionManager.getSessionId();
     const key = JSON.stringify([session, goal.id, goal.objective]);
     if (reviewing.has(key)) return keepGoing;
-    const evidence = witnesses(ctx.sessionManager.getBranch(), goal.createdAt, key, action);
+    const evidence = witnesses(branchView(ctx), goal.createdAt, key, action);
     const pending = workInFlight(ctx);
     if (!evidence.user && !evidence.observations.size) return keepGoing;
     const freshFacts = evidence.denied && (!evidence.denied.pending || pending) ? citedNewFacts(evidence, question) : undefined;
@@ -117,9 +113,9 @@ export function createInterruptionGuard(pi: Pick<SuperApi, "appendEntry">) {
       const decision = await reviewInterruption(ctx.runEphemeralTurn.bind(ctx), goal.objective, action, question, evidence, pending, freshFacts)
         .catch(() => "unavailable" as const);
       if (session !== ctx.sessionManager.getSessionId() || ctx.hasPendingMessages() || workInFlight(ctx) !== pending) return keepGoing;
-      const current = witnesses(ctx.sessionManager.getBranch(), goal.createdAt, key, action);
+      const current = witnesses(branchView(ctx), goal.createdAt, key, action);
       if (current.user !== evidence.user || current.userTime !== evidence.userTime ||
-        current.observations.size !== evidence.observations.size || ![...current.observations].every(text => evidence.observations.has(text))) return keepGoing;
+        current.observations.size !== evidence.observations.size || !current.observations.isSubsetOf(evidence.observations)) return keepGoing;
       if (decision === "allow") return;
       if (decision === "unavailable") return "Interruption assessment unavailable. This attempt was blocked, not denied. Retry the assessment before interrupting the goal.";
       pi.appendEntry(denialType, { key, pending: decision === "wait-for-job", scope: decision === "deny-action" ? action : "goal" });

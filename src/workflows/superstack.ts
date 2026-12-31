@@ -1,7 +1,9 @@
 import { dirname } from "node:path";
 import { insertWorkflowGuidance } from "./decision-skills";
+import { branchView } from "./goal-evidence";
 import { messageText, nativeSkillDetails, nativeSkillHeader, sameSkillPath } from "./native-skill";
 import type { SuperApi, SuperContext } from "./super";
+import type { registerSuperstackKeyword } from "./superstack-keyword";
 import { createStackPrompt, deliveredInputs, isUser, stackPrefix, type StackSkill } from "./superstack-prompt";
 import { registerSuperstackSkillGate } from "./superstack-skills";
 
@@ -24,7 +26,7 @@ export function superstackPrefix(text: string): string | undefined {
 }
 
 export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, defaultEnabled }: {
-  readonly keyword?: (user: Message, latest: Message | undefined, ctx: SuperContext) => boolean;
+  readonly keyword?: ReturnType<typeof registerSuperstackKeyword>;
   readonly defaultEnabled?: (ctx: SuperContext) => boolean;
 } = {}) {
   const prompt = createStackPrompt(skill);
@@ -72,16 +74,17 @@ export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, def
     clearKeyword(ctx);
     await skills.refresh(ctx);
   });
-  pi.on("session_stop", (_event, ctx) => {
+  pi.on("session_stop", (event, ctx) => {
+    keyword?.stop(event.signal.aborted, ctx);
     clearKeyword(ctx);
     return undefined;
   });
 
-  const restore = (ctx: SuperContext) => {
+  const restore = (ctx: SuperContext, branch = branchView(ctx)) => {
     sessionId = ctx.sessionManager.getSessionId();
     blocked.clear();
     branchChoice = undefined;
-    for (const entry of ctx.sessionManager.getBranch()) {
+    for (const entry of branch) {
       if (entry.type !== "custom") continue;
       if (entry.customType === blockedType && typeof entry.data === "string") blocked.add(entry.data);
       if (entry.customType === stateType && typeof entry.data === "boolean") branchChoice = entry.data;
@@ -93,6 +96,7 @@ export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, def
     nativeTurn = undefined;
     controlTurn = false;
     initialCli = true;
+    keyword?.stop(true, ctx);
     keywordTurn = undefined;
     skills.sync(ctx);
   };
@@ -161,8 +165,8 @@ export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, def
       return { text: text.replace(/^(\s*)\//, "$1") };
     },
     prepare(next: Preparation, ctx: SuperContext) {
-      if (ctx.agent.kind !== "main") return;
       sync(ctx);
+      keyword?.positional(next.prompt, ctx);
       // The host can repeat preparation when its base policy changes. Keep the input provenance.
       if (pending?.prompt === next.prompt && next.source === undefined) return;
       pending = next.prompt.includes(nativeHeader) ||
@@ -240,7 +244,7 @@ export function createSuperstack(pi: SuperApi, skill: StackSkill, { keyword, def
       const nativePolicy = native ?? (nativeTurn && beforeTurn(nativeTurn) ? nativeTurn : undefined);
       const nativeOff = nativePolicy?.args.trim() === "off" && !routingDisabled;
       if (!keywordTurn || (user && !beforeTurn(keywordTurn))) {
-        if (!routingDisabled && !specialist && !nativePolicy && user && keyword?.(user, messages.at(-1), ctx)) {
+        if (!routingDisabled && !specialist && !nativePolicy && user && keyword?.delivered(user, messages.at(-1), ctx)) {
           const granted = keywordTurn !== undefined;
           keywordTurn = { timestamp: user.timestamp };
           if (!granted) skills.sync(ctx);
