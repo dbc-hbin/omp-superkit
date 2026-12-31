@@ -179,18 +179,22 @@ function wireTools(layout: RequestLayout): WireTool[] {
 const guidanceNames = ["task", "eval", "goal"];
 const googleAliases = new Map([["invoke_subagent", "task"], ["run_command", "bash"]]);
 
+export function anthropicOAuth(body: PayloadObject): boolean {
+	const system: readonly unknown[] = Array.isArray(body.system) ? body.system : [];
+	const billing = payloadObject(system[0]);
+	const identity = payloadObject(system[1]);
+	return billing?.type === "text" && typeof billing.text === "string" && billing.text.startsWith("x-anthropic-billing-header:") &&
+		identity?.type === "text" && identity.text === "You are Claude Code, Anthropic's official CLI for Claude.";
+}
+
 function wireNames(layout: RequestLayout, api: string, tools: readonly WireTool[], enabled: readonly ToolInfo[]) {
 	const active = new Set(enabled.map(tool => tool.name));
 	const declared = new Set(tools.map(({ definition }) => definition.name));
 	// OAuth shifts every non-host name, including a real `_task` (which becomes
 	// `__task`). An observed second underscore can also prove escaping on a
 	// gateway that doesn't inject the OAuth prompt.
-	const system: readonly unknown[] = Array.isArray(layout.body.system) ? layout.body.system : [];
-	const billing = payloadObject(system[0]);
-	const identity = payloadObject(system[1]);
 	const prefixed = layout.kind === "anthropic" && (
-		(billing?.type === "text" && typeof billing.text === "string" && billing.text.startsWith("x-anthropic-billing-header:") &&
-			identity?.type === "text" && identity.text === "You are Claude Code, Anthropic's official CLI for Claude.") ||
+		anthropicOAuth(layout.body) ||
 		[...declared].some(name => name.startsWith("__") && active.has(name.slice(1)) && !active.has(name)));
 	return (name: string): string => {
 		if (layout.kind === "anthropic" && name.startsWith("_")) {

@@ -1,6 +1,7 @@
 /** Model presets replace only OMP's recognized base role. Providers bypassing the
  * payload hook keep the turn-start profile; native permissions and child roles win. */
 import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
+import { createEvalCapture, projectEvalPayload, type EvalResult } from "./src/request/eval-output";
 import { PRESET_REGION, hasHostRuntime, nativeFallbackBehavior, replaceHostBehavior, type TaskEdits } from "./src/request/host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
 import { registerSessionPresets } from "./src/request/session-presets";
@@ -74,6 +75,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   const profiles = new Map<string, { prompt: string; modelGuidance: boolean }>();
   const codexChain = createCodexCodeModeChain();
   const promptTools = createPromptTools();
+  const evalResults: EvalResult[] = [];
   let warned = false;
   function enabledTools(): ToolInfo[] {
     const active = new Set(pi.getActiveTools());
@@ -88,6 +90,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
 
   pi.on("before_agent_start", (event, ctx) => {
     originalHost = undefined;
+    evalResults.length = 0;
     originalDescriptions.clear();
     standaloneGuidance = false;
     profiles.clear();
@@ -142,11 +145,18 @@ Even outside Superstack, read \`skill://moonshot\` for explicit requests (no key
   });
 
   pi.on("context", (event, ctx) => {
+    evalResults.length = 0;
     if (originalHost === undefined || !ctx.model) return;
     discovery.context(event.messages);
     if (!resolvePresetName(ctx.model)) return;
+    const captureEval = createEvalCapture(evalResults);
     let changed = false;
     const messages = event.messages.map(message => {
+      if (message.role === "assistant" || message.role === "toolResult") {
+        const next = captureEval(message);
+        if (next !== message) changed = true;
+        return next;
+      }
       if (message.role !== "custom" || typeof message.customType !== "string" || typeof message.content !== "string") return message;
       const content = message.customType === "orchestrate-notice"
         ? adaptOrchestrateNotice(message.content) : adaptPrewalkNotice(message.customType, message.content);
@@ -167,6 +177,7 @@ Even outside Superstack, read \`skill://moonshot\` for explicit requests (no key
       `<omp-super-policy>\n<super-mode>${superDirective}</super-mode>\n</omp-super-policy>`,
       /<omp-super-policy>[\s\S]*?<\/omp-super-policy>/g) : event.payload;
     const api = ctx.model.api;
+    if (evalResults.length && resolvePresetName(ctx.model)) payload = projectEvalPayload(payload, api, evalResults);
     const providerOwned = providerOwnsPrompt(ctx.model);
     // A retry may carry both layers of a previous projection. Undo MCP compaction
     // before looking up the native descriptions and removing the marked role.
