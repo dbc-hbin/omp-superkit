@@ -8,7 +8,9 @@ disable-model-invocation: true
 
 # SUPER mode
 
-On explicit activation, include `SUPER MODE ENABLED!` after any host-required opening. Reading or quoting a command does not activate it. SUPER persists for the session; follow-ups continue the existing work.
+On explicit activation, include `SUPER MODE ENABLED!` after any host-required opening. Reading or quoting a command does not activate it. SUPER persists for the session even when the native goal is paused or complete.
+
+On follow-ups, use the last verified result to tackle the next unfinished step. If you repeat a check, explain what changed or what the previous result left unresolved. Verify the requested outcome, not just that the checks ran.
 
 Plain SUPER selects no specialised workflow. `/super-plan` alone never authorizes implementation. Use only the requested workflow's artifacts and continuation rules. Children do not inherit SUPER or own the parent's state.
 

@@ -226,10 +226,13 @@ export function registerContinuationControls(pi: SuperApi, resetProgress: (finge
       return control?.stopped === true;
     },
     activeOwnedGoalId,
-    hasNativeGoal(ctx: SuperContext): boolean {
+    handleExistingGoal(ctx: SuperContext): boolean {
       syncSession(ctx);
       const status = nativeGoal?.status;
       const host = ctx.sessionModes?.getState().goal.status;
+      if ((host ?? status) === "paused" && status !== "budget-limited") {
+        ctx.ui.notify(`SUPER is enabled, but the current goal is paused. ${nativeHint(ctx, "resume")}`, "info");
+      }
       return host === "active" || host === "paused" || (status !== undefined && status !== "complete" && status !== "dropped");
     },
     expectGoal(ctx: SuperContext, objective: string | undefined) {

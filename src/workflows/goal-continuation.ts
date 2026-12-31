@@ -91,6 +91,28 @@ function continuationKind(message: Message): "native" | "recovery" | undefined {
   if (message.customType === "session-stop-continuation" && message.content === recovery) return "recovery";
 }
 
+function activityArguments(name: unknown, value: unknown): unknown {
+  // OMP displays these labels, but they don't change the work requested.
+  const label = name === "eval" ? "title" :
+    name === "read" || name === "grep" || name === "glob" || name === "bash" ? "i" : undefined;
+  const args = record(value);
+  if (!label || !args || Array.isArray(args) || !Object.hasOwn(args, label)) return value;
+  const { [label]: _label, ...inputs } = args;
+  return inputs;
+}
+
+function activityContent(message: Message): unknown {
+  const { content } = message;
+  if (message.toolName !== "bash" || !Array.isArray(content)) return content;
+  const details = record(message.details);
+  if (details?.wallTimeNoticeEmitted !== true || typeof details.wallTimeMs !== "number") return content;
+  // Only discount the exact suffix OMP added. Timings printed by the command are evidence.
+  const notice = `\n\n[took ${(details.wallTimeMs / 1000).toFixed(2)}s]`;
+  const first = record(content[0]);
+  if (first?.type !== "text" || typeof first.text !== "string" || !first.text.endsWith(notice)) return content;
+  return [{ ...first, text: first.text.slice(0, -notice.length) }, ...content.slice(1)];
+}
+
 function toolActivity(messages: readonly Message[]): readonly unknown[] {
   const activity: unknown[] = [];
   for (const message of messages) {
@@ -98,10 +120,12 @@ function toolActivity(messages: readonly Message[]): readonly unknown[] {
       const content: readonly unknown[] = message.content;
       for (const block of content) {
         if (typeof block === "object" && block !== null && "type" in block && block.type === "toolCall" &&
-          "name" in block && "arguments" in block) activity.push(["call", block.name, block.arguments]);
+          "name" in block && "arguments" in block) {
+          activity.push(["call", block.name, activityArguments(block.name, block.arguments)]);
+        }
       }
     } else if (message.role === "toolResult") {
-      activity.push(["result", message.toolName, message.content, message.isError === true]);
+      activity.push(["result", message.toolName, activityContent(message), message.isError === true]);
     }
   }
   return activity;

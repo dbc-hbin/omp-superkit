@@ -328,12 +328,12 @@ export function registerSuper(pi: SuperApi, {
     if (connected) return connected;
     // Native /goal is a TUI command; RPC text would only persist a fake command.
     if (ctx.agent.kind !== "main" || event.source !== "interactive" || pi.getFlag("super-disabled") ||
-      continuation.isStopped(ctx) || continuation.hasNativeGoal(ctx)) return;
+      continuation.isStopped(ctx)) return;
     // Route /super before its handler calls sendUserMessage(), which
     // bypasses command expansion and cannot create a native goal.
     const text = event.text.replace(/^(\s*)\/(super)(?=\s|$)/i, "$1$2");
     const visible = visibleSuperText(text);
-    if (nativeGoalInvocation.test(visible)) {
+    if (nativeGoalInvocation.test(visible) && !continuation.handleExistingGoal(ctx)) {
       continuation.expectGoal(ctx, text.trim());
       return { text: `/goal ${text}` };
     }
