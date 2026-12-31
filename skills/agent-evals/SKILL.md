@@ -38,4 +38,6 @@ omp --print --mode json --offline --no-session --no-extensions -e . \
 - **Outcome:** check the final answer, tool effects and actual artifacts independently. Distinguish pass, partial, fail, no output and execution error. Progress or exit zero alone is not success. Report forbidden effects.
 - **Diagnosis:** label direct replays separately. Never replace an initial miss, drop a timeout or count an infrastructure fault as a scored answer.
 
+If asked to uncover new failure patterns in supplied runs, briefly note each failed run’s first observable failure without sensitive details before defining categories. Then group similar failures and prioritize the groups by frequency and impact.
+
 Report first-attempt route, command, outcome and joint counts with denominators. Include negatives, omissions, per-case differences, served model, token usage, elapsed spread and evidence locations. Keep sanitized regression inputs and results by ID outside the candidate workspace. Mark unknowns and untested effects.

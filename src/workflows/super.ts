@@ -146,11 +146,12 @@ const triggers = new Map([
   ["super-graph", "workflowz"], ["super-plan", "ultrathink"],
   ["super-run", "orchestrate"], ["super-research", "workflowz"],
 ]);
-const pointerNames = ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize",
+const pointerNames = ["web-browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize",
   "frontend", "data-scientist", "unslop", "reflect-on-mnemopi-memory", "refactor"];
-// Native workflows accept punctuation; plain skill names require a word followed by whitespace or EOF.
-const workflowLead = new RegExp(invocationStart +
-  `(?:(${[...triggers.keys()].join("|")})${workflowEnd}|(${pointerNames.join("|")})(?=\\s|$))`, "i");
+// OMP owns /browser. Only SUPER workflows accept bare names.
+const skillForCommand = (name: string) => name === "web-browser" ? "browser" : name;
+const workflowLead = new RegExp(
+  String.raw`^\s*(?:/?(${[...triggers.keys()].join("|")})${workflowEnd}|/(${pointerNames.join("|")})(?=\s|$))`, "i");
 
 const slashSkill = /^\s*\/skill:([\w-]+)(?=\s|$)\s*/;
 
@@ -181,7 +182,7 @@ export function visibleSuperText(text: string): string {
 
 function workflowPrefix(text: string) {
   const match = workflowLead.exec(text);
-  if (match) return { name: (match[1] ?? match[2]).toLowerCase(), length: match[0].length };
+  if (match) return { name: skillForCommand((match[1] ?? match[2]).toLowerCase()), length: match[0].length };
 }
 
 export function parseInvocation(prompt: string, masked?: string) {
@@ -326,11 +327,12 @@ export function registerSuper(pi: SuperApi, {
     return routeInput(event.text, ctx, event.source);
   });
   const aliases = new Map<string, Parameters<SuperApi["registerCommand"]>[1]>();
-  for (const name of [superCommand, ...triggers.keys(), ...pointerNames]) {
-    // OMP owns /browser for headless/visible mode; keep that builtin intact.
-    const primary = name === "browser" ? "web-browser" : name;
+  for (const primary of [superCommand, ...triggers.keys(), ...pointerNames]) {
+    const name = skillForCommand(primary);
     const command: Parameters<SuperApi["registerCommand"]>[1] = {
-      description: name === superCommand ? "Enable SUPER mode, or use /super resume to resume the paused goal" : `Run the ${primary} workflow`,
+      description: name === superCommand ? "Enable SUPER mode, or use /super resume to resume the paused goal"
+        : name === "review-work" ? "Verify completed work for final sign-off with hands-on QA and independent review"
+        : `Run the ${primary} workflow`,
       handler: async (args, ctx) => {
         if (stack.skills.ownName(name)) {
           if (!stack.active(ctx)) {
@@ -366,7 +368,8 @@ export function registerSuper(pi: SuperApi, {
           const fence = "`".repeat(fenceLength);
           task = `${fence}\n${args}\n${fence}`;
         }
-        const text = name === superCommand ? `${name}${task ? ` ${task}` : ""}` : `${name}\n\n${task}`;
+        const lead = pointerNames.includes(primary) ? `/${primary}` : primary;
+        const text = name === superCommand ? `${name}${task ? ` ${task}` : ""}` : `${lead}\n\n${task}`;
         const input = await routeInput(text, ctx);
         // Print mode can shut down as soon as the command handler returns.
         await pi.sendUserMessage(input && "text" in input ? input.text : text);
