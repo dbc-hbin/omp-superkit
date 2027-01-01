@@ -21,6 +21,8 @@ export function resolveModelAlias(model, claudeCorroboration) {
   if (swe !== undefined) return swe;
   const claude = extractClaudeModel(model.id, { provider: model.provider, corroboration: claudeCorroboration });
   if (claude !== undefined) return claudePresetName(claude) ?? null;
+  const ergo = resolveAmazonErgoPreset(model.id);
+  if (ergo !== undefined) return ergo;
   if (isGpt62Model(model)) return "gpt-6.2";
   if (isGpt63AstraModel(model)) return "gpt-6.3-astra";
   if (isGpt6FamilyModel(model)) return "gpt-6-astra";
@@ -57,6 +59,14 @@ function matchesModel(model, pattern, exactAlias) {
   return matches(model.id) || (model.name !== undefined && matches(model.name));
 }
 
+function resolveAmazonErgoPreset(value) {
+  const id = normalizeModelId(value.trim());
+  const alias = /^(?:\[[\w.-]+\]-*)?(?:[\w.-]+[/:@]-*)*(amazon-ergo|amazon-fmr\/ergo|(?:us\.|global\.)?amazon\.ergo|amazon\/ergo)(?=$|[._:@/-])/.exec(id);
+  if (!alias) return;
+  const version = id.slice(alias[0].length);
+  if (!version && (alias[1] === "amazon-ergo" || alias[1] === "amazon-fmr/ergo")) return "amazon-ergo";
+  return version === "-1.0" ? "amazon-ergo" : null;
+}
 export function isGpt62Model(model) {
   return matchesModel(model, /(?:^|[/@:._-])gpt[._-]?6(?:[._-]2|2)[._-](?:astra|sol)(?:$|[/@:._-])/);
 }

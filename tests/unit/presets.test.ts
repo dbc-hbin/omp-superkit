@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderPreset } from "../../src/request/presets";
+import { type PresetModel, type PresetOptions, renderPreset } from "../../src/request/presets";
 import { buildPreset, presetNames } from "../../prompts/models/catalog.js";
 import { APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, UNRUN_CHECK_RULE } from "../../prompts/models/shared-prompt.js";
 
@@ -9,13 +9,19 @@ const models: Record<string, string> = {
   "kimi-k2-7": "kimi-for-coding-highspeed", "kimi-k2-8": "kimi-for-coding",
 };
 
+function requirePreset(model: PresetModel, options: PresetOptions) {
+  const preset = renderPreset(model, options);
+  if (!preset) throw new Error(`Missing preset: ${model.identity?.logicalId ?? model.id}`);
+  return preset;
+}
+
 describe("local model presets", () => {
   test("non-Claude workers keep their assignment without inheriting parent QA or progress duties", () => {
     for (const name of presetNames.filter(name => !name.startsWith("claude-"))) {
       const model = { id: models[name] ?? name };
       for (const active of [[], ["read"], toolNames]) {
-        const main = renderPreset(model, { surface: "app", toolNames: active })!.prompt;
-        const child = renderPreset(model, { surface: "app", toolNames: active, subagent: true })!.prompt;
+        const main = requirePreset(model, { surface: "app", toolNames: active }).prompt;
+        const child = requirePreset(model, { surface: "app", toolNames: active, subagent: true }).prompt;
         expect({ name, hasMainVerification: main.includes(APP_UNRUN_CHECK_RULE) }).toEqual({ name, hasMainVerification: true });
         expect(child).toContain(SPECIALIST_VERIFICATION);
         expect(child).toContain("## Specialist Reply");
@@ -42,13 +48,13 @@ describe("local model presets", () => {
             expect(base?.prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
             expect(base?.prompt).not.toMatch(/\bparallel\(thunks\)/);
           }
-          const rendered = renderPreset({ id: models[name] ?? name }, { surface, toolNames: activeTools });
-          expect(rendered?.name).toBe(name);
+          const rendered = requirePreset({ id: models[name] ?? name }, { surface, toolNames: activeTools });
+          expect(rendered.name).toBe(name);
           if (base) expect(rendered).toEqual(base);
-          expect(rendered?.prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
-          expect(rendered?.prompt).not.toMatch(/request_user_input|ask_user_question|wait_for_answer|waitForAnswer|`(?:tool\.)?monitor(?:`|\()|--print/);
-          expect(rendered?.prompt).not.toMatch(/<workstation>|<context_files>|<skills>/);
-          const prompt = rendered!.prompt;
+          const { prompt } = rendered;
+          expect(prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
+          expect(prompt).not.toMatch(/request_user_input|ask_user_question|wait_for_answer|waitForAnswer|`(?:tool\.)?monitor(?:`|\()|--print/);
+          expect(prompt).not.toMatch(/<workstation>|<context_files>|<skills>/);
           const claude = name.startsWith("claude-");
           expect(prompt).toContain("Briefly connect the outcome so far to the user's requested result");
           expect(prompt).toContain("execute any stated next action in the same response with tool calls");
@@ -85,11 +91,9 @@ describe("local model presets", () => {
         for (const activeTools of [[], ["read", "grep"], ["ask"], ["wait"], ["ask", "wait"], ["task"], ["todo"], toolNames]) {
           const prompts = new Set<string>();
           for (const name of names) {
-            const preset = renderPreset({ id: name }, { surface, subagent, toolNames: activeTools });
-            const assembled = buildPreset(name, { surface, subagent, selectedTools: activeTools });
-            expect(preset).toEqual(assembled);
-            expect(preset?.name).toBe(name);
-            if (!preset) throw new Error(`Expected Claude preset: ${name}`);
+            const preset = requirePreset({ id: name }, { surface, subagent, toolNames: activeTools });
+            expect(buildPreset(name, { surface, subagent, selectedTools: activeTools })).toEqual(preset);
+            expect(preset.name).toBe(name);
             const { prompt } = preset;
             prompts.add(prompt);
             const routedTools = new Set(Array.from(prompt.matchAll(/`(ask|wait|task|todo)`/g), match => match[1]));
@@ -182,11 +186,10 @@ describe("local model presets", () => {
   test("GPT-6.3 Astra keeps independent judgment across roles and leaves delivery to the parent", () => {
     const model = { id: "deployment", identity: { class: "openai", logicalId: "gpt-6.3-astra" } };
     for (const surface of ["terminal", "app"] as const) {
-      const main = renderPreset(model, { surface, toolNames })!.prompt;
-      const child = renderPreset(model, { surface, toolNames, subagent: true })!.prompt;
+      const main = requirePreset(model, { surface, toolNames }).prompt;
+      const child = requirePreset(model, { surface, toolNames, subagent: true }).prompt;
       for (const prompt of [main, child]) {
         expect(prompt).toContain("check the disputed assumption against the evidence");
-        expect(prompt).toContain("change the approach within scope");
         expect(prompt).toContain("intended audience and purpose");
       }
       expect(main).toContain("Get approval before substituting a different deliverable");
@@ -194,7 +197,7 @@ describe("local model presets", () => {
       expect(main).toContain("about once a minute");
       expect(child).not.toMatch(/about once a minute|Give one short update|Open a new request/);
       for (const id of ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-sol", "gpt-6-astra"]) {
-        expect(renderPreset({ id }, { surface, toolNames })!.prompt).not.toContain("check the disputed assumption");
+        expect(requirePreset({ id }, { surface, toolNames }).prompt).not.toContain("check the disputed assumption");
       }
     }
   });
@@ -210,9 +213,8 @@ describe("local model presets", () => {
       for (const surface of ["terminal", "app"] as const) {
         for (const subagent of [false, true]) {
           for (const activeTools of [toolNames, toolNames.filter(tool => tool !== "eval"), ["eval"], []]) {
-            const rendered = renderPreset(model, { surface, toolNames: activeTools, subagent });
-            expect(rendered?.name.startsWith("gpt-")).toBe(true);
-            const prompt = rendered!.prompt;
+            const { name, prompt } = requirePreset(model, { surface, toolNames: activeTools, subagent });
+            expect(name.startsWith("gpt-")).toBe(true);
             expect(prompt).not.toMatch(/Promise\.all(?:Settled)?|parallel\(thunks\)|code-execution tool/i);
             expect(prompt).not.toMatch(/(?:batch|lookups?)[^\n.]*`eval`|`eval`[^\n.]*multi-call/i);
             expect(prompt).not.toMatch(/(?:skip|use|running) the cell|cell strateg|standalone calls direct|call tools directly instead/i);
@@ -230,7 +232,7 @@ describe("local model presets", () => {
   test("GPT keeps visual verification, symbol routing, recovery and pending-job lifecycles", () => {
     const activeTools = [...toolNames, "lsp_goto_definition"];
     for (const id of ["gpt-5.6", "gpt-6.1-sol"]) {
-      const prompt = renderPreset({ id }, { surface: "terminal", toolNames: activeTools })!.prompt;
+      const { prompt } = requirePreset({ id }, { surface: "terminal", toolNames: activeTools });
       expect(prompt).toMatch(/(?:render|screenshot)[^\n.]+(?:look|see)/i);
       expect(prompt.split(/[.!?\n]/).some(sentence => /language server/i.test(sentence) && /references|callers/i.test(sentence))).toBe(true);
       expect(prompt).toMatch(/(?:empty|narrow|thin)[^\n.]+(?:alternatives|source)/i);
@@ -249,9 +251,8 @@ describe("local model presets", () => {
       for (const surface of ["terminal", "app"] as const) {
         for (const subagent of [false, true]) {
           for (const activeTools of [toolNames, toolNames.filter(tool => tool !== "eval"), ["eval"], []]) {
-            const rendered = renderPreset({ id: models[name] ?? name }, { surface, toolNames: activeTools, subagent });
-            expect(rendered?.name).toBe(name);
-            const prompt = rendered!.prompt;
+            const { name: selected, prompt } = requirePreset({ id: models[name] ?? name }, { surface, toolNames: activeTools, subagent });
+            expect(selected).toBe(name);
             expect(prompt).not.toMatch(/`eval`|Promise\.all(?:Settled)?|parallel\(thunks\)|code-execution tool|`tool\.\*`/i);
             expect(prompt).not.toMatch(/(?:skip|use|running|write) the cell|cell strateg|standalone calls direct|direct tool call|call tools directly instead/i);
             expect(prompt).not.toMatch(/superpower|default to js on Bun|`sh\(\)`|independent (?:tool )?calls[^\n.]*parallel wave/i);

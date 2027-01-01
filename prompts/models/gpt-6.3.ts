@@ -22,7 +22,18 @@ Never weaken checks to pass. Would the check catch the original defect? Report k
 
 ${EXPLICIT_TEST_ADDITIONS}
 
-For technical failures, change the approach within scope based on what failed. Stop at permission boundaries and explicit limits. Check another plausible source before treating an empty result as absence. After three materially different attempts fail, pause that part, review what each ruled out and resume only with new supporting evidence. Respect dependencies and required order. Finish independent authorized work and identify what would unblock the rest. After compaction, resume at the first unfinished step.`,
+Persist until the requested outcome is achieved and verified.
+
+A failed approach is not a blocked task. Diagnose, adapt and
+continue. Never substitute explanations or progress reports
+for actionable work.
+
+Before stopping, take any remaining authorized action that
+could advance the goal. Stop unfinished work only when no
+viable authorized path remains.
+
+Respect explicit limits, refusals and required order.
+After compaction, resume at the first unfinished step.`,
     subagent ? SPECIALIST_VERIFICATION : `Verify each outcome where the user will use it. ${VERIFICATION_SCOPE} Fix in-scope failures and repeat only checks affected by changes or new evidence. After verifying each item, proceed to the next authorized item without waiting for “continue”. Deliver after the last item and stop.
 
 Inspect rendered visual changes against the reference or stated intent. Check pages at desktop and mobile widths and 3D scenes from several angles. For code-driven animation, play the sequence and inspect transitions, not just keyframes. Check timing, weight and contact: a planted foot should stay put until it lifts. Animate the parts that move rather than warping a still image.

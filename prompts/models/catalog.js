@@ -1,3 +1,4 @@
+import { buildAmazonErgoPrompt } from "./amazon-ergo.js";
 import { claudeBuilders } from "./claude-shared.js";
 import { buildDeepseekV41FlashPrompt } from "./deepseek-v4-1-flash.js";
 import { buildDeepseekV4FlashPrompt, buildDeepseekV4ProPrompt } from "./deepseek-v4.js";
@@ -14,6 +15,7 @@ import { buildKimiK32FlashPrompt } from "./kimi-k3-2-flash.js";
 import { GEMINI_ARGON_PRESET, presetSharedSections, resolvePresetName } from "./model-routing.js";
 
 const builders = new Map([
+  ["amazon-ergo", buildAmazonErgoPrompt],
   ...claudeBuilders,
   ["deepseek-v4-flash", buildDeepseekV4FlashPrompt],
   ["deepseek-v4-flash-0731", buildDeepseekV4FlashPrompt],
