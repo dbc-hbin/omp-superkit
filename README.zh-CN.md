@@ -76,6 +76,7 @@ superstack:
 
 - 用 `/debugging` 排查缺陷，`/skill:programming` 实现改动，`/review-work` 审查结果。
 - 用 `/frontend` 构建或调整界面，用 `/visual-qa` 检查实际渲染效果。设计以需求、真实内容和现有设计系统为依据。[设计指南](skills/frontend/references/design/anti-slop.md)
+- 在功能实现、行为/契约变更及跨模块重构之前，Superstack 会指示模型先阅读 `spec-driven-development`；常规修复、机械编辑和只读工作不适用。`/skill:spec-driven-development` 无需 Superstack 即可直接运行。它保持改动小、保留现有行为并对照请求检查结果，不要求单独的计划或生成的规格。
 - 浏览器交互用 `/web-browser`，数据分析用 `/data-scientist`，有明确衡量标准的高难度工程目标用 `/skill:moonshot`。[技能目录](skills/)
 
 ## 运行控制

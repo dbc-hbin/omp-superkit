@@ -76,6 +76,7 @@ Superstack이 꺼져 있어도 이 스킬들은 OMP의 슬래시 명령 추천 �
 
 - 결함 원인은 `/debugging`으로 조사하고, 변경은 `/skill:programming`으로 구현하며, 결과는 `/review-work`로 검토합니다.
 - `/frontend`로 UI를 만들거나 다듬고, `/visual-qa`로 실제 화면을 확인합니다. 디자인은 요청 사항, 실제 콘텐츠, 기존 디자인 시스템을 기준으로 정합니다. [디자인 지침](skills/frontend/references/design/anti-slop.md)
+- 기능 구현, 동작/계약 변경, 모듈 간 리팩터링 전에는 Superstack이 모델에 `spec-driven-development`를 먼저 읽도록 안내합니다. 일반 수정, 기계적 편집, 읽기 전용 작업에는 사용하지 않습니다. `/skill:spec-driven-development`는 Superstack 없이도 직접 실행됩니다. 변경을 작게 유지하고 기존 동작을 보존하며 요청과 대조해 확인하고, 별도 계획이나 생성된 스펙을 요구하지 않습니다.
 - 브라우저 조작은 `/web-browser`, 데이터 분석은 `/data-scientist`, 측정 가능한 도전적 엔지니어링 목표는 `/skill:moonshot`을 사용합니다. [스킬 목록](skills/)
 
 ## 실행 제어

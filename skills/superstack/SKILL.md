@@ -25,6 +25,7 @@ Read the closest `../<name>/SKILL.md` fully once. Skip tools only to copy, extra
 - Brief: restate-user-intent, improve-task-prompt, reframe-with-domain-terms
 - Diagnose: debugging (bugs/logs/minimize repro), trace-forensics (saved profiles/traces), perf-issue (slowdown), hillclimb (1 metric)
 - Build: programming, test-first-bug-fix, refactor, remove-redundant-code-comments, prevent-recurring-mistakes
+- Before features, behavior or contract changes, or cross-module refactors, also read [spec-driven-development](../spec-driven-development/SKILL.md). Skip it for routine fixes, mechanical edits and read-only work.
 - Port: upstream-sync (select upstream changes for a local fork)
 - Check: assess-change-impact, cross-review-code-changes, review-work (final), verify-pull-requests (status/merge), eval-integrity (claims)
 - Choose: design-code-architecture (boundaries), compare-approaches, arena (combine), run-parallel-work-batch

@@ -84,6 +84,7 @@ type GoalScenario = typeof goalScenarios[keyof typeof goalScenarios];
 const dialogMethods = new Set(["ask", "confirm", "editor", "form", "input", "select"]);
 const decisionReadProbe = "SUPERKIT-DECISION-READ";
 const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
+const specSkill = "spec-driven-development";
 const preEditReadProbe = "SUPERKIT-PRE-EDIT-READ";
 const preEditWriteProbe = "SUPERKIT-PRE-EDIT-WRITE";
 const preEditAttemptProbe = "SUPERKIT-PRE-EDIT-ATTEMPT";
@@ -1692,6 +1693,28 @@ async function checkDecisionSkills(): Promise<void> {
       },
     },
   ], { flags: ["--offline", "--skills", "review-work"], tools: ["read"] });
+
+  const specBody = shippedDecisionBody(`${specSkill}/SKILL.md`).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  let specPolicy = "";
+  await runRpc([
+    localTurn("/superstack"),
+    ...["Add CSV export while preserving existing filters.", "Fix a typo.", "Explain the export contract."].map(prompt =>
+      stackTurn(prompt, true, body => {
+        const policy = stackPolicyText(body);
+        assert(policy.includes(specSkill), "the compact Superstack catalog must include the spec route");
+        if (!specPolicy) specPolicy = policy;
+        assert.equal(policy, specPolicy, "skill selection belongs to the model, not a prompt classifier");
+        assertBodyCopies(textByRole(body), specBody, 0, "the spec body is read on demand");
+      })),
+    localTurn("/superstack off"),
+    stackTurn(`/skill:${specSkill} Assess the parser change without edits.`, false, body => {
+      const user = textByRole(body, "user").at(-1);
+      assert(user?.includes(specBody) && user.includes("Assess the parser change without edits."),
+        "direct read-only invocation delivers the shipped skill and arguments");
+      assertBodyCopies(textByRole(body), specBody, 1, "direct invocation delivers the procedure once");
+    }),
+    { type: "goal", op: "get", status: null },
+  ], { flags: ["--offline", "--skills", `superstack,${specSkill}`], tools: ["read", "write"] });
 }
 
 async function checkStandaloneWorkflows(): Promise<void> {

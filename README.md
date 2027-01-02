@@ -76,6 +76,7 @@ Other specialists work independently.
 
 - Use `/debugging` to diagnose a defect, `/skill:programming` to implement a change, or `/review-work` to review the result.
 - Use `/frontend` to build or refine a UI and `/visual-qa` to check it on the rendered surface. The frontend guidance starts from the brief, real content, and existing design system. [Design guidance](skills/frontend/references/design/anti-slop.md)
+- Before features, behavior/contract changes, and cross-module refactors, Superstack instructs the model to read `spec-driven-development`; it is not for routine fixes, mechanical edits, or read-only work. `/skill:spec-driven-development` works directly without Superstack. It keeps the change small, preserves existing behavior, and checks the result against the request, without requiring a separate plan or generated spec.
 - Use `/web-browser` for browser interaction, `/data-scientist` for analysis, or `/skill:moonshot` for a measurable engineering stretch goal. [Skill directory](skills/)
 
 ## Runtime controls
