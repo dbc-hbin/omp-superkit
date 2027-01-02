@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderPreset } from "../src/request/presets";
+import { assertShippedDeltas, callableToolNames, nativePrompt } from "./fixtures/shipped-deltas";
 import { assertParentRouting, childModels, parentModel, provider, systemText, type Observation, type Payload } from "./fixtures/child-preset-provider";
 import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
@@ -115,7 +116,7 @@ const server = Bun.serve({
       }
       return stream(completion(role));
     } catch (error) {
-      fail(error);
+      fail(error instanceof Error ? error : new Error(String(error), { cause: error }));
       return new Response(JSON.stringify({ error: { message: String(error) } }), { status: 500 });
     }
   },
@@ -150,9 +151,11 @@ try {
     PATH: process.env.PATH, LANG: process.env.LANG ?? "en_US.UTF-8", TMPDIR: process.env.TMPDIR ?? tmpdir(),
     HOME: home, USERPROFILE: home, PI_CODING_AGENT_DIR: join(home, "agent"),
     SUPERKIT_CHILD_PRESET_BASE_URL: `http://127.0.0.1:${server.port}`,
+    SUPERKIT_CHILD_PRESET_GROUP: process.env.SUPERKIT_CHILD_PRESET_GROUP,
   } });
   assert(child.stdin && typeof child.stdin !== "number");
   assert(child.stdout && typeof child.stdout !== "number");
+  const stdout = child.stdout;
   assert(child.stderr && typeof child.stderr !== "number");
   stderr = new Response(child.stderr).text();
   const ready = Promise.withResolvers<void>();
@@ -160,7 +163,7 @@ try {
   output = (async () => {
     const decoder = new TextDecoder();
     let buffer = "";
-    for await (const bytes of child!.stdout as ReadableStream<Uint8Array>) {
+    for await (const bytes of stdout) {
       buffer += decoder.decode(bytes, { stream: true });
       for (;;) {
         const end = buffer.indexOf("\n");
@@ -203,23 +206,39 @@ try {
     const after = observations.filter(item => item.kind === "sub" && item.phase === "after" && item.model.id === childModels[role]);
     assert.equal(before.length, 1, `${role}: exactly one observed native child preparation`);
     assert.equal(after.length, 1, `${role}: exactly one post-injection preparation`);
-    const original = before[0]!;
-    const injected = after[0]!;
+    const original = before[0];
+    const injected = after[0];
+    assert(original && injected);
     assert.equal(injected.session, original.session);
     assert.deepEqual(injected.tools, original.tools, `${role}: injection must not change active tools`);
     assert.match(injected.blocks[1] ?? "", /^# User-ordered TODOs\n/, `${role}: host scope policy must follow the model role`);
     assert.deepEqual(injected.blocks.slice(2), original.blocks.slice(1), `${role}: every original trailing system block must remain byte-identical`);
     assert(original.blocks.length > 1, `${role}: exercise the real multi-block host prompt`);
     assert(injected.prompt.includes(assignment(role)), `${role}: assignment must reach native child hook`);
-    const profile = renderPreset(role === "task" ? { id: "gpt-6.1-sol" } : injected.model, { surface: "app", toolNames: injected.tools, subagent: true });
-    assert(profile, `${role}: shipped model profile must exist`);
-    const childBodies = childRequests.get(role)!;
+    const childBodies = childRequests.get(role);
+    assert(childBodies?.length, `${role}: child must reach the provider`);
+    assert(injected.blocks[0], `${role}: native base block must exist`);
+    const initialProfile = renderPreset(injected.model, { surface: "app", subagent: true, toolNames: [] });
+    assert(initialProfile, `${role}: expected a turn-start worker profile`);
+    assertShippedDeltas(injected.blocks[0], initialProfile, `${role} turn-start`);
+    assert.equal(nativePrompt(injected.blocks[0]), original.blocks[0], `${role}: turn-start native base block must remain byte-identical outside preset blocks`);
+    if (injected.model.id === "gpt-6.1-terra") {
+      assert.equal(initialProfile.name, renderPreset({ id: "gpt-6.1-sol" }, { surface: "app", subagent: true, toolNames: [] })?.name);
+    } else if (process.env.SUPERKIT_CHILD_PRESET_GROUP !== undefined) {
+      assert.equal(initialProfile.name, injected.model.id === "gpt-6.2-astra" ? "gpt-6.2" : injected.model.id);
+    }
     for (const body of childBodies) {
       const system = systemText(body);
-      assert.equal(system.split("<omp-model-preset>").length - 1, 1, `${role}: exactly one preset marker`);
-      assert.equal(system.split("</omp-model-preset>").length - 1, 1);
-      const shipped = /<omp-model-preset>\n[^\n]+\n\n([\s\S]*?)\n<\/omp-model-preset>/.exec(system)?.[1];
-      assert(shipped?.startsWith(`${profile.prompt}\n\n`), `${role}: the complete shipped profile must follow the child opening`);
+      const profile = renderPreset(injected.model, {
+        surface: "app", subagent: true, toolNames: callableToolNames(body, "openai-completions", injected.tools),
+      });
+      assert(profile, `${role}: expected a provider-hook worker profile`);
+      assert(profile.sections.verify && profile.sections.delivery, `${role}: worker profile must include historical specialist verification and delivery`);
+      const deltas = assertShippedDeltas(system, profile, role);
+      for (const text of deltas) assert(system.includes(`<omp-model-preset>\n${text}\n</omp-model-preset>`), `${role}: each provider delta must be byte-preserved`);
+      const nativeHeadings = original.blocks[0]?.match(/^(?:#+ |[⁂§] )[^\n]+$/gm) ?? [];
+      assert(nativeHeadings.length > 0, `${role}: native base block must expose section headings`);
+      for (const heading of nativeHeadings) assert(system.includes(heading), `${role}: native section ${heading} must survive model deltas`);
       assert(!system.includes("<omp-super-policy>"), `${role}: no inherited parent SUPER policy`);
       assert(!system.includes("<super-mode>"), `${role}: no inherited parent SUPER directive`);
       for (const block of injected.blocks.slice(1)) assert(system.includes(block), `${role}: outbound payload must retain each trailing block`);
@@ -240,9 +259,9 @@ try {
     }
     return { agent: role, model: injected.model.id, requests: childBodies.length, tools: injected.tools };
   });
-  assert.equal(childRequests.get("task")!.length, 2, "worker must execute real eval and receive its result");
+  assert.equal(childRequests.get("task")?.length, 2, "worker must execute real eval and receive its result");
   console.log(JSON.stringify({ status: "PASS", requests: requests.length, scenarios: summaries,
-    assertions: ["native worker selection preserved; task help retains specialist guidance", "native default worker, sonic and scout spawn through eval tool.task", "complete shipped model profiles", "exact trailing-block preservation", "native role/assignment/completion retention", "parent SUPER isolation", "unchanged active tools", "readonly scout restrictions", "native worker eval retains batch successes and partial failure", "native async completion delivery"],
+    assertions: ["native worker selection preserved; task help retains specialist guidance", "native default worker, sonic and scout spawn through eval tool.task", "each shipped child delta once; main-only deltas omitted", "native section and exact trailing-block preservation", "native role/assignment/completion retention", "parent SUPER isolation", "unchanged active tools", "readonly scout restrictions", "native worker eval retains batch successes and partial failure", "native async completion delivery"],
     limitations: ["Scripted local responses verify host transport, not model obedience", "Model refresh/fallback and custom-template rejection are covered by unit tests"],
   }, null, 2));
 } finally {

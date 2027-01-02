@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import install from "../../index";
 import { adaptResearchRouting } from "../../src/request/host";
 import { renderPreset } from "../../src/request/presets";
+import { nativePrompt } from "../fixtures/shipped-deltas";
 
 const native = readFileSync(new URL("../fixtures/omp-system-prompt.md", import.meta.url), "utf8");
 const schema = { type: "object", properties: { language: { enum: ["js", "py"] } } };
@@ -10,6 +11,23 @@ const defs = ["eval", "task", "bash"].map(name => ({ name, description: name, pa
 const tools = defs.map(tool => ({ name: `_${tool.name}`, input_schema: tool.parameters, description: tool.description }));
 const claude = { id: "claude-sonnet-5-5", api: "anthropic-messages" };
 const codeMarker = "<omp-code-mode>";
+const presetTag = (text: string) => `<omp-model-preset>\n${text}\n</omp-model-preset>`;
+const activeNames = defs.map(tool => tool.name);
+function presetTexts(id: string, toolNames = activeNames): string[] {
+  const preset = renderPreset({ id }, { surface: "app", toolNames });
+  if (!preset) throw new Error(`Expected preset for ${id}`);
+  return Object.values(preset.sections).filter((text): text is string => Boolean(text));
+}
+function expectNativeSections(text: string, base = native): void {
+  expect(nativePrompt(text)).toBe(base);
+}
+function expectCodeModeOutsidePresets(text: string, present: boolean): void {
+  for (const match of text.matchAll(/<omp-model-preset>\n[\s\S]*?\n<\/omp-model-preset>/g)) {
+    expect(match[0]).not.toContain(codeMarker);
+  }
+  const outside = text.replace(/<omp-model-preset>\n[\s\S]*?\n<\/omp-model-preset>/g, "");
+  expect(outside.split(codeMarker)).toHaveLength(present ? 2 : 1);
+}
 
 function session(base: string, { subagent = false, model = claude, active = defs.map(tool => tool.name) } = {}) {
   type Handler = (event: never, ctx: never) => unknown;
@@ -41,16 +59,22 @@ test("a tool-free side turn drops eval guidance without changing the next ordina
   const s = session(native);
   const system = s.blocks.map(text => ({ type: "text", text }));
   expect(system[0]?.text).not.toContain(codeMarker);
+  expectNativeSections(system[0]?.text ?? "");
   const input = { system, tools, messages: [] };
-  const previous = s.request(input);
-  expect(previous).toHaveProperty("system.0.text", expect.stringContaining(codeMarker));
+  const previous = s.request(input) as typeof input;
+  expect(previous.system[0]?.text).toContain(codeMarker);
+  expectCodeModeOutsidePresets(previous.system[0]?.text ?? "", true);
+  expectNativeSections(previous.system[0]?.text ?? "");
+  for (const text of presetTexts(claude.id)) expect(previous.system[0]?.text).toContain(presetTag(text));
   for (const restriction of [{ tools: [] }, { tool_choice: { type: "none" } }, { tool_choice: { type: "tool", name: "_bash" } }]) {
-    const restricted = { ...input, system: (previous as typeof input).system, ...restriction };
-    const result = s.request(restricted);
+    const restricted = { ...input, system: previous.system, ...restriction };
+    const result = s.request(restricted) as typeof restricted;
     expect(JSON.stringify(result)).not.toContain(codeMarker);
+    expect(result.system[0]?.text).toContain("<omp-model-preset>");
+    expectNativeSections(result.system[0]?.text ?? "");
     expect(result).toHaveProperty("tools", restricted.tools);
   }
-  expect(JSON.stringify(s.request(input))).toContain(codeMarker);
+  expect(s.request(input)).toEqual(previous);
 });
 
 test("removing the direct task declaration on a retry leaves Eval worker guidance unchanged", () => {
@@ -60,6 +84,8 @@ test("removing the direct task declaration on a retry leaves Eval worker guidanc
   const first = s.request(request) as typeof request;
   const retry = s.request({ ...request, tools: [catalog] });
   expect(first.system).toContain("await tool.task(");
+  expectCodeModeOutsidePresets(first.system, true);
+  for (const text of presetTexts(claude.id, ["eval", "task"])) expect(first.system).toContain(presetTag(text));
   expect(retry).toEqual({ ...first, tools: [catalog] });
 });
 
@@ -116,25 +142,33 @@ test.each([
     return { model, ...request, ...config };
   };
   const path = layout === "flat" ? "" : `${layout}.`;
-  const role = (names: string[]) => {
-    const preset = renderPreset({ id: model }, { surface: "app", toolNames: names });
-    if (!preset) throw new Error("Expected the Gemini profile");
-    return expect.stringContaining(`<omp-model-preset>\n${preset.prompt}`);
+  const rolePath = `${path}systemInstruction.parts.0.text`;
+  const expectDeltas = (target: unknown, toolNames: string[]) => {
+    for (const text of presetTexts(model, toolNames)) expect(target).toHaveProperty(rolePath, expect.stringContaining(presetTag(text)));
+  };
+  const sectionText = (target: unknown): string => {
+    let current: unknown = target;
+    for (const key of rolePath.split(".")) current = (current as Record<string, unknown> | undefined)?.[key];
+    if (typeof current !== "string") throw new Error("Expected projected system text");
+    return current;
   };
   const retry = s.request(wrap(), { ...claude, api });
-  const rolePath = `${path}systemInstruction.parts.0.text`;
-  expect(retry).toHaveProperty(rolePath, role([]));
+  expectDeltas(retry, []);
   expect(retry).toHaveProperty(rolePath, expect.not.stringContaining(codeMarker));
+  expectCodeModeOutsidePresets(sectionText(retry), false);
+  expectNativeSections(sectionText(retry));
   expect(retry).toHaveProperty(layout === "request" ? "request.contents" : "contents", [user]);
   expect(retry).toHaveProperty("model", model);
 
   const withEval = s.request(wrap({ tools: toolGroups }), { ...claude, api });
-  expect(withEval).toHaveProperty(rolePath, role(defs.map(tool => tool.name)));
+  expectDeltas(withEval, activeNames);
   expect(withEval).toHaveProperty(rolePath, expect.stringContaining(codeMarker));
+  expectCodeModeOutsidePresets(sectionText(withEval), true);
   expect(withEval).toHaveProperty(rolePath, expect.stringContaining("Use the native `task` schema and returned agent ids."));
   expect(withEval).toHaveProperty(`${path}tools`, [{ functionDeclarations: declarations.map(tool =>
     tool.name === "task" ? { ...tool, description: adaptResearchRouting(taskDescription) } : tool) }]);
   const disabled = s.request(wrap({ tools: toolGroups, toolConfig: { functionCallingConfig: { mode: "NONE" } } }), { ...claude, api });
+  expectDeltas(disabled, []);
   expect(disabled).toHaveProperty(rolePath, expect.not.stringContaining(codeMarker));
 });
 
@@ -144,6 +178,8 @@ test("ACP Antigravity receives Gemini's turn-start Eval guidance only with an ac
   const restricted = session(native, { model, active: ["task"] });
   const providerHookBacked = session(native, { model: { ...model, api: "google-generative-ai" } });
   expect(active.blocks[0]).toContain(codeMarker);
+  expectCodeModeOutsidePresets(active.blocks[0], true);
+  expectNativeSections(active.blocks[0]);
   expect(restricted.blocks[0]).not.toContain(codeMarker);
   expect(providerHookBacked.blocks[0]).not.toContain(codeMarker);
   expect(active.blocks.slice(1)).toEqual(restricted.blocks.slice(1));
@@ -160,6 +196,10 @@ test.each(["claude-sonnet-5-5", "unrecognized-model"])("a pi-native gateway give
   const restricted = session(native, { model, active: ["task"] });
   const providerHookBacked = session(native, { model: direct });
   expect(active.blocks[0].split(codeMarker)).toHaveLength(2);
+  expectCodeModeOutsidePresets(active.blocks[0], true);
+  expectNativeSections(active.blocks[0]);
+  if (id === "unrecognized-model") expect(active.blocks[0]).not.toContain("<omp-model-preset>");
+  else for (const text of presetTexts(id)) expect(active.blocks[0]).toContain(presetTag(text));
   expect(restricted.blocks[0]).not.toContain(codeMarker);
   expect(providerHookBacked.blocks[0]).not.toContain(codeMarker);
   expect(active.blocks.slice(1)).toEqual(restricted.blocks.slice(1));
@@ -177,9 +217,14 @@ test("a provider prefix survives the role refresh in coalesced Responses instruc
   const functions = defs.map(({ name, description, parameters }) => ({ type: "function", name, description, parameters }));
   const request = { instructions: s.blocks[0], input, tools: functions };
   const plain = s.request(request, model) as typeof request;
-  const profile = renderPreset(model, { surface: "app", toolNames: defs.map(tool => tool.name) });
-  expect(profile?.name).toBe("grok-4.7");
-  expect(plain.instructions).toContain(`<omp-model-preset>\n${profile?.prompt}`);
+  const profile = renderPreset(model, { surface: "app", toolNames: activeNames });
+  if (!profile) throw new Error("Expected the Grok profile");
+  expect(profile.name).toBe("grok-4.7");
+  for (const text of Object.values(profile.sections)) {
+    if (text) expect(plain.instructions).toContain(presetTag(text));
+  }
+  expectNativeSections(plain.instructions);
+  expectCodeModeOutsidePresets(plain.instructions, true);
   expect(plain.instructions).toContain("await tool.task(");
   const prefixed = s.request({ ...request, instructions: prefix + request.instructions }, model) as typeof request;
   expect(prefixed.instructions).toBe(prefix + plain.instructions);
@@ -196,31 +241,42 @@ test("Devin's assigned Gemini backend gets the Gemini profile without replacing 
     tools: defs.map(tool => ({ name: tool.name, jsonSchemaString: JSON.stringify(tool.parameters) })),
   };
   const retry = s.request(input, router) as typeof input;
-  const profile = renderPreset({ id: input.chatModelUid }, { surface: "app", toolNames: defs.map(tool => tool.name) });
-  expect(profile?.name).toBe("gemini-4-argon");
+  const profile = renderPreset({ id: input.chatModelUid }, { surface: "app", toolNames: activeNames });
+  if (!profile) throw new Error("Expected the Gemini profile");
+  expect(profile.name).toBe("gemini-4-argon");
   expect(retry.prompt).toContain(codeMarker);
-  expect(retry.prompt).toContain(`<omp-model-preset>\n${profile?.prompt}`);
+  expectCodeModeOutsidePresets(retry.prompt, true);
+  for (const text of Object.values(profile.sections)) {
+    if (text) expect(retry.prompt).toContain(presetTag(text));
+  }
+  expectNativeSections(retry.prompt);
   expect({ ...retry, prompt: input.prompt }).toEqual(input);
-  expect(s.request({ ...input, chatModelUid: "MODEL_OPENAI_GPT" }, router)).toHaveProperty("prompt", expect.stringContaining(codeMarker));
+  const unassigned = s.request({ ...input, chatModelUid: "MODEL_OPENAI_GPT" }, router) as typeof input;
+  expect(unassigned.prompt).toContain(codeMarker);
+  expect(unassigned.prompt).not.toContain("<omp-model-preset>");
+  expectNativeSections(unassigned.prompt);
 });
 
 test("Devin's adaptive SWE-2.1 assignment gets Kimi K3 guidance without changing the assigned lane", () => {
   const router = { id: "adaptive", api: "devin-agent" };
   const s = session(native, { model: router });
-  const nativeEngineering = native.slice(native.indexOf("# Engineering\n"), native.indexOf("\n§ Runtime\n"));
-  const fallback = `<omp-model-preset>\n${nativeEngineering}\n</omp-model-preset>`;
-  expect(s.blocks[0]).toContain(fallback);
+  expect(s.blocks[0]).toBe(native);
   const input = {
     prompt: s.blocks[0], chatModelUid: "swe-2-1-xhigh-lightning", modelAssignmentJwt: "test-assignment",
     chatMessagePrompts: [{ prompt: "inspect" }], tools: [],
   };
   const result = s.request(input, router) as typeof input;
   const profile = renderPreset({ id: "kimi-k3" }, { surface: "app", toolNames: [] });
-  expect(profile?.name).toBe("kimi-k3");
-  expect(result.prompt).toContain(`<omp-model-preset>\n${profile?.prompt}\n</omp-model-preset>`);
+  if (!profile) throw new Error("Expected the Kimi K3 profile");
+  expect(profile.name).toBe("kimi-k3");
+  for (const text of Object.values(profile.sections)) {
+    if (text) expect(result.prompt).toContain(presetTag(text));
+  }
+  expectNativeSections(result.prompt);
   expect({ ...result, prompt: input.prompt }).toEqual(input);
   const labeledRouter = { ...router, name: "SWE-2.1" };
   const next = s.request({ ...result, chatModelUid: "swe-2-1-preview" }, labeledRouter) as typeof input;
-  expect(next.prompt).toContain(fallback);
+  expect(next.prompt).not.toContain("<omp-model-preset>");
+  expect(next.prompt).toBe(native);
   expect(next.chatModelUid).toBe("swe-2-1-preview");
 });

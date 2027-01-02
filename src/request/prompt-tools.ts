@@ -1,6 +1,6 @@
 import { evalCatalog, type ToolInfo } from "./code-mode";
 import { mountedTools } from "./mcp-discovery";
-import type { PresetModel } from "./presets";
+import type { PresetModel } from "../../prompts/models/catalog";
 import { payloadObject, requestLayout, requestToolView } from "./request-tools";
 
 export interface PromptTools {

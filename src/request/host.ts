@@ -1,17 +1,4 @@
-export interface HostPrompt {
-  blocks: string[];
-  originalBehavior: string;
-}
-
-export const PRESET_OPENING = /<omp-model-preset>/;
 export const PRESET_REGION = /<omp-model-preset>([\s\S]*?)<\/omp-model-preset>/g;
-const NATIVE_ROLE_INTRO = "You are omp's trusted coding assistant.\n\n";
-
-export function nativeFallbackBehavior(originalBehavior: string): string {
-  return originalBehavior.startsWith(NATIVE_ROLE_INTRO)
-    ? originalBehavior.slice(NATIVE_ROLE_INTRO.length)
-    : originalBehavior;
-}
 
 const specialistBrief = [
   "Require no edits for advice or planning.",
@@ -78,37 +65,4 @@ export function adaptResearchRouting(text: string, edits?: TaskEdits, enabled = 
   const insertion = nl + comment.trimEnd() + nl + brief;
   edits?.record(insertion, "");
   return text.slice(0, end) + insertion + text.slice(end);
-}
-
-/** A prefix can quote the role and a partial runtime. Never borrow missing
- * sections from the next host when validating that candidate. */
-export function hasHostRuntime(after: string): boolean {
-  const heading = /^\s*([§⁂]) Runtime\n/.exec(after);
-  if (!heading) return false;
-  const marker = heading[1];
-  const policy = after.indexOf(`\n${marker} Tool Policy\n`);
-  const workflow = after.indexOf(`\n${marker} Workflow\n`, policy);
-  if (policy < 0 || workflow <= policy) return false;
-  return !/\n[§⁂] Runtime\n/.test(after.slice(heading[0].length - 1, workflow + 1));
-}
-
-/** Replace only the known default template; custom prompts and agent blocks remain owned by their authors. */
-export function replaceHostBehavior(blocks: string[], behavior: string): HostPrompt | undefined {
-  const base = blocks[0];
-  if (!base || PRESET_OPENING.test(base)) return undefined;
-  const heading = /\n([§⁂]) Role\n/.exec(base);
-  // OMP 18.20 removed the Role heading from its default template. Recognize
-  // that exact native opening, not arbitrary custom text before Runtime.
-  const headerless = base.startsWith(`${NATIVE_ROLE_INTRO}# Engineering\n`);
-  if (!heading && !headerless) return undefined;
-  const role = heading?.index ?? 0;
-  const marker = heading?.[1] ?? "⁂";
-  const runtime = base.indexOf(`\n${marker} Runtime\n`, role);
-  if (runtime <= role || !hasHostRuntime(base.slice(runtime))) return undefined;
-  // Preserve native defaults here so unsupported-model fallback can restore them.
-  // Model-specific behavioral projection happens after this replacement.
-  const roleBodyStart = heading ? role + heading[0].length : 0;
-  const originalBehavior = base.slice(roleBodyStart, runtime);
-  const host = base.slice(0, roleBodyStart) + behavior + "\n" + base.slice(runtime);
-  return { blocks: [host, ...blocks.slice(1)], originalBehavior };
 }

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import ompSuper from "../../index";
-import { renderPreset } from "../../src/request/presets";
+import { renderPreset, type HostPreset } from "../../src/request/presets";
+import { nativePrompt } from "../fixtures/shipped-deltas";
 import type { SuperContext } from "../../src/workflows/super";
 import { superDirective } from "../../src/workflows/super";
 
@@ -36,6 +37,28 @@ async function runStartHooks(
     }
   }
   return blocks;
+}
+
+const presetTag = (text: string) => `<omp-model-preset>\n${text}\n</omp-model-preset>`;
+function markerBodies(text: string): string[] {
+  return [...text.matchAll(/<omp-model-preset>\n([\s\S]*?)\n<\/omp-model-preset>/g)].map(match => match[1] ?? "");
+}
+// These abbreviated templates have no matching native anchor for the
+// model-specific clauses. All such clauses must survive as additions.
+function expectPresetSections(text: string, base: string, profile: HostPreset | undefined, appliedSlot?: string): void {
+  const expected = Object.values(profile?.sections ?? {}).filter(Boolean);
+  for (const [slot, group] of Object.entries(profile?.replace ?? {})) {
+    if (slot === appliedSlot) continue;
+    for (const rule of group) if (rule.fallback) expected.push(rule.fallback);
+  }
+  expect(markerBodies(text).sort()).toEqual(expected.sort());
+  expect(nativePrompt(text)).toBe(nativePrompt(base));
+  for (const body of markerBodies(text)) {
+    expect(body.trim().length).toBeGreaterThan(0);
+    expect(body).not.toContain("<omp-code-mode>");
+  }
+  const outside = text.replace(/<omp-model-preset>\n[\s\S]*?\n<\/omp-model-preset>/g, "");
+  expect(outside.split("<omp-code-mode>").length).toBeLessThanOrEqual(2);
 }
 
 test("built-in Kiro only guides callable Eval and leaves the transcript and tool declarations intact", () => {
@@ -76,7 +99,7 @@ test("built-in Kiro only guides callable Eval and leaves the transcript and tool
   expect(project(original)).toBe(original);
 });
 
-test("unsupported models preserve native policy and tools at turn start and after supported-model fallback", () => {
+test("unsupported models emit no preset markers and restore native prompt and tools after supported-model fallback", () => {
   const embed = '  - Picture that exists (file, URL) or a web page to show? `<img src="…" alt="…">` / `<iframe src="…" title="…"></iframe>`, alone on its line; renders inline, a page live or as one screenshot, plus a link.\n    - `src`: an http(s) URL, a data: URI, or a file path relative to the working directory; `<iframe>` takes a URL or a local HTML file.';
   const base = readFileSync(new URL("../fixtures/omp-system-prompt.md", import.meta.url), "utf8").replace("\n§ Runtime", `\n${embed}\n\n§ Runtime`);
   const nativeTools = ["eval", "todo", "bash"].map(name => ({
@@ -111,51 +134,69 @@ test("unsupported models preserve native policy and tools at turn start and afte
       const result = Reflect.apply(handler, undefined, [{ prompt: "ordinary task", systemPrompt: blocks }, ctx]);
       if (typeof result === "object" && result !== null && "systemPrompt" in result && Array.isArray(result.systemPrompt)) blocks = result.systemPrompt;
     }
-    const nativeRegion = base.slice(base.indexOf("\n§ Tool Policy\n"));
-    if (nativeModels.has(initialModel)) expect(blocks[0].slice(blocks[0].indexOf("\n§ Tool Policy\n"))).toBe(nativeRegion);
+    if (nativeModels.has(initialModel)) {
+      expect(blocks[0]).toBe(base);
+      expect(blocks[0]).not.toContain("<omp-model-preset>");
+    } else {
+      const initial = renderPreset(ctx.model, { surface: "app", toolNames: [] });
+      expect(initial).toBeDefined();
+      expectPresetSections(blocks[0] ?? "", base, initial);
+    }
+    expect(blocks[0]).not.toContain("<omp-code-mode>");
     const request = handlers.get("before_provider_request")?.[0];
     if (!request) throw new Error("Expected provider request hook");
-    const payload = { messages: [{ role: "system", content: blocks[0] }], tools: nativeTools };
+    const adaptedTools = nativeTools.map(tool => ({
+      ...tool,
+      function: {
+        ...tool.function,
+        description: tool.function.name === "eval"
+          ? tool.function.description.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver.")
+          : tool.function.description,
+      },
+    }));
+    let wire: unknown = { messages: [{ role: "system", content: blocks[0] }], tools: nativeTools };
     for (const id of ["unknown-model", "gpt-6.1-sol", "gpt-6.1-terra", "gemini-3.5-flash", "gemini-4-hydrogen-xhigh", ...nativeModels]) {
       ctx.model.id = id;
-      const result: unknown = Reflect.apply(request, undefined, [{ payload }, ctx]);
+      const result: unknown = Reflect.apply(request, undefined, [{ payload: wire }, ctx]);
       if (typeof result !== "object" || result === null || !("messages" in result) || !Array.isArray(result.messages) || !("tools" in result)) throw new Error("Expected provider payload");
       const message: unknown = result.messages[0];
       if (typeof message !== "object" || message === null || !("content" in message) || typeof message.content !== "string") throw new Error("Expected system content");
       expect(message.content.split(embed.trimStart())).toHaveLength(2);
-      expect(message.content.match(/<\/?omp-model-preset>/g)).toEqual(["<omp-model-preset>", "</omp-model-preset>"]);
-      expect(message.content).toContain("<omp-code-mode>");
+      expect(message.content.replace(/<omp-model-preset>\n[\s\S]*?\n<\/omp-model-preset>/g, "").split("<omp-code-mode>")).toHaveLength(2);
       if (nativeModels.has(id)) {
-        expect(message.content.slice(message.content.indexOf("\n§ Tool Policy\n"))).toBe(nativeRegion);
+        expect(message.content).not.toContain("<omp-model-preset>");
+        expect(message.content).not.toContain("</omp-model-preset>");
+        expectPresetSections(message.content, base, undefined);
         expect(result.tools).toEqual(nativeTools);
       } else {
-        expect(message.content.slice(message.content.indexOf("\n§ Tool Policy\n"))).not.toBe(nativeRegion);
+        const profile = renderPreset(ctx.model, { surface: "app", toolNames: activeTools });
+        expectPresetSections(message.content, base, profile);
         expect(message.content).not.toMatch(/todo-only turn|todo in the same response/);
-        // The prompt steers usage; helper documentation stays in the native tool.
+        // Deltas append at native section ends in native section order.
+        if (!profile) throw new Error(`Missing profile for ${id}`);
+        const { sections } = profile;
+        const content = message.content;
+        const engineeringTag = presetTag(sections.engineering);
+        expect(content.indexOf(engineeringTag)).toBeLessThan(content.indexOf("\n§ Runtime\n"));
+        const slots = ["general", "exploration", "before_editing", "verify", "delivery"] as const;
+        const positions = slots.flatMap(slot => {
+          const delta = sections[slot];
+          return delta ? [content.indexOf(presetTag(delta))] : [];
+        });
+        expect(positions).toEqual(positions.slice().sort((a, b) => a - b));
+        expect(positions.every(pos => pos >= 0)).toBe(true);
+        // Deltas steer usage; helper documentation stays in the native tool.
         expect(message.content).not.toContain("Use `sh()`");
-        expect(result.tools).toEqual(nativeTools.map(tool => ({
-          ...tool,
-          function: {
-            ...tool.function,
-            description: tool.function.name === "eval"
-              ? tool.function.description.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver.")
-              : tool.function.description,
-          },
-        })));
+        expect(result.tools).toEqual(adaptedTools);
       }
+      wire = result;
     }
     // A tool change must not rewrite native todo mechanics.
     ctx.model.id = "gpt-6.1-terra";
     activeTools = ["bash"];
-    const missingCoverage: unknown = Reflect.apply(request, undefined, [{ payload }, ctx]);
+    const missingCoverage: unknown = Reflect.apply(request, undefined, [{ payload: wire }, ctx]);
     if (typeof missingCoverage !== "object" || missingCoverage === null || !("tools" in missingCoverage)) throw new Error("Expected provider tools");
-    expect(missingCoverage.tools).toEqual(nativeTools.map(tool => ({
-      ...tool,
-      function: {
-        ...tool.function,
-        description: tool.function.description.replace("For 2+ independent items, use a named `workpool()`; results auto-deliver.", "`workpool()` results auto-deliver."),
-      },
-    })));
+    expect(missingCoverage.tools).toEqual(adaptedTools);
   }
 });
 
@@ -173,14 +214,25 @@ test("provider fallback refreshes the profile even with identical model id and n
     const result = handler({ prompt: "ordinary task", systemPrompt: blocks } as never, ctx as never);
     if (typeof result === "object" && result !== null && "systemPrompt" in result && Array.isArray(result.systemPrompt) && result.systemPrompt.every((block: unknown) => typeof block === "string")) blocks = result.systemPrompt;
   }
-  const hook = handlers.get("before_provider_request")![0];
-  const payload = { messages: [{ role: "system", content: blocks.join("\n") }] };
+  const hook = handlers.get("before_provider_request")?.[0];
+  if (!hook) throw new Error("Expected provider hook");
+  const initialText = blocks.join("\n");
+  let payload = { messages: [{ role: "system", content: initialText }] };
+  const contents: string[] = [];
   for (const provider of ["deepseek", "openrouter", "deepseek", "openrouter"]) {
     ctx.model.provider = provider;
-    const prompt = renderPreset(ctx.model, { surface: "app", toolNames: [] })!.prompt;
-    const content = payload.messages[0].content.replace(/<omp-model-preset>[\s\S]*?<\/omp-model-preset>/g, () => `<omp-model-preset>\n${prompt}\n</omp-model-preset>`);
-    expect(hook({ payload } as never, ctx as never)).toEqual({ messages: [{ role: "system", content }] });
+    const preset = renderPreset(ctx.model, { surface: "app", toolNames: [] });
+    if (!preset) throw new Error(`Expected preset for ${provider}`);
+    const result = hook({ payload } as never, ctx as never) as typeof payload;
+    const content = result.messages[0]?.content ?? "";
+    expect(result).toEqual({ messages: [{ role: "system", content }] });
+    expectPresetSections(content, initialText, preset);
+    contents.push(content);
+    payload = result;
   }
+  expect(contents[0]).toBe(contents[2]);
+  expect(contents[1]).toBe(contents[3]);
+  expect(contents[0]).not.toBe(contents[1]);
 });
 
 test("SUPER policy refreshes stale system blocks across model fallback without touching user or tool text", () => {
@@ -198,16 +250,19 @@ test("SUPER policy refreshes stale system blocks across model fallback without t
   const original = blocks.join("\n");
   const stale = original.replace(superDirective, "previously shipped policy");
   const payload = { messages: [{ role: "system", content: stale }, { role: "user", content: stale }, { role: "tool", content: stale }], tools: [{ type: "function", function: { name: "task", description: "Read-only research MUST use `scout` only when files unknown." } }] };
-  const hook = handlers.get("before_provider_request")![0];
+  const hook = handlers.get("before_provider_request")?.[0];
+  if (!hook) throw new Error("Expected provider hook");
   for (const id of ["gpt-6-astra", "gpt-6.1-sol", "gpt-6-astra-fast", "unknown-model"]) {
     ctx.model.id = id;
     expect(hook({ payload } as never, ctx as never)).toEqual({ ...payload, messages: [{ role: "system", content: original }, payload.messages[1], payload.messages[2]] });
   }
 });
 
-test("child profiles follow their model while preserving role, assignment, tools and completion", async () => {
+test("child presets add section deltas while preserving native role, assignment, tools and completion", async () => {
   let activeTools = ["read", "eval"];
-  const handlers = captureHooks({ getActiveTools: () => activeTools, getAllTools: () => [{ name: "read" }, { name: "eval" }, { name: "ask" }] });
+  const evalParameters = { type: "object", properties: { language: { enum: ["js"] } } };
+  const catalogTools = [{ name: "read" }, { name: "eval", parameters: evalParameters }, { name: "task" }, { name: "ask" }];
+  const handlers = captureHooks({ getActiveTools: () => activeTools, getAllTools: () => catalogTools });
   const ctx: SuperContext & { mode: "rpc"; model: { id: string; name: string; provider: string; api: string } } = {
     cwd: ".", mode: "rpc", agent: { kind: "sub" },
     abort: unexpectedAbort, sessionManager: { getSessionId: () => "child-assignment", getBranch: () => [] },
@@ -217,52 +272,79 @@ test("child profiles follow their model while preserving role, assignment, tools
   const base = "Host\n§ Role\nOriginal host role\n§ Runtime\nRuntime\n§ Tool Policy\nPolicy\n# Tool I/O\nTools\n# Delegation\nDelegation\n§ Workflow\nChild verification policy";
   const assignment = [base, "<project-context>Keep project rules</project-context>", "§ Role\nRead-only specialist\n§ Context\nChild assignment\n§ Completion\nReturn through host protocol"];
   const blocks = await runStartHooks(handlers, { prompt: "implement the assigned unit", systemPrompt: assignment }, ctx);
-  const profile = renderPreset({ id: "gpt-6-astra" }, { surface: "app", toolNames: [], subagent: true });
-  if (!profile) throw new Error("Expected initial child preset");
-  const orderedTodos = blocks[1];
+  const childOptions = { surface: "app", toolNames: [], subagent: true } as const;
+  const initialProfile = renderPreset(ctx.model, childOptions);
+  if (!initialProfile) throw new Error("Expected initial child preset");
+  const orderedTodos = blocks[1] ?? "";
   expect(orderedTodos).toMatch(/^# User-ordered TODOs\n/);
   expect(blocks.slice(2)).toEqual(assignment.slice(1));
   expect(assignment[0]).toBe(base);
-  const [, opening, originalProfile] = /<omp-model-preset>\n([^\n]+\n\n)([\s\S]*?)\n<\/omp-model-preset>/.exec(blocks[0]) ?? [];
-  if (!opening || !originalProfile) throw new Error("Expected child opening and preset block");
-  expect(originalProfile.slice(0, profile.prompt.length)).toBe(profile.prompt);
-  const prefix = `<omp-model-preset>\n${opening}`;
-  const scope = originalProfile.slice(profile.prompt.length);
-  const user = { role: "user", content: blocks[0] };
+  expect(blocks[0]).toBeDefined();
+  const initialText = blocks[0] ?? "";
+  expectPresetSections(initialText, base, initialProfile);
+  expect(initialProfile.sections.verify).toBeDefined();
+  expect(initialProfile.sections.delivery).toBeDefined();
+  const user = { role: "user", content: initialText };
   const tools = [{ type: "function", function: { name: "read", parameters: { type: "object" } } }];
   const hook = handlers.get("before_provider_request")?.[0];
   if (!hook) throw new Error("Expected the provider hook");
   for (const id of ["claude-haiku-5.5", "gpt-6.1-terra-fast", "gpt-6.3-astra", "gpt-6.2-astra", "gemini-4", "google/gemini-4-hydrogen", "gemini-4-hydrogen-xhigh", "deepseek-v4.1-flash", "unknown-model", "gpt-6-astra"]) {
     ctx.model.id = id;
     ctx.model.name = id;
-    const expected = id === "unknown-model"
-      ? "Original host role"
-      : renderPreset(ctx.model, { surface: "app", toolNames: ["read"], subagent: true })?.prompt;
-    expect(expected).toBeDefined();
+    const expected = renderPreset(ctx.model, { ...childOptions, toolNames: ["read"] });
     const payload = { messages: [...blocks.map(content => ({ role: "system", content })), user], tools };
     const updated = hook({ payload } as never, ctx as never) as typeof payload;
-    expect(updated.messages[0].content).toContain(`${prefix}${expected}${scope}\n</omp-model-preset>`);
+    const content = updated.messages[0]?.content ?? "";
+    if (id === "unknown-model") {
+      expect(expected).toBeUndefined();
+      expect(content).not.toContain("<omp-model-preset>");
+      expect(content).not.toContain("</omp-model-preset>");
+      expect(content).toBe(base);
+      expect(content).toContain("Original host role");
+    } else {
+      if (!expected) throw new Error(`Expected child preset for ${id}`);
+      expect(expected.sections.engineering.length).toBeGreaterThan(0);
+      expect(expected.sections.verify).toBeDefined();
+      expect(expected.sections.delivery).toBeDefined();
+      expectPresetSections(content, base, expected);
+    }
     expect(updated.messages.slice(1)).toEqual(payload.messages.slice(1));
     expect(updated.messages.at(-1)).toBe(user);
     expect(updated.tools).toBe(tools);
-    expect(updated.messages[0].content.match(/<\/?omp-model-preset>/g)).toEqual(["<omp-model-preset>", "</omp-model-preset>"]);
-    expect(updated.messages[0].content).not.toContain("<omp-super-policy>");
+    expect(content).not.toContain("<omp-super-policy>");
     expect(hook({ payload: updated } as never, ctx as never)).toBe(updated);
   }
-  // A new turn must use the child's current tool set, not a parent's or an earlier turn's.
-  activeTools = ["read"];
-  const currentPayload = { messages: blocks.map(content => ({ role: "system", content })), tools };
-  const refreshed: unknown = Reflect.apply(hook, undefined, [{ payload: currentPayload }, ctx]);
-  if (typeof refreshed !== "object" || refreshed === null || !("messages" in refreshed) || !Array.isArray(refreshed.messages)) {
-    throw new Error("Expected refreshed provider messages");
+  // Worker scope remains in force even when the wire exposes task.
+  ctx.model.id = "gpt-6-astra";
+  ctx.model.name = "GPT 6 Astra";
+  const wireTools = ["eval", "task", "read"].map(name => ({
+    type: "function", function: { name, parameters: name === "eval" ? evalParameters : { type: "object" }, description: name === "eval" ? "One cell per call;" : name },
+  }));
+  for (const [active, codeMode, taskCall] of [
+    [["read", "eval", "task"], true, true],
+    [["eval"], true, false],
+    [["read"], false, false],
+  ] as const) {
+    activeTools = active.slice();
+    const currentProfile = renderPreset(ctx.model, { ...childOptions, toolNames: activeTools });
+    if (!currentProfile) throw new Error("Expected selected child profile");
+    const currentPayload = { messages: blocks.map(content => ({ role: "system", content })), tools: wireTools };
+    const refreshed = hook({ payload: currentPayload } as never, ctx as never) as typeof currentPayload;
+    const content = refreshed.messages[0]?.content ?? "";
+    expectPresetSections(content, blocks[0] ?? base, currentProfile);
+    if (codeMode) {
+      expect(content).toContain("<omp-code-mode>");
+      expect(content.includes("await tool.task(")).toBe(taskCall);
+    } else {
+      expect(content).not.toContain("<omp-code-mode>");
+    }
   }
-  const currentProfile = renderPreset(ctx.model, { surface: "app", toolNames: activeTools, subagent: true });
-  if (!currentProfile) throw new Error("Expected selected child profile");
-  expect(refreshed.messages[0].content).toContain(`${prefix}${currentProfile.prompt}`);
+  activeTools = ["read"];
   const nextBlocks = await runStartHooks(handlers, { prompt: "continue", systemPrompt: assignment }, ctx);
-  const nextProfile = renderPreset(ctx.model, { surface: "app", toolNames: [], subagent: true });
+  const nextProfile = renderPreset(ctx.model, childOptions);
   if (!nextProfile) throw new Error("Expected next turn's child preset");
-  expect(nextBlocks[0]).toContain(`${prefix}${nextProfile.prompt}`);
+  expectPresetSections(nextBlocks[0] ?? "", base, nextProfile);
+  expect(nextBlocks[0]).not.toContain("<omp-code-mode>");
   expect(nextBlocks.slice(1)).toEqual([orderedTodos, ...assignment.slice(1)]);
 });
 
@@ -279,7 +361,9 @@ test("custom child prompts and their request payloads remain untouched", () => {
     expect(handler({ prompt: "super inspect", systemPrompt } as never, ctx as never)).toBeUndefined();
   }
   const payload = { messages: systemPrompt.map(content => ({ role: "system", content })) };
-  expect(handlers.get("before_provider_request")![0]({ payload } as never, ctx as never)).toBe(payload);
+  const hook = handlers.get("before_provider_request")?.[0];
+  if (!hook) throw new Error("Expected provider hook");
+  expect(hook({ payload } as never, ctx as never)).toBe(payload);
 });
 
 test("inactive tools mentioned by the host do not enable preset branches", async () => {
@@ -292,7 +376,11 @@ test("inactive tools mentioned by the host do not enable preset branches", async
   };
   const base = "Host\n§ Role\nRole\n§ Runtime\nRuntime\n§ Tool Policy\nPolicy mentions `ask`\n# Tool I/O\nTools\n# Delegation\nDelegation\n§ Workflow\nWorkflow";
   const blocks = await runStartHooks(handlers, { prompt: "implement this", systemPrompt: [base] }, ctx);
-  expect(blocks[0]).toContain("<omp-model-preset>");
+  const text = blocks[0] ?? "";
+  const preset = renderPreset(ctx.model, { surface: "app", toolNames: [] });
+  expectPresetSections(text, base, preset);
+  expect(text).toContain("Policy mentions `ask`");
+  expect(text).not.toContain("<omp-code-mode>");
   expect(blocks.join("\n")).not.toContain("through ask when it is available");
 });
 
@@ -312,6 +400,7 @@ test("print and json surfaces use app routing without terminal-only preambles", 
       if (typeof result === "object" && result !== null && "systemPrompt" in result && Array.isArray(result.systemPrompt)) blocks = result.systemPrompt as string[];
     }
     const preset = blocks.join("\n");
+    expectPresetSections(blocks[0] ?? "", base, renderPreset(ctx.model, { surface: "app", toolNames: [] }));
     expect(preset).not.toContain("Open every turn with one short routing line");
     expect(preset).not.toContain("I read this as [intent]");
   }
@@ -352,4 +441,54 @@ test("native prewalk rewriting preserves user and tool content and unsupported p
   expect(native.content).toBe(content);
   ctx.model.id = "unknown-model";
   expect(applyContext()).toBe(messages);
+});
+
+test.each(["kimi-k3.2-flash", "amazon-ergo", "gpt-6.1-sol", "unknown-model"])("native edits survive retries and switches from %s without changing coalesced context", async initial => {
+  const formatLine = "- Match the requested output format.";
+  const stockDelivery = [
+    "- NEVER fabricate output; unobserved claims = `[INFERENCE]`; report only verification you ran.",
+    "- Solve the real ask: no symptom fixes (suppressed errors, special-cased input), no defensive code for states that cannot occur (redundant validation, blanket retries, catch-alls).",
+    "- Replacing or renaming existing code? Clean cutover: migrate every caller; remove obsolete code, comments, aliases, re-exports; no shims.",
+    "- Done = every requested behavior, end to end. NEVER stubs, placeholders, mocks, no-ops, fake fallbacks, `TODO`s, \"follow-up\"/\"MVP\" deferrals, narrowed tests, or silently narrowed scope; shrink only with explicit user approval.",
+    "- Blocked only when tools can't reach the info; a failed check is not a blocker. Finish reachable work, then state what's missing and what you tried. NEVER ask for info tools can find.",
+    formatLine,
+  ];
+  const template = readFileSync(new URL("../fixtures/omp-system-prompt.md", import.meta.url), "utf8");
+  const base = template.replace(/<contract>[\s\S]*?<\/contract>/, stockDelivery.join("\n") + "\nUser delivery addition");
+  const handlers = captureHooks();
+  const ctx = {
+    cwd: ".", mode: "rpc", agent: { kind: "main" },
+    sessionManager: { getSessionId: () => "native-edits", getBranch: () => [] },
+    ui: { notify: unexpectedAbort }, model: { id: initial, api: "openai-completions" },
+  };
+  const options = { surface: "app", toolNames: [] } as const;
+  const correction = renderPreset({ id: "kimi-k3.2-flash" }, options)?.replace?.delivery?.[0];
+  if (!correction || correction.to === formatLine) throw new Error("Missing Kimi delivery correction");
+  const expected = new Map([
+    ["kimi-k3.2-flash", base.replace(formatLine, correction.to)],
+    ["amazon-ergo", base.replace("\n" + formatLine, "")],
+  ]);
+  const [start] = await runStartHooks(handlers, { prompt: "ordinary task", systemPrompt: [base] }, ctx);
+  if (!start) throw new Error("Missing turn-start prompt");
+  expect(nativePrompt(start)).toBe(expected.get(initial) ?? base);
+  const hook = handlers.get("before_provider_request")?.at(-1);
+  if (!hook) throw new Error("Missing provider hook");
+  const prefix = "Provider identity.\n\n";
+  const suffix = "\n\n<project-context>\n" + stockDelivery.join("\n") + "\n" + correction.to + "\n</project-context>";
+  const user = { role: "user", content: base };
+  let wire = { messages: [{ role: "system", content: prefix + start + suffix }, user] };
+  const first = wire.messages[0]?.content;
+  for (const id of [initial, "amazon-ergo", "kimi-k3.2-flash", "gpt-6.1-sol", "unknown-model", initial] as const) {
+    ctx.model.id = id;
+    const send = () => Reflect.apply(hook, undefined, [{ payload: wire }, ctx]);
+    const result = send();
+    if (!result || typeof result !== "object" || !("messages" in result) || !Array.isArray(result.messages)) throw new Error("Missing wire messages");
+    const content: unknown = result.messages[0]?.content;
+    if (typeof content !== "string") throw new Error("Missing system prompt");
+    expectPresetSections(content, prefix + (expected.get(id) ?? base) + suffix, renderPreset({ id }, options), "delivery");
+    expect(result.messages[1]).toBe(user);
+    wire = { messages: result.messages };
+    expect(send()).toEqual(wire);
+  }
+  expect(wire.messages[0]?.content).toBe(first);
 });

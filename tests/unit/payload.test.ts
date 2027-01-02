@@ -39,7 +39,15 @@ const nativeShBlocks = [
 	].join("\n"),
 ];
 const workpoolRule = "For 2+ independent items, use a named `workpool()`; results auto-deliver.";
-const profile = renderPreset({ id: "gpt-6.1-terra" }, { surface: "app", toolNames: ["todo", "eval", "bash"] })!.prompt;
+function presetMarkers(id: string): string {
+	const preset = renderPreset({ id }, { surface: "app", toolNames: ["eval", "bash", "todo"] });
+	if (!preset) throw new Error(`Expected preset for ${id}`);
+	return Object.values(preset.sections)
+		.filter((text): text is string => Boolean(text))
+		.map(text => `<omp-model-preset>\n${text}\n</omp-model-preset>`)
+		.join("\n\n");
+}
+const profile = presetMarkers("gpt-6.1-terra");
 function nativeEval(sh: string): string {
 	return [
 		"One cell per call; top-level state persists, including across compaction.", workpoolRule,
@@ -57,8 +65,7 @@ function nativeEval(sh: string): string {
 }
 
 test("native todo guidance is retained verbatim, including on retries and profile switches", () => {
-	const profiles = ["gpt-6.1-terra", "claude-haiku-5.5", "deepseek-v4-pro"].map(id =>
-		renderPreset({ id }, { surface: "app", toolNames: ["todo", "eval", "bash"] })!.prompt);
+	const profiles = ["gpt-6.1-terra", "claude-haiku-5.5", "deepseek-v4-pro"].map(presetMarkers);
 	for (const active of profiles) expect(active).not.toMatch(/todo-only turn|todo in the same response/);
 	for (const description of [nativeTodo, nativeTodo.replace(" (parallel tool calls)", "")]) {
 		const payload = { tools: [{ type: "function", name: "todo", description }] };
@@ -79,8 +86,7 @@ test("native todo guidance is retained verbatim, including on retries and profil
 });
 
 test("native eval retains helper and lifecycle contracts regardless of active profile", () => {
-	const profiles = ["gpt-6.1-terra", "claude-opus-5.5", "kimi-k3", "grok-4.6"]
-		.map(id => renderPreset({ id }, { surface: "app", toolNames: ["todo", "eval", "bash"] })!.prompt);
+	const profiles = ["gpt-6.1-terra", "claude-opus-5.5", "kimi-k3", "grok-4.6"].map(presetMarkers);
 	for (const sh of nativeShBlocks) {
 		const description = nativeEval(sh);
 		const parallelAdapted = description.replace(workpoolRule, "`workpool()` results auto-deliver.");

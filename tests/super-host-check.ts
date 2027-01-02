@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { renderPreset } from "../src/request/presets";
+import { nativeChanges } from "../src/request/native-lines";
+import { presetNames } from "../prompts/models/catalog";
+import { assertShippedDeltas, nativePrompt } from "./fixtures/shipped-deltas";
 import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 import { checkSuperstackAcp } from "./fixtures/superstack-acp";
@@ -1871,15 +1874,45 @@ async function checkExistingSuper(): Promise<void> {
     const [prompt] = await run(["/super validate the shared directive"], [], undefined, undefined, model);
     assert(prompt.includes(`<super-mode>${directive}</super-mode>`));
   }
-  for (const model of ["claude-haiku-5.5", "claude-fable-5.2", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "swe-2-1"]) {
+  const modelCases = new Map<string, string>([
+    ["claude-haiku-5.5", "claude-haiku-5-5"], ["claude-fable-5.2", "claude-fable-5-2"],
+    ["gpt-6.1-terra", "gpt-6-astra"], ["gpt-6.2-sol", "gpt-6.2"],
+    ["swe-2-1", "kimi-k3"], ["kimi-k3.2-flash", "kimi-k3-2-flash"],
+  ]);
+  for (const name of presetNames) modelCases.set(name === "gpt-6.2" ? "gpt-6.2-astra" : name, name);
+  const headings = {
+    engineering: /\n# Engineering\n/, general: /\n# General\n/,
+    before_editing: /\n# 1\. Before Editing\n/, delivery: /\n[§⁂] Delivery\n/,
+  };
+  const stock = new Map<string, string>();
+  const projected: Array<{ model: string; slot: string; section: string; profile: NonNullable<ReturnType<typeof renderPreset>> }> = [];
+  for (const [model, expected] of modelCases) {
     const [prompt] = await run(["verify the selected model profile"], [], undefined, undefined, model);
     const request = requests.at(-1);
     const profile = renderPreset({ provider: "omp-super-probe", id: model, name: model }, { surface: "app", toolNames: offeredTools(request) });
     assert(profile);
-    if (model === "swe-2-1") assert.equal(profile.name, "kimi-k3");
-    assert(prompt.includes(`<omp-model-preset>\n${profile.prompt}\n</omp-model-preset>`), `actual provider request must contain the shipped ${model} profile`);
+    assert.equal(profile.name, expected, model);
+    assertShippedDeltas(prompt, profile, model);
+    const native = nativePrompt(prompt);
+    assert(headings.engineering.test(native), model + ": lost Engineering heading");
+    const corrections = Object.keys({ ...profile.remove, ...profile.replace });
+    assert(corrections.length && corrections.every(slot => Object.hasOwn(headings, slot)), model + ": missing or untested native correction");
+    for (const [slot, heading] of Object.entries(headings)) {
+      const section = native.split(heading)[1]?.split(/\n(?:# |[§⁂] )/, 1)[0];
+      assert(section, model + ": missing native section " + slot);
+      if (corrections.includes(slot)) projected.push({ model, slot, section, profile });
+      else if (!stock.has(slot)) stock.set(slot, section);
+    }
     assert(typeof request === "object" && request !== null && "model" in request);
     assert.equal(request.model, model, "prompt routing must not change the requested model");
+  }
+  // A model that leaves this slot untouched provides the actual host version.
+  for (const { model, slot, section, profile } of projected) {
+    const source = stock.get(slot);
+    assert(source, model + ": missing native control for " + slot);
+    const [edit] = nativeChanges(profile, key => key === slot ? source : undefined);
+    const expected = edit ? ("\n" + source).replace(edit.original, () => edit.projected).slice(1) : source;
+    assert.equal(section, expected, model + ": incorrect native correction or fallback in " + slot);
   }
   const workflows = [
     ["super-plan", "ultrathink-notice"],
@@ -1969,12 +2002,17 @@ async function checkExistingSuper(): Promise<void> {
     assert(prompts.every(prompt => !prompt.includes("<omp-super-policy>")), `${skill} must not arm SUPER by itself`);
   }
 
+  const armedOffset = requests.length;
   const armed = await run(["/super verify this local probe", "continue"]);
   assert.equal(armed.length, 2);
-  for (const prompt of armed) {
+  for (const [index, prompt] of armed.entries()) {
     assert(prompt.includes(`<super-mode>${directive}</super-mode>`), "actual provider request must contain the shared shipped directive");
     assert.equal(prompt.split("<omp-super-policy>").length - 1, 1, "policy must not duplicate on follow-up");
-    assert.equal(prompt.split("<omp-model-preset>").length - 1, 1, "model preset must coexist with SUPER");
+    const profile = renderPreset({ provider: "omp-super-probe", id: defaultProbeModel, name: defaultProbeModel }, {
+      surface: "app", subagent: false, toolNames: offeredTools(requests[armedOffset + index]),
+    });
+    assert(profile);
+    assertShippedDeltas(prompt, profile, "model preset must coexist with SUPER");
   }
   for (const text of [
     "Explain the quoted token `super`.", "Explain super", "Explain /super", "What does /super-plan do?", "Explain super-plan",
@@ -2072,10 +2110,13 @@ async function checkExistingSuper(): Promise<void> {
   ], ["--no-skills"], undefined, undefined, "gpt-6.1-sol", false, ["goal"]);
   assert.equal(rpcGoal.length, 0);
   for (const provider of ["deepseek", "omp-third-party-probe"]) {
-    const [prompt] = await run(["verify the selected model profile"], [], undefined, provider);
-    const profile = renderPreset({ provider, id: "deepseek-v4-flash-superkit-local-probe", name: "DeepSeek V4 Flash" }, { surface: "app", toolNames: offeredTools(requests.at(-1)) });
+    const offset = requests.length;
+    const [prompt] = await run(["verify the selected third party profile"], [], undefined, provider);
+    const profile = renderPreset({ provider, id: "deepseek-v4-flash-superkit-local-probe", name: "DeepSeek V4 Flash" }, {
+      surface: "app", subagent: false, toolNames: offeredTools(requests[offset]),
+    });
     assert(profile);
-    assert(prompt.includes(`<omp-model-preset>\n${profile.prompt}\n</omp-model-preset>`), "actual provider request must contain the provider-specific shipped profile");
+    assertShippedDeltas(prompt, profile, "actual provider request must contain the provider-specific shipped profile");
   }
   const definition = (request: unknown, name: string) => {
     assert(typeof request === "object" && request !== null && "tools" in request && Array.isArray(request.tools));

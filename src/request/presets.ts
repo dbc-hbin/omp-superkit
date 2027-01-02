@@ -1,36 +1,42 @@
-import { buildPreset, resolvePresetName } from "../../prompts/models/catalog.js";
-import { buildExecutionFooter } from "../../prompts/models/execution-tooling.js";
-import { gpt62Body } from "../../prompts/models/gpt-6.2";
-import { gpt63Body } from "../../prompts/models/gpt-6.3";
-import { APP_UNRUN_CHECK_RULE, PROGRESS_REPORT, ROUTING_LINE } from "../../prompts/models/shared-prompt.js";
+import { getPresetInstructions, type NativeEdits, type PresetContext, type PresetModel, type PresetSections, resolvePresetName } from "../../prompts/models/catalog";
+import { buildExecutionFooter } from "../../prompts/models/shared/execution-tooling.js";
+import { join, PROGRESS_REPORT, ROUTING_LINE } from "../../prompts/models/shared/shared-prompt.js";
 
-export interface PresetModel {
-  readonly id: string;
-  readonly name?: string;
-  readonly provider?: string;
-  readonly identity?: { readonly class?: string; readonly logicalId?: string };
+export interface PresetOptions {
+  readonly surface: PresetContext["surface"];
+  readonly toolNames: readonly string[];
+  readonly subagent?: boolean;
 }
-export interface PresetOptions { surface: "terminal" | "app"; toolNames: string[]; subagent?: boolean }
 
-export function renderPreset(model: PresetModel, options: PresetOptions): { name: string; prompt: string } | undefined {
+export interface HostPreset extends NativeEdits {
+  readonly sections: PresetSections;
+}
+
+const workerScope = "Follow the assignment, read-only limits and host completion protocol. These methods grant no tools or permissions. Edit, build or run tests only when assigned and permitted. Take decisions requiring user input or approval to the parent, who owns orchestration and user-facing updates.";
+
+export function renderPreset(
+  model: PresetModel,
+  options: PresetOptions,
+): (HostPreset & { readonly name: string }) | undefined {
   const name = resolvePresetName(model);
   if (!name) return undefined;
-  if (name === "gpt-6.2" || name === "gpt-6.3-astra") {
-    const { surface, subagent, toolNames } = options;
-    const hasTask = !subagent && toolNames.includes("task");
-    const hasTodo = !subagent && toolNames.includes("todo");
-    const todoUpdate = surface === "terminal" ? "after the opening line or in the next message" : "in that message or the next";
-    const prompt = [
-      surface === "terminal" && !subagent && ROUTING_LINE,
-      name === "gpt-6.2" ? gpt62Body(options) : gpt63Body(options),
-      !subagent && surface === "app" && APP_UNRUN_CHECK_RULE,
-      !subagent && `Give one update when ${hasTodo ? `creating a multi-task list (${todoUpdate}), changing phases, ` : ""}revising the plan, hitting a blocker or delivering a change.${surface === "terminal" ? " The opening line is not an update." : ""} Tool use alone does not turn an answer into a change. ${PROGRESS_REPORT}`,
-      hasTask && "Require evidence from each `task`.",
-      buildExecutionFooter(options),
-    ].filter(Boolean).join("\n\n");
-    return { name, prompt };
-  }
-  // Worker instructions omit parent orchestration; this never changes OMP's exposed tools.
-  const selectedTools = options.toolNames.filter(tool => !options.subagent || (tool !== "task" && tool !== "todo"));
-  return buildPreset(name, { surface: options.surface, subagent: options.subagent, selectedTools });
+  const instructions = getPresetInstructions(name);
+  if (!instructions) return undefined;
+  const subagent = options.subagent === true;
+  const claude = name.startsWith("claude-");
+  const toolNames = subagent ? options.toolNames.filter(tool => tool !== "task" && tool !== "todo" && tool !== "ask") : options.toolNames;
+  // Claude's specialist evidence rules distinguish the requested surface.
+  const surface = subagent && !claude ? "app" : options.surface;
+  const context = { surface, subagent, toolNames, hasAsk: toolNames.includes("ask") };
+  const { append, ...edits } = instructions(context);
+  return {
+    name,
+    ...edits,
+    sections: {
+      ...append,
+      engineering: join(subagent ? workerScope : ROUTING_LINE, append.engineering),
+      general: join(append.general, buildExecutionFooter(context)),
+      delivery: subagent ? append.delivery : join(append.delivery, PROGRESS_REPORT),
+    },
+  };
 }

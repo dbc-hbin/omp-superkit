@@ -9,4 +9,13 @@ test.each([
 ] as const)("selects the intended GLM preset for %j", (model, name) => {
   const preset = renderPreset(model, { surface: "terminal", toolNames: ["read", "ask"] });
   expect(preset?.name).toBe(name);
+  if (!name) return;
+  expect(preset?.sections.engineering).toBeTruthy();
+
+  const child = renderPreset(model, { surface: "terminal", toolNames: ["read", "ask", "task", "todo"], subagent: true });
+  const filtered = renderPreset(model, { surface: "terminal", toolNames: ["read", "ask"], subagent: true });
+  expect(child?.name).toBe(name);
+  expect(child).toEqual(filtered);
+  expect(child?.sections.verify).toContain("## Verification");
+  expect(child?.sections.delivery).toContain("## Specialist Reply");
 });

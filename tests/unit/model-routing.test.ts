@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildPreset, resolvePresetName } from "../../prompts/models/catalog.js";
+import { presetNames, resolvePresetName } from "../../prompts/models/catalog";
 
 test.each([
   ["proxy/v2:tenant@anthropic/claude-opus-5.5", "claude-opus-5-5"],
@@ -107,8 +107,8 @@ test.each([
   ["grok-4.5", ["xai/grok-4.5"]],
   ["glm-5.2", ["zai/glm-5.2"]],
   ["kimi-k2-6", ["moonshotai/kimi-k2.6"]],
-] as const)("does not build or select retired preset %s", (preset, ids) => {
-  expect(buildPreset(preset, { surface: "app", selectedTools: [] })).toBeUndefined();
+] as const)("does not register or select retired preset %s", (preset, ids) => {
+  expect(presetNames).not.toContain(preset);
   for (const id of ids) {
     expect(resolvePresetName({ id })).toBeUndefined();
     expect(resolvePresetName({ id, identity: { logicalId: "gpt-5.6" } })).toBeUndefined();

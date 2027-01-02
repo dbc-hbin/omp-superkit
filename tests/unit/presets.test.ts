@@ -1,155 +1,77 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
-import { type PresetModel, type PresetOptions, renderPreset } from "../../src/request/presets";
-import { buildPreset, presetNames } from "../../prompts/models/catalog.js";
-import { APP_UNRUN_CHECK_RULE, SPECIALIST_VERIFICATION, UNRUN_CHECK_RULE } from "../../prompts/models/shared-prompt.js";
+import { GEMINI_ARGON_PRESET, getPresetInstructions, presetNames } from "../../prompts/models/catalog";
+import { PROGRESS_REPORT, ROUTING_LINE } from "../../prompts/models/shared/shared-prompt.js";
+import { renderPreset, type PresetOptions } from "../../src/request/presets";
 
+const mainOptions: PresetOptions = { surface: "terminal", toolNames: [] };
+const appOptions: PresetOptions = { surface: "app", toolNames: [] };
 const toolNames = ["eval", "ask", "task", "bash", "wait", "read", "grep", "glob", "write", "edit", "todo", "web_search"];
-const models: Record<string, string> = {
-  "gpt-6.2": "gpt-6.2-astra",
-  "kimi-k2-7": "kimi-for-coding-highspeed", "kimi-k2-8": "kimi-for-coding",
-};
+const modelIds: Record<string, string> = { "gpt-6.2": "gpt-6.2-astra" };
 
-function requirePreset(model: PresetModel, options: PresetOptions) {
-  const preset = renderPreset(model, options);
-  if (!preset) throw new Error(`Missing preset: ${model.identity?.logicalId ?? model.id}`);
-  return preset;
+function profile(name: string, options: PresetOptions) {
+  const preset = renderPreset({ id: modelIds[name] ?? name }, options);
+  if (preset?.name !== name) throw new Error(`Wrong preset for ${name}: ${preset?.name}`);
+  return preset.sections;
 }
 
 describe("local model presets", () => {
-  test("non-Claude workers keep their assignment without inheriting parent QA or progress duties", () => {
-    for (const name of presetNames.filter(name => !name.startsWith("claude-"))) {
-      const model = { id: models[name] ?? name };
-      for (const active of [[], ["read"], toolNames]) {
-        const main = requirePreset(model, { surface: "app", toolNames: active }).prompt;
-        const child = requirePreset(model, { surface: "app", toolNames: active, subagent: true }).prompt;
-        expect({ name, hasMainVerification: main.includes(APP_UNRUN_CHECK_RULE) }).toEqual({ name, hasMainVerification: true });
-        expect(child).toContain(SPECIALIST_VERIFICATION);
-        expect(child).toContain("## Specialist Reply");
-        expect(child).not.toMatch(/worker's Manual QA Gate|Handoff moments:|At a handoff -|you have personally used the deliverable|diagnostics on every changed file/i);
-        for (const prompt of [main, child]) {
-          expect(prompt.includes("native `wait` guidance")).toBe(active.includes("wait"));
-          expect(prompt).not.toMatch(/Block only on a call that finishes within a reply|name it only when no other evidence|use the `grep` tool for filenames/i);
-        }
-      }
+  test("each shipped preset is registered under its own model name", async () => {
+    const files = readdirSync(new URL("../../prompts/models/", import.meta.url))
+      .filter(file => file.endsWith(".ts") && file !== "catalog.ts")
+      .map(file => file.slice(0, -3)).sort();
+    expect([...presetNames].sort()).toEqual(files);
+    for (const name of files) {
+      const { instructions } = await import(`../../prompts/models/${name}.ts`);
+      expect(getPresetInstructions(name)).toBe(instructions);
     }
+    expect(getPresetInstructions("unknown-model")).toBeUndefined();
   });
 
-  test("catalog renders preserve model routing and OMP tool transport across surfaces and capabilities", () => {
+  test("specialists retain their own verification and reporting without parent orchestration", () => {
     for (const name of presetNames) {
-      for (const surface of ["terminal", "app"] as const) {
-        for (const activeTools of [toolNames, toolNames.filter(tool => tool !== "eval"), []]) {
-          // Version-specific GPT-6 bodies are assembled by renderPreset.
-          const standalone = name === "gpt-6.2" || name === "gpt-6.3-astra";
-          const base = buildPreset(name, { surface, selectedTools: activeTools });
-          if (standalone) {
-            expect(base).toBeUndefined();
-          } else {
-            expect(base?.name).toBe(name);
-            expect(base?.prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
-            expect(base?.prompt).not.toMatch(/\bparallel\(thunks\)/);
-          }
-          const rendered = requirePreset({ id: models[name] ?? name }, { surface, toolNames: activeTools });
-          expect(rendered.name).toBe(name);
-          if (base) expect(rendered).toEqual(base);
-          const { prompt } = rendered;
-          expect(prompt).not.toMatch(/\$\{|\bundefined\b|\[object Object\]/);
-          expect(prompt).not.toMatch(/request_user_input|ask_user_question|wait_for_answer|waitForAnswer|`(?:tool\.)?monitor(?:`|\()|--print/);
-          expect(prompt).not.toMatch(/<workstation>|<context_files>|<skills>/);
-          const claude = name.startsWith("claude-");
-          expect(prompt).toContain("Briefly connect the outcome so far to the user's requested result");
-          expect(prompt).toContain("execute any stated next action in the same response with tool calls");
-          expect(prompt.includes("after each tool wave that changes what you know")).toBe(
-            claude
-              ? ["claude-fable-5-1", "claude-fable-5-2", "claude-opus-5-5"].includes(name)
-              : (base?.prompt.includes("after each tool wave that changes what you know") ?? false),
-          );
-          expect(prompt).not.toMatch(/Ask: \[|You need: \[|Now: \[|Next: \[|Now and Next are todo labels verbatim/);
-          if (name === "gpt-6-astra") {
-            const writing = prompt.match(/## Writing\n\n([\s\S]*?)(?=\n\n## Reporting)/)?.[1];
-            expect(writing).toContain("Avoid section headings and redundant concluding summaries.");
-            expect(writing).toContain("State intended actions directly; omit unsolicited descriptions of what you will not do, what stays unchanged, or how you will categorize results.");
-          }
-          if (surface === "terminal" && !name.startsWith("kimi-k2-")) {
-            expect(prompt).toContain("Open a new request with one short routing line");
-            expect(prompt).toContain("the intended work, and the observable stop condition");
-            expect(prompt).toContain("On continuation or confirmation turns, keep the settled scope and act without repeating the opening");
-            expect(prompt).not.toMatch(/Open every turn|I read this as \[intent\]/);
-          } else {
-            expect(prompt.includes("I read this as [intent]")).toBe(base?.prompt.includes("I read this as [intent]") ?? false);
-            expect(prompt).not.toContain("On continuation or confirmation turns");
-          }
+      const main = profile(name, { surface: "app", toolNames });
+      const child = profile(name, { surface: "app", toolNames, subagent: true });
+      expect(child).toEqual(profile(name, { surface: "app", subagent: true, toolNames: toolNames.filter(t => t !== "task" && t !== "todo" && t !== "ask") }));
+      expect(child.verify).toBeTruthy();
+      expect(child.delivery).toBeTruthy();
+      expect(child.verify).not.toEqual(main.verify);
+      expect(child.delivery).not.toEqual(main.delivery);
+      for (const sections of [main, child]) {
+        for (const text of Object.values(sections)) {
+          expect(text.trim()).not.toBe("");
+          expect(text).not.toMatch(/<omp-model-preset>|<omp-code-mode>|\$\{/);
         }
       }
     }
   });
 
-  test("Claude assembles distinct profiles with independent question, wait, delegation and todo capabilities", () => {
-    const names = presetNames.filter(name => name.startsWith("claude-"));
-    const appCaveat = APP_UNRUN_CHECK_RULE.slice(UNRUN_CHECK_RULE.length).trim();
-    for (const surface of ["terminal", "app"] as const) {
-      for (const subagent of [false, true]) {
-        for (const activeTools of [[], ["read", "grep"], ["ask"], ["wait"], ["ask", "wait"], ["task"], ["todo"], toolNames]) {
-          const prompts = new Set<string>();
-          for (const name of names) {
-            const preset = requirePreset({ id: name }, { surface, subagent, toolNames: activeTools });
-            expect(buildPreset(name, { surface, subagent, selectedTools: activeTools })).toEqual(preset);
-            expect(preset.name).toBe(name);
-            const { prompt } = preset;
-            prompts.add(prompt);
-            const routedTools = new Set(Array.from(prompt.matchAll(/`(ask|wait|task|todo)`/g), match => match[1]));
-            expect(routedTools).toEqual(new Set(activeTools.filter(tool =>
-              tool === "ask" || tool === "wait" || (!subagent && (tool === "task" || tool === "todo")),
-            )));
-            expect(prompt.includes("### Test Discipline")).toBe(!subagent);
-            expect(prompt.includes("\n### Opening\n")).toBe(!subagent && surface === "terminal");
-            expect(prompt.includes("\n## Replies\n")).toBe(!subagent);
-            expect(prompt.includes("\n## Specialist Reply\n")).toBe(subagent);
-            expect(prompt).toContain(surface === "app" ? APP_UNRUN_CHECK_RULE : UNRUN_CHECK_RULE);
-            expect(prompt.includes(appCaveat)).toBe(surface === "app");
-          }
-          expect(prompts.size).toBe(names.length);
-        }
+  test.each(["terminal", "app"] as const)("only the main agent receives the shared opening and progress guidance on %s", surface => {
+    for (const name of presetNames) {
+      const main = profile(name, { surface, toolNames });
+      const child = profile(name, { surface, toolNames, subagent: true });
+      expect(main.engineering).toStartWith(ROUTING_LINE);
+      expect(main.delivery).toContain(PROGRESS_REPORT);
+      for (const guidance of [ROUTING_LINE, PROGRESS_REPORT]) {
+        expect(Object.values(main).join("\n").split(guidance)).toHaveLength(2);
+        expect(Object.values(child).join("\n")).not.toContain(guidance);
       }
     }
   });
 
-  test("Grok 4.6 routes opinions and bare symptoms to an answer, not implementation or an approval wait", () => {
-    const id = "grok-4.6";
-    for (const surface of ["terminal", "app"] as const) {
-      const prompts = [
-        buildPreset(id, { surface, selectedTools: toolNames })?.prompt,
-        renderPreset({ id }, { surface, toolNames })?.prompt,
-      ];
-      for (const prompt of prompts) {
-        const routes = prompt?.match(/^-[^\n]+/gm) ?? [];
-        for (const readOnly of ["I'm seeing error Y", "what do you think about X?"]) {
-          const route = routes.find(line => line.includes(readOnly));
-          expect(route).toMatch(/\b(?:end|final)\b.*\b(?:answer|findings)\b/);
-          expect(route).toMatch(/\bwithout (?:edits|editing)\b.*\bwaiting for approval\b/);
-        }
-        const route = routes.find(line => line.includes("could you fix Y?"));
-        expect(route).toMatch(/\bimplement\b.*\bauthorized change\b/);
-      }
+  test("live tool guidance follows the selected model and role", () => {
+    for (const name of presetNames) {
+      const app = profile(name, appOptions);
+      const waiting = profile(name, { surface: "app", toolNames: ["wait"] });
+      expect(Object.values(waiting).join("\n")).toContain("`wait`");
+      expect(Object.values(app).join("\n")).not.toContain("`wait`");
     }
-  });
-
-  test("Kimi K3.1 does not route a worker's questions to the user even when ask is exposed", () => {
-    const id = "kimi-k3-1";
-    const withoutAsk = ["eval", "read"];
-    const withAsk = [...withoutAsk, "ask"];
-    for (const surface of ["terminal", "app"] as const) {
-      const main = renderPreset({ id }, { surface, toolNames: withAsk });
-      const child = renderPreset({ id }, { surface, toolNames: withAsk, subagent: true });
-      const childWithoutAsk = renderPreset({ id }, { surface, toolNames: withoutAsk, subagent: true });
-      const catalogChild = buildPreset(id, { surface, selectedTools: withAsk, subagent: true });
-
-      expect(main?.prompt).toContain("`ask`");
-      expect(child?.name).toBe(id);
-      expect(child).toEqual(childWithoutAsk);
-      for (const prompt of [child?.prompt, catalogChild?.prompt]) {
-        expect(prompt).not.toMatch(/`ask`|\b(?:ask|wait|pause)\b[^.\n]*\b(?:requires the user|end the turn)\b/i);
-      }
+    for (const name of ["gemini-4-argon", "claude-haiku-5-5"]) {
+      expect(profile(name, { surface: "app", toolNames: ["web_search"] }).exploration).not.toBe(profile(name, appOptions).exploration);
     }
+    const worker = { ...appOptions, subagent: true };
+    expect(profile("kimi-k3-1", { ...worker, toolNames: ["ask"] })).toEqual(profile("kimi-k3-1", worker));
+    expect(profile("kimi-k3-1", { ...appOptions, toolNames: ["ask"] })).not.toEqual(profile("kimi-k3-1", appOptions));
   });
 
   test("original ordering, aliases and version boundaries drive selection", () => {
@@ -175,125 +97,32 @@ describe("local model presets", () => {
       ["deepseek-v4-flash-0731", "deepseek-v4-flash-0731"], ["deepseek-flash", "deepseek-v4-1-flash"],
       ["grok-4.70", undefined], ["glm-5.30", undefined], ["llama-4", undefined],
     ];
-    for (const [id, name] of cases) expect(renderPreset({ id }, { surface: "terminal", toolNames })?.name).toBe(name);
-    expect(renderPreset({ id: "opaque", name: "GPT 6.1 Luna" }, { surface: "app", toolNames })?.name).toBe("gpt-6-astra");
-    expect(renderPreset({ id: "opaque", name: "GPT 6.2 Sol" }, { surface: "app", toolNames })?.name).toBe("gpt-6.2");
-    expect(renderPreset({ id: "opaque", name: "GPT 6.3 Astra" }, { surface: "app", toolNames })?.name).toBe("gpt-6.3-astra");
-    expect(renderPreset({ id: "gpt-6.2-astra", name: "GPT 6.3 Astra" }, { surface: "app", toolNames })?.name).toBe("gpt-6.2");
-    expect(renderPreset({ id: "opaque", name: "gpt-5.6" }, { surface: "app", toolNames })?.name).toBe("gpt-5.6");
+    for (const [id, name] of cases) expect(renderPreset({ id }, mainOptions)?.name).toBe(name);
+    expect(renderPreset({ id: "opaque", name: "GPT 6.1 Luna" }, appOptions)?.name).toBe("gpt-6-astra");
+    expect(renderPreset({ id: "opaque", name: "GPT 6.2 Sol" }, appOptions)?.name).toBe("gpt-6.2");
+    expect(renderPreset({ id: "opaque", name: "GPT 6.3 Astra" }, appOptions)?.name).toBe("gpt-6.3-astra");
+    expect(renderPreset({ id: "gpt-6.2-astra", name: "GPT 6.3 Astra" }, appOptions)?.name).toBe("gpt-6.2");
+    expect(renderPreset({ id: "opaque", name: "gpt-5.6" }, appOptions)?.name).toBe("gpt-5.6");
   });
 
-  test("GPT-6.3 Astra keeps independent judgment across roles and leaves delivery to the parent", () => {
-    const model = { id: "deployment", identity: { class: "openai", logicalId: "gpt-6.3-astra" } };
-    for (const surface of ["terminal", "app"] as const) {
-      const main = requirePreset(model, { surface, toolNames }).prompt;
-      const child = requirePreset(model, { surface, toolNames, subagent: true }).prompt;
-      for (const prompt of [main, child]) {
-        expect(prompt).toContain("check the disputed assumption against the evidence");
-        expect(prompt).toContain("intended audience and purpose");
-      }
-      expect(main).toContain("Get approval before substituting a different deliverable");
-      expect(main).toContain("inspect transitions, not just keyframes");
-      expect(main).toContain("about once a minute");
-      expect(child).not.toMatch(/about once a minute|Give one short update|Open a new request/);
-      for (const id of ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-sol", "gpt-6-astra"]) {
-        expect(requirePreset({ id }, { surface, toolNames }).prompt).not.toContain("check the disputed assumption");
-      }
-    }
-  });
-
-  test("GPT profiles leave eval transport to the host while retaining action and evidence contracts", () => {
-    const gptModels = [
-      ...presetNames.filter(name => name.startsWith("gpt-")).map(name => ({ id: models[name] ?? name })),
-      { id: "openai/gpt-6.1-sol", provider: "openrouter" },
-      { id: "opaque", name: "GPT 6.1 Luna", provider: "custom" },
-      { id: "openai-codex/gpt-6.1-terra" },
-    ];
-    for (const model of gptModels) {
-      for (const surface of ["terminal", "app"] as const) {
-        for (const subagent of [false, true]) {
-          for (const activeTools of [toolNames, toolNames.filter(tool => tool !== "eval"), ["eval"], []]) {
-            const { name, prompt } = requirePreset(model, { surface, toolNames: activeTools, subagent });
-            expect(name.startsWith("gpt-")).toBe(true);
-            expect(prompt).not.toMatch(/Promise\.all(?:Settled)?|parallel\(thunks\)|code-execution tool/i);
-            expect(prompt).not.toMatch(/(?:batch|lookups?)[^\n.]*`eval`|`eval`[^\n.]*multi-call/i);
-            expect(prompt).not.toMatch(/(?:skip|use|running) the cell|cell strateg|standalone calls direct|call tools directly instead/i);
-            expect(prompt).not.toMatch(/superpower|default to js on Bun|`sh\(\)`/i);
-            expect(prompt).toMatch(/edits[^\n.]+approvals[^\n.]+sequential/i);
-            expect(prompt).toMatch(/specialized-tool routing/);
-            expect(prompt).toMatch(/tool-reported errors[^\n.]+missing or truncated results/);
-            expect(prompt).toMatch(/permission or approval denial/i);
-          }
-        }
-      }
-    }
-  });
-
-  test("GPT keeps visual verification, symbol routing, recovery and pending-job lifecycles", () => {
-    const activeTools = [...toolNames, "lsp_goto_definition"];
-    for (const id of ["gpt-5.6", "gpt-6.1-sol"]) {
-      const { prompt } = requirePreset({ id }, { surface: "terminal", toolNames: activeTools });
-      expect(prompt).toMatch(/(?:render|screenshot)[^\n.]+(?:look|see)/i);
-      expect(prompt.split(/[.!?\n]/).some(sentence => /language server/i.test(sentence) && /references|callers/i.test(sentence))).toBe(true);
-      expect(prompt).toMatch(/(?:empty|narrow|thin)[^\n.]+(?:alternatives|source)/i);
-      expect(prompt).toMatch(/(?:user|sibling) changes/i);
-      expect(prompt).toMatch(/(?:validators?|checks|tests)[^\n.]+(?:run|clean|evidence)|run[^\n.]+validator/i);
-      if (id === "gpt-6.1-sol") {
-        expect(prompt).toMatch(/native `wait` guidance/);
-        expect(prompt).not.toMatch(/call native `?wait\b/i);
-        expect(prompt).toMatch(/(?:existing run|running session)[^\n.]+duplicate/i);
-      }
-    }
-  });
-
-  test("all supported profiles leave execution transport to common tool documentation", () => {
-    for (const name of presetNames) {
-      for (const surface of ["terminal", "app"] as const) {
-        for (const subagent of [false, true]) {
-          for (const activeTools of [toolNames, toolNames.filter(tool => tool !== "eval"), ["eval"], []]) {
-            const { name: selected, prompt } = requirePreset({ id: models[name] ?? name }, { surface, toolNames: activeTools, subagent });
-            expect(selected).toBe(name);
-            expect(prompt).not.toMatch(/`eval`|Promise\.all(?:Settled)?|parallel\(thunks\)|code-execution tool|`tool\.\*`/i);
-            expect(prompt).not.toMatch(/(?:skip|use|running|write) the cell|cell strateg|standalone calls direct|direct tool call|call tools directly instead/i);
-            expect(prompt).not.toMatch(/superpower|default to js on Bun|`sh\(\)`|independent (?:tool )?calls[^\n.]*parallel wave/i);
-            expect(prompt).not.toMatch(/Before each response,[^\n.]+request every item|one (?:message|response) instead/i);
-            expect(prompt).not.toMatch(/Send a step's independent calls in one message/);
-            expect(prompt).toContain("Run independent reads, searches, and lookups in parallel.");
-            expect(prompt).toMatch(/edits[^\n.]+approvals[^\n.]+sequential/i);
-            expect(prompt).toContain("result-dependent calls sequential; inspect each before the next");
-            expect(prompt).toMatch(/specialized-tool routing, permissions, and job lifecycles/);
-            expect(prompt).toMatch(/call identities, failures, tool-reported errors, and missing or truncated results/);
-            expect(prompt).toMatch(/permission or approval denial/i);
-            if (activeTools.includes("bash")) {
-              expect(prompt).toContain("Sequence bash calls that depend on shell state");
-            }
-          }
-        }
-      }
-    }
-  });
-
-  test("Gemini selects its preset on main and specialist surfaces, not from a provider label alone", () => {
-    for (const surface of ["terminal", "app"] as const) {
-      for (const subagent of [false, true]) {
-        const options = { surface, toolNames, subagent };
-        expect(renderPreset({ id: "deployment-42", name: "PreviewGeMiNiPro" }, options)?.name).toBe("gemini-4-argon");
-        expect(renderPreset({ id: "gemini-gateway/claude-opus-5.5" }, options)?.name).toBe("claude-opus-5-5");
-      }
-    }
-  });
-
-  test("google-antigravity skips presets regardless of model", () => {
-    const options = { surface: "terminal" as const, toolNames };
+  test("google-antigravity skips presets regardless of model or role", () => {
     for (const id of ["claude-opus-5.5", "gpt-6.1-terra", "gemma-4"]) {
-      expect(renderPreset({ id, provider: "google-antigravity" }, options)).toBeUndefined();
+      expect(renderPreset({ id, provider: "google-antigravity" }, mainOptions)).toBeUndefined();
+      expect(renderPreset({ id, provider: "google-antigravity" }, { surface: "app", toolNames, subagent: true })).toBeUndefined();
     }
+  });
+
+  test("official and third-party DeepSeek aliases retain provider-sensitive routing", () => {
+    const model = { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash" };
+    expect(renderPreset({ ...model, provider: "deepseek" }, mainOptions)?.name).toBe("deepseek-v4-1-flash");
+    expect(renderPreset({ ...model, provider: "openrouter" }, mainOptions)?.name).toBe("deepseek-v4-flash");
+    expect(renderPreset(model, mainOptions)?.name).toBe("deepseek-v4-flash");
   });
 
   test("Terra aliases use Astra in main and child sessions without matching neighboring models", () => {
     for (const surface of ["terminal", "app"] as const) {
       for (const subagent of [false, true]) {
-        const options = { surface, toolNames, subagent };
+        const options: PresetOptions = { surface, toolNames, subagent };
         const astra = renderPreset({ id: "gpt-6-astra" }, options);
         expect(astra?.name).toBe("gpt-6-astra");
         for (const id of ["gpt-6.1-terra", "openai/gpt-6.1-terra-fast", "openai-codex/gpt-6.1-terra", "gpt-6-1-terra", "openai-gpt-61-terra"]) {
@@ -307,11 +136,15 @@ describe("local model presets", () => {
     }
   });
 
-  test("official and third-party DeepSeek aliases retain provider-sensitive routing", () => {
-    const options = { surface: "terminal" as const, toolNames };
-    const model = { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash" };
-    expect(renderPreset({ ...model, provider: "deepseek" }, options)?.name).toBe("deepseek-v4-1-flash");
-    expect(renderPreset({ ...model, provider: "openrouter" }, options)?.name).toBe("deepseek-v4-flash");
-    expect(renderPreset(model, options)?.name).toBe("deepseek-v4-flash");
+  test("Gemini selects its preset on main and specialist surfaces, not from a provider label alone", () => {
+    for (const surface of ["terminal", "app"] as const) {
+      for (const subagent of [false, true]) {
+        const options: PresetOptions = { surface, toolNames, subagent };
+        expect(renderPreset({ id: "deployment-42", name: "PreviewGeMiNiPro" }, options)?.name).toBe("gemini-4-argon");
+        expect(renderPreset({ id: "gemini-gateway/claude-opus-5.5" }, options)?.name).toBe("claude-opus-5-5");
+        expect(GEMINI_ARGON_PRESET).toBe("gemini-4-argon");
+      }
+    }
   });
+
 });

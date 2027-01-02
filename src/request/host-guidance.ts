@@ -1,124 +1,173 @@
-import { PRESET_OPENING, PRESET_REGION } from "./host";
+import { hostLayout, type Ranges, type SectionRange } from "./host-layout";
+import { nativeChanges, type NativeChange } from "./native-lines";
+import type { HostPreset } from "./presets";
 
-// Change only defaults we still recognize in the live block. When undoing a
-// removal, use the following native line as an anchor, not as replacement text.
-function projectRule(live: string, native: string, rule: string, reduced: string, active: boolean, previous?: boolean): string {
-  const boundary = rule.startsWith("\n# ") ? "\n# " : "\n";
-  const matches = (text: string, value: string) => {
-    const index = text.indexOf(value);
-    const end = index + value.length;
-    return index >= 0 && (end === text.length || text.startsWith(boundary, end));
-  };
-  if (active === previous || !matches(native, rule)) return live;
-  const from = active ? rule : reduced;
-  const to = active ? reduced : rule;
-  if (from) return matches(live, from) ? live.replace(from, () => to) : live;
-  const lines = live.split("\n");
-  if (live.includes(rule) || lines.includes(rule.split("\n")[1])) return live;
-  const following = native.slice(native.indexOf(rule) + rule.length).split("\n");
-  for (const line of following) {
-    if (!line) continue;
-    const at = lines.indexOf(line);
-    if (at >= 0) {
-      lines.splice(at, 0, rule.slice(1));
-      return lines.join("\n");
-    }
-  }
-  return live + rule;
+interface Splice {
+  readonly pos: number;
+  readonly end: number;
+  readonly text: string;
 }
 
-// A hook may recreate a suppressed heading with its own body. Only replace
-// whole sections when unmodified; otherwise merge just the native defaults.
-function projectSection(live: string, native: string, section: string, active: boolean, retained?: string): string {
-  const heading = section.slice(0, section.indexOf("\n", 1));
-  const start = live.indexOf(heading + "\n");
-  if (start < 0) return retained ? live : projectRule(live, native, section, "", active);
-  const next = live.indexOf("\n# ", start + heading.length);
-  const end = next < 0 ? live.length : next;
-  let current = live.slice(start, end);
-  if (!retained && current === section) return active ? live.slice(0, start) + live.slice(end) : live;
-  for (const [block, line] of section.slice(heading.length).matchAll(/([^\n]+)(?:\n(?=\n|$))*/g)) {
-    if (line !== retained) current = projectRule(current, section, `\n${block}`, "", active);
-  }
-  return live.slice(0, start) + current + live.slice(end);
+function nativeSplice(body: string, range: SectionRange, edit: NativeChange): Splice | undefined {
+  if (!body.startsWith(edit.anchor + edit.original, range.start)) return;
+  const pos: number = range.start + edit.anchor.length;
+  const end: number = pos + edit.original.length;
+  if (end > range.end || body[end] !== "\n") return;
+  if (edit.following && !edit.following.test(body.slice(end + 1, range.end))) return;
+  return { pos, end, text: edit.projected };
 }
 
-/** previousProfile is the incoming model profile, null for native, or unknown for standalone projections. */
-export function projectHostGuidance(text: string, source: string, modelGuidance: boolean, originalBehavior?: string, previousProfile?: string | null): string {
-  const role = /\n([§⁂]) Role\n/.exec(source);
-  // Headerless native templates reach here only after replaceHostBehavior has
-  // recognized their opening and installed our marker at the start.
-  const headerless = source.search(PRESET_OPENING) === 0;
-  if (!role && !headerless) return text;
-  const roleBodyStart = role ? role.index + role[0].length : 0;
-  if (!text.startsWith(source.slice(0, roleBodyStart))) return text;
-  const [region] = text.slice(roleBodyStart).matchAll(PRESET_REGION);
-  if (region?.index !== 0) return text;
-  const marker = role?.[1] ?? "⁂";
-  const policyAt = source.indexOf(`\n${marker} Tool Policy\n`);
-  const workflowAt = source.indexOf(`\n${marker} Workflow\n`, policyAt);
-  const deliveryAt = source.indexOf(`\n${marker} Delivery\n`, workflowAt);
-  if (policyAt < 0 || workflowAt <= policyAt) return text;
-  const previous = previousProfile === undefined ? undefined : previousProfile !== null;
-  const nativePolicy = source.slice(policyAt, workflowAt);
-  const policyRegion = new RegExp(`\\n${marker} Tool Policy(?=\\n)[\\s\\S]*?(?=\\n${marker} Workflow\\n)`);
-  let result = text.replace(policyRegion, policy => {
-    if (previous === modelGuidance) return policy;
-    // OMP advertises HTML embeds conditionally in Engineering, inside the role
-    // replaced by the model profile. Keep those actual client instructions;
-    // fallback restores the original role (which already contains them).
-    const engineering = originalBehavior?.split("\n# Engineering\n")[1]?.split(/\n# /, 1)[0];
-    const embed = engineering?.match(/^  - Picture that exists [^\n]*`<iframe src=[^\n]+(?:\n    - [^\n]+)*/m)?.[0];
-    // Keep native entry points without bringing back batching and readback defaults.
-    for (const [section, heading, body] of nativePolicy.matchAll(/\n# (General|Exploration)\n([\s\S]*?)(?=\n# |$)/g)) {
-      const rule = heading === "General"
-        ? body.match(/^- \*\*Direct entry\.\*\* [^\n]+/m)?.[0]
-        : body.match(/^- Path from an import or config\? [^\n]+/m)?.[0];
-      policy = projectSection(policy, nativePolicy, section, modelGuidance, rule);
-    }
-    const inline = embed && `\n# Inline HTML\n${embed.trimStart()}\n`;
-    if (!modelGuidance && inline) policy = policy.replace(inline, "");
-    if (modelGuidance && inline && !policy.includes(inline)) policy += inline;
-    return policy;
-  });
-  if (deliveryAt > workflowAt) {
-    const nativeWorkflow = source.slice(workflowAt, deliveryAt);
-    const workflowRegion = new RegExp(`\\n${marker} Workflow(?=\\n)[\\s\\S]*?(?=\\n${marker} Delivery\\n)`);
-    result = result.replace(workflowRegion, workflow => {
-      if (previous !== modelGuidance) {
-        for (const [section] of nativeWorkflow.matchAll(/\n# (?:2\. Verify|3\. Cleanup)\n[\s\S]*?(?=\n# |$)/g)) {
-          workflow = projectSection(workflow, nativeWorkflow, section, modelGuidance);
-        }
-      }
-      // Recognize coverage in the active profile, never a model-name allowlist.
-      const editing = /\n# 1\. Before Editing(?=\n|$)[\s\S]*?(?=\n# \d\. |$)/;
-      const original = nativeWorkflow.match(editing)?.[0];
-      if (!original) return workflow;
-      return workflow.replace(editing, before => {
-        const runtime = source.slice(source.indexOf(`\n${marker} Runtime\n`), policyAt);
-        if (runtime.includes("Matching skill → MUST read skill://<name> first.")) {
-          before = projectRule(before, original, "\n- Read relevant skills first.", "", modelGuidance, previous);
-          before = projectRule(before, original, "\n- Read relevant skills and rules first.", "\n- Read relevant rules first.", modelGuidance, previous);
-        }
-        const reuse = (profile: string) => profile.includes("Use the existing conventions and preserve behavior outside the request.")
-          || (/\b(?:[Bb]uild|built) on the code that already does the job(?: instead of (?:adding )?|, not )a parallel copy/.test(profile)
-            && /(?:fit new behavior|fitted) into the structure that is there/.test(profile));
-        return projectRule(before, original, "\n- Reuse existing patterns; NEVER add a second convention.", "",
-          modelGuidance && reuse(region[1]), previousProfile === undefined ? undefined : reuse(previousProfile ?? ""));
-      });
-    });
-  }
-  const criticalRegion = new RegExp(`\\n${marker} Critical\\n<critical>[\\s\\S]*?<\\/critical>`);
-  const originalCritical = criticalRegion.exec(source)?.[0];
-  if (originalCritical !== undefined && modelGuidance !== previous) {
-    result = result.replace(criticalRegion, critical => {
-      const limits = originalCritical.match(/\n[^\n]*session limits, token budgets, or effort estimates[^\n]*/)?.[0];
-      if (limits) critical = projectRule(critical, originalCritical, limits, limits.replace("token budgets, or ", ""), modelGuidance);
-      const reAudit = originalCritical.match(/\n- NEVER re-audit applied edit[^\n]*/)?.[0];
-      return reAudit ? projectRule(critical, originalCritical, reAudit, "", modelGuidance) : critical;
-    });
+function spliceAll(body: string, operations: Splice[]) {
+  let result = body;
+  for (const { pos, end, text } of operations.sort((a, b) => b.pos - a.pos)) {
+    result = result.slice(0, pos) + text + result.slice(end);
   }
   return result;
+}
+
+interface Applied {
+  readonly change: NativeChange;
+  // Offset from the end of the unmarked section. Unlike the native prefix,
+  // this remains stable if a hook changes the preceding instruction.
+  readonly trailing: number;
+}
+
+interface Receipt {
+  readonly fragments: ReadonlyMap<string, string>;
+  readonly changes: readonly Applied[];
+}
+
+function restoreNative(text: string, ranges: Ranges, edits: readonly Applied[]) {
+  const operations: Splice[] = [];
+  for (const { change, trailing } of edits) {
+    const { slot, original, projected, anchor, following } = change;
+    const range = ranges.get(slot);
+    if (!range) continue;
+    const at = text.startsWith(anchor, range.start) ? range.start + anchor.length : -1;
+    // Restore an exact emitted line, not a local rule a later hook put there.
+    // For a deletion, the surviving suffix locates the gap even after a
+    // neighboring line changed. Do not reinsert an already restored line.
+    const pos = at >= 0 && text.startsWith(projected + "\n", at)
+      ? at : range.end - trailing - projected.length;
+    const end = pos + projected.length;
+    if (pos < range.start || end > range.end || !text.startsWith(projected + "\n", pos)) continue;
+    if (!projected) {
+      if (text.startsWith(original + "\n", pos) || text.startsWith(original, pos - original.length)) continue;
+      if (following && !following.test(text.slice(end + 1, range.end))) continue;
+    }
+    operations.push({ pos, end, text: original });
+  }
+  return spliceAll(text, operations);
+}
+
+// Each receipt describes one actual projection. Never combine fragments from
+// different requests: older payloads can be replayed after a fallback.
+function matchReceipt(text: string, ranges: Ranges, receipt: Receipt) {
+  const operations: Splice[] = [];
+  let size = 0;
+  for (const [slot, fragment] of receipt.fragments) {
+    const range = ranges.get(slot);
+    if (!range) return;
+    const pos = text.lastIndexOf(fragment, range.end - fragment.length);
+    if (pos < range.start || pos + fragment.length > range.end) return;
+    operations.push({ pos, end: pos + fragment.length, text: "" });
+    size += fragment.length;
+  }
+  // An unchanged set of additions can accompany distinct native edits.
+  // Prefer the receipt whose exact replacement is still on the wire.
+  for (const { change } of receipt.changes) {
+    const range = ranges.get(change.slot);
+    if (!range || !change.projected) continue;
+    const pos = text.indexOf(change.projected + "\n", range.start);
+    if (pos >= range.start && pos < range.end) size++;
+  }
+  return { operations, size, receipt };
+}
+
+/** Refresh only projections issued for this native host in the current turn. */
+export function createHostProjection(base: string | undefined, preset?: HostPreset, guidance = "") {
+  if (!base || base.includes("<omp-model-preset>")) return;
+  const layout = hostLayout(base);
+  if (!layout) return;
+  const { identity, original, locate, source } = layout;
+  const receipts: Receipt[] = [];
+  const plainHeads = new Set<string>();
+
+  function insert(body: string, { ranges, boundary }: typeof original, profile: HostPreset | undefined, tools: string) {
+    if (!profile && !tools) {
+      plainHeads.add(body.slice(0, boundary));
+      return body;
+    }
+    const changes: Applied[] = [];
+    const operations: Splice[] = [];
+    const fragments = new Map<string, string>();
+    function append(slot: string, text: string) {
+      const key = ranges.has(slot) ? slot : "engineering";
+      fragments.set(key, (fragments.get(key) ?? "") + "\n\n<omp-model-preset>\n" + text + "\n</omp-model-preset>");
+    }
+    if (profile?.remove || profile?.replace) {
+      for (const change of nativeChanges(profile, source)) {
+        const range = ranges.get(change.slot);
+        if (!range) continue;
+        const operation = nativeSplice(body, range, change);
+        if (!operation) continue;
+        changes.push({ change, trailing: range.end - operation.end });
+        operations.push(operation);
+      }
+      for (const [slot, rules] of Object.entries(profile.replace ?? {})) {
+        for (const rule of rules) {
+          if (rule.fallback && !changes.some(({ change }) => change.slot === slot && change.original === "\n" + rule.from)) {
+            append(slot, rule.fallback);
+          }
+        }
+      }
+    }
+    for (const [slot, text] of Object.entries(profile?.sections ?? {})) {
+      if (text) append(slot, text);
+    }
+    if (tools) fragments.set("engineering", (fragments.get("engineering") ?? "") + "\n\n" + tools);
+    for (const [slot, text] of fragments) {
+      const range = ranges.get(slot);
+      if (range) operations.push({ pos: range.end, end: range.end, text });
+    }
+    if (!receipts.some(previous => previous.fragments.size === fragments.size &&
+        previous.changes.length === changes.length &&
+        changes.every(({ change, trailing }, i) => previous.changes[i]?.change.projected === change.projected &&
+          previous.changes[i]?.change.slot === change.slot && previous.changes[i]?.trailing === trailing) &&
+        [...fragments].every(([slot, text]) => previous.fragments.get(slot) === text))) {
+      receipts.push({ fragments, changes });
+    }
+    return spliceAll(body, operations);
+  }
+
+  function refresh(text: string, profile?: HostPreset, tools = "") {
+    for (let start = text.indexOf(identity); start >= 0; start = text.indexOf(identity, start + 1)) {
+      if (start && !/\r?\n\r?\n$/.test(text.slice(0, start))) continue;
+      const body = text.slice(start);
+      const live = locate(body);
+      if (!live) continue;
+      let match: ReturnType<typeof matchReceipt>;
+      for (const receipt of receipts) {
+        const candidate = matchReceipt(body, live.ranges, receipt);
+        if (candidate && (!match || candidate.size > match.size)) match = candidate;
+      }
+      if (!match && !plainHeads.has(body.slice(0, live.boundary))) continue;
+      let native = body;
+      if (match) {
+        native = spliceAll(body, match.operations);
+        if (match.receipt.changes.length) {
+          const unmarked = locate(native);
+          if (!unmarked) continue;
+          native = restoreNative(native, unmarked.ranges, match.receipt.changes);
+        }
+      }
+      const clean = native === base ? original : locate(native);
+      if (!clean) continue;
+      return { text: text.slice(0, start) + insert(native, clean, profile, tools), start };
+    }
+  }
+
+  return { initial: insert(base, original, preset, guidance), refresh };
 }
 
 /** Never rewrite native execution mechanics or user-authored descriptions. */

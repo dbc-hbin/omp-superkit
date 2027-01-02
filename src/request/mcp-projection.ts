@@ -101,10 +101,10 @@ export function createMcpDiscovery(enabledTools?: () => readonly ToolInfo[]) {
   let presentation: Presentation = { mounted: new Set(), direct: new Set(), namespaces: [] };
   const tool = enabledTools && mcpSearch(enabledTools, () => presentation);
 
-  // Only the runtime following our marked role belongs to the host. Project
-  // text after Tool Policy may quote either inventory version verbatim.
+  // Called on the recognized host, without any coalesced provider prefix.
+  // Project text after Tool Policy may quote either inventory version verbatim.
   function projectRuntime(text: string, enabled: boolean, target = regions.inventory) {
-    const runtime = /<\/omp-model-preset>\s*([⁂§]) Runtime\r?\n[\s\S]*?(?=\r?\n\1 Tool Policy\r?\n)/;
+    const runtime = /\n([⁂§]) Runtime\r?\n[\s\S]*?(?=\r?\n\1 Tool Policy\r?\n)/;
     return text.replace(runtime, region => {
       if (target !== regions.inventory || history.inventory.size) {
         // MCP compaction matches native fragments, not model-specific task help.

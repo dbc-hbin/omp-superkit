@@ -1,8 +1,19 @@
 import { strict as assert } from "node:assert";
 import installPreset from "../../index";
+import { presetNames } from "../../prompts/models/catalog";
 
 export const provider = "omp-child-preset-probe";
-export const childModels = { task: "gpt-6.1-terra", sonic: "claude-haiku-5.5", scout: "gemini-4-hydrogen" } as const;
+function selectedChildren(group: string | undefined) {
+  if (group === undefined) return { task: "gpt-6.1-terra", sonic: "claude-haiku-5.5", scout: "gemini-4-hydrogen" };
+  const offset = Number(group) * 3;
+  assert(Number.isSafeInteger(offset) && offset >= 0 && offset < presetNames.length, "Invalid worker group");
+  const id = (index: number) => {
+    const name = presetNames[index % presetNames.length];
+    return name === "gpt-6.2" ? "gpt-6.2-astra" : name;
+  };
+  return { task: id(offset), sonic: id(offset + 1), scout: id(offset + 2) };
+}
+export const childModels = selectedChildren(process.env.SUPERKIT_CHILD_PRESET_GROUP);
 export const parentModel = "gpt-6.1-sol";
 type ToolSchema = { properties?: Record<string, ToolSchema>; items?: ToolSchema; required?: string[] };
 type WireTool = { type: string; function: { name: string; description?: string; parameters: ToolSchema } };

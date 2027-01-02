@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderPreset } from "../src/request/presets";
+import { assertShippedDeltas } from "./fixtures/shipped-deltas";
 import { removeHostRoot } from "./fixtures/remove-host-root";
 import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 import { provider, sourceModel, targetModel } from "./fixtures/prewalk-provider";
@@ -155,10 +156,14 @@ try {
   assert(implementation.calls.some(call => call.model === targetModel), "a later implementation must recover its configured handoff");
   for (const call of [...investigation.calls, ...continuation.calls, ...planning.calls, ...implementation.calls]) {
     const system = messages(call, ["system", "developer"]);
-    const profile = renderPreset({ id: call.model }, { surface: "app", toolNames: ["read", "write", "todo"] });
+    const profile = renderPreset({ id: call.model, provider }, { surface: "app", subagent: false, toolNames: ["read", "write", "todo"] });
     assert(profile);
-    assert(system.includes(profile.prompt), "handoff must refresh the model's actual working profile");
-    assert.equal(system.match(/<omp-model-preset>/g)?.length, 1);
+    assertShippedDeltas(system, profile, `${call.model} handoff`);
+    assert(system.includes("# Engineering"), `${call.model}: native Engineering instructions must survive handoff`);
+    const marker = system.includes("\n⁂ Runtime\n") ? "⁂" : "§";
+    for (const section of ["Runtime", "Tool Policy", "Workflow"]) {
+      assert(system.includes(`\n${marker} ${section}\n`), `${call.model}: native ${section} section must survive handoff`);
+    }
     assert(system.includes("<omp-super-policy>"), "task scope changes must preserve armed SUPER");
   }
   const steering = implementation.calls.map(call => messages(call, ["user"])).join("\n");

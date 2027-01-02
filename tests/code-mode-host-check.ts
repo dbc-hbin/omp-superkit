@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rewriteToolGuidancePayload } from "../src/request/payload";
 import { renderPreset } from "../src/request/presets";
+import { assertShippedDeltas, callableToolNames } from "./fixtures/shipped-deltas";
 import { superDirective } from "../src/workflows/super";
 import { checkGoogleReadResult, googleStream, readGoogleRequest, type GooglePayload } from "./fixtures/code-mode-google";
 import { bridgeProbe, directProbeNames, geminiAlias, geminiModel, googleProvider, models, mountedProbe, provider, type Observation, type WireTool } from "./fixtures/code-mode-provider";
@@ -36,14 +37,14 @@ const onlyKernel = editDisabled || process.argv.includes("--js-only") ? "js" : p
 const onlyGemini = process.argv.includes("--gemini-only");
 const googleScenario = { name: "google-native", model: geminiModel, provider: googleProvider, language: "js" } as const;
 const scenarios = onlyKernel ? [
-  { name: `${onlyKernel}-only`, model: models[0]!, provider, language: onlyKernel } as const,
+  { name: `${onlyKernel}-only`, model: models[0], provider, language: onlyKernel } as const,
 ] : onlyGemini ? [
   { name: "gemini-openai-compatible", model: geminiAlias, provider, language: "js" } as const,
   googleScenario,
 ] : [
   ...models.map((model, index) => ({ name: `model-${index}`, model, provider, language: "js" as const })),
-  { name: "model-0-switch-back", model: models[0]!, provider, language: "js" as const },
-  { name: "model-0-python-library", model: models[0]!, provider, language: "py" as const },
+  { name: "model-0-switch-back", model: models[0], provider, language: "js" as const },
+  { name: "model-0-python-library", model: models[0], provider, language: "py" as const },
   googleScenario,
 ];
 const turns: Turn[] = [];
@@ -215,7 +216,8 @@ const server = Bun.serve({
         assert(!text.includes("[Some lines truncated"), `${turn.name}: native batch evidence must remain untruncated`);
         assert(/ENOENT|no such file|not found|does not exist/i.test(text), `${turn.name}: native missing-file diagnostic must survive eval: ${text}`);
       } else {
-        const name = directProbeNames[turn.calls.length - 3]!;
+        const name = directProbeNames[turn.calls.length - 3];
+        assert(name, "unexpected direct probe request");
         const result = body.messages.find(message => message.role === "tool" && message.tool_call_id === `${name}_${evalCall}`);
         assert(result, `${name}: direct tool result must return to the provider`);
         assert(JSON.stringify(result.content).includes(`${name}:${turn.evalCall}`), `${name}: must invoke the registered tool, not the eval helper`);
@@ -228,7 +230,7 @@ const server = Bun.serve({
       turn.finalSent = true;
       return stream(`CODE_MODE_COMPLETE:${turn.name}`);
     } catch (error) {
-      fail(error);
+      fail(error instanceof Error ? error : new Error(String(error), { cause: error }));
       return new Response(JSON.stringify({ error: { message: String(error) } }), { status: 500 });
     }
   },
@@ -293,12 +295,13 @@ try {
     OMP_CODE_MODE_PROBE_BASE: `http://127.0.0.1:${server.port}`,
   } });
   assert(child.stdout && typeof child.stdout !== "number");
+  const stdout = child.stdout;
   assert(child.stderr && typeof child.stderr !== "number");
   stderr = new Response(child.stderr).text();
   output = (async () => {
     const decoder = new TextDecoder();
     let buffer = "";
-    for await (const bytes of child!.stdout as ReadableStream<Uint8Array>) {
+    for await (const bytes of stdout) {
       buffer += decoder.decode(bytes, { stream: true });
       for (;;) {
         const end = buffer.indexOf("\n");
@@ -357,7 +360,7 @@ try {
     }
   }
   let presetRegions = 0;
-  const baseline = turns[0]!.observations.find(item => item.stage === "provider" && item.phase === "before")!;
+  const baseline = turns[0]?.observations.find(item => item.stage === "provider" && item.phase === "before");
   assert(baseline?.tools, "must observe native pre-plugin schemas");
   assert.equal(readFileSync(globalConfig, "utf8"), editConfig, "the forced preset must not persist to user settings");
   for (const name of ["read", "grep", "bash", ...(!editDisabled ? ["edit"] : []), "write", "eval", "task", bridgeProbe.name, ...directProbeNames]) {
@@ -373,13 +376,18 @@ try {
       assert.equal(before.length, stage === "agent" ? 1 : current.calls.length);
       assert.equal(after.length, before.length);
       before.forEach((original, index) => {
-        assert.deepEqual(after[index]!.activeTools, original.activeTools, `${current.name}: ${stage} must not change activation`);
+        assert.deepEqual(after[index]?.activeTools, original.activeTools, `${current.name}: ${stage} must not change activation`);
         assert.deepEqual(original.activeTools, baseline.activeTools, `${current.name}: switching models must not change native activation`);
       });
     }
     const native = current.observations.find(item => item.stage === "agent" && item.phase === "before");
     const nativePrompt = native?.blocks?.[0];
     assert(native && nativePrompt, `${current.name}: must observe the original native role and runtime`);
+    const agentAfter = current.observations.find(item => item.stage === "agent" && item.phase === "after");
+    const initialProfile = renderPreset({ id: native.model ?? current.model, provider: current.provider }, { surface: "app", subagent: false, toolNames: [] });
+    const turnStartBlock = agentAfter?.blocks?.[0];
+    assert(turnStartBlock && initialProfile, `${current.name}: turn-start prompt and shipped profile must exist`);
+    assertShippedDeltas(turnStartBlock, initialProfile, `${current.name} turn-start`);
     current.calls.forEach((body, index) => {
       const before = current.observations.filter(item => item.stage === "provider" && item.phase === "before")[index];
       const after = current.observations.filter(item => item.stage === "provider" && item.phase === "after")[index];
@@ -388,20 +396,30 @@ try {
       const isChat = "messages" in body;
       const system = isChat ? systemText(body) : body.systemInstruction.parts.map(part => part.text).join("\n");
       assert.equal(commandInventory(system), commandInventory(nativePrompt), `${current.name}: native command discovery must reach the provider unchanged`);
-      const regions = [...system.matchAll(/<omp-model-preset>\n([\s\S]*?)\n<\/omp-model-preset>/g)];
-      assert.equal(regions.length, 1, `${current.name}: actual request must contain exactly one marked role`);
-      const role = regions[0]![1]!;
-      const guidance = [...system.matchAll(/<omp-code-mode>\n([\s\S]*?)\n<\/omp-code-mode>/g)];
-      assert.equal(guidance.length, 1, `${current.name}: code-mode guidance must appear once per request`);
-      const [region, instructions] = guidance[0] ?? [];
-      assert(region && instructions && role.includes(region), `${current.name}: code-mode guidance belongs inside the marked role`);
-      const baseRole = role.replace(region, "").trimEnd();
-      const profile = renderPreset({ id: current.model, provider: current.provider }, { surface: "app", toolNames: native.activeTools });
-      assert(profile, `${current.name}: the switched model must have a shipped profile`);
+      const profile = renderPreset({ id: current.model, provider: current.provider }, {
+        surface: "app", subagent: false,
+        toolNames: callableToolNames(body, isChat ? "openai-completions" : "google-generative-ai", before.activeTools),
+      });
+      assert(profile, `${current.name}: switched model must have a shipped preset`);
+      assertShippedDeltas(system, profile, current.name);
       if (current.model === geminiAlias || current.model === geminiModel) {
         assert.equal(profile.name, "gemini-4-argon", "Gemini must select the shared Argon preset");
       }
-      assert.equal(baseRole, profile.prompt.trimEnd(), `${current.name}: guidance must preserve the model-specific role`);
+      const guidance = [...system.matchAll(/<omp-code-mode>\n([\s\S]*?)\n<\/omp-code-mode>/g)];
+      assert.equal(guidance.length, 1, `${current.name}: code-mode guidance must appear once per request`);
+      const [region, instructions] = guidance[0] ?? [];
+      assert(region && instructions, `${current.name}: code-mode guidance block must be complete`);
+      const runtimeHeading = system.includes("\n⁂ Runtime\n") ? "\n⁂ Runtime\n" : "\n§ Runtime\n";
+      const opening = nativePrompt.split("\n")[0];
+      assert(opening && system.includes(opening), `${current.name}: native opening must survive projection`);
+      assert(system.includes(runtimeHeading), `${current.name}: native Runtime section must survive preset deltas`);
+      const runtimeAt = system.indexOf(runtimeHeading);
+      const regionAt = system.indexOf(region);
+      assert(runtimeAt >= 0 && regionAt > system.indexOf(opening) && regionAt < runtimeAt,
+        `${current.name}: code-mode guidance must stay in the base block before Runtime, outside model preset blocks`);
+      const nativeHeadings = nativePrompt.match(/^(?:#+ |[⁂§] )[^\n]+$/gm) ?? [];
+      assert(nativeHeadings.length > 0, `${current.name}: native base block must expose section headings`);
+      for (const heading of nativeHeadings) assert(system.includes(heading), `${current.name}: native section ${heading} must survive model deltas`);
       presetRegions++;
       let evalSchema: Record<string, unknown> | undefined;
       let editSchema: Record<string, unknown> | undefined;
@@ -411,7 +429,7 @@ try {
         assert.deepEqual(body.tools, after.tools, `${current.name}: observed final schemas must reach the actual provider`);
         assert.deepEqual(toolSchemas(body.tools), toolSchemas(original), `${current.name}: original wire roster, schemas and metadata must stay intact`);
         // Only the model-preset guidance pass may adapt native descriptions.
-        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", role),
+        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "openai-completions", profile.name),
           `${current.name}: code mode must not add a catalog or otherwise rewrite native tool descriptions`);
         evalSchema = original.find(tool => tool.function.name === "eval")?.function.parameters;
         editSchema = original.find(tool => tool.function.name === "edit")?.function.parameters;
@@ -430,7 +448,7 @@ try {
         const wireDeclarations = body.tools.flatMap(group => group.functionDeclarations);
         assert.deepEqual(wireDeclarations.map(({ description: _, ...definition }) => definition),
           originalDeclarations.map(({ description: _, ...definition }) => definition), "Google declaration schemas must stay intact");
-        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", role));
+        assert.deepEqual({ tools: body.tools }, rewriteToolGuidancePayload({ tools: original }, "google-generative-ai", profile.name));
         evalSchema = wireDeclarations.find(tool => tool.name === "eval")?.parametersJsonSchema;
         editSchema = wireDeclarations.find(tool => tool.name === "edit")?.parametersJsonSchema;
       }
@@ -481,7 +499,7 @@ try {
       "defined, undefine and result_attach invoke registered tools directly, never eval-local helpers",
       "native task and write stay available directly", "native todo completion readback",
       "model switches preserve the corresponding model-specific role"],
-    promptIntegration: `${presetRegions} installed preset regions across ${requests} provider requests checked`,
+    promptIntegration: `${presetRegions} requests' shipped section deltas and separate code-mode guidance checked`,
     limitations: ["Scripted loopback responses verify transport, not model obedience"],
   }, null, 2));
 } catch (error) {
